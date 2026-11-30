@@ -1,0 +1,90 @@
+# Contrato de integração — Central CZ
+
+A Central conversa com cada sistema (Portal, Contábil, Minhas Finanças) de três formas.
+Todos os valores monetários podem ser enviados como `valor_centavos` (inteiro, preferido) **ou** `valor` em reais (`189`, `"189,00"`, `"1.234,56"`).
+IDs (`id`, `cliente_id`, `assinatura_id`) são os IDs **do sistema de origem**. A Central guarda como `externo_id`.
+
+---
+
+## 1. PUSH: o sistema avisa a Central (webhook) — recomendado
+
+```
+POST https://<central>/api/webhooks/{slug}      slug: portal | contabil | minhas-financas
+Content-Type: application/json
+X-Central-Assinatura: sha256=<HMAC-SHA256 do corpo bruto, em hex, com o segredo do sistema>
+```
+
+O segredo é gerado em **Integrações → Gerar segredo**.
+
+Corpo — um evento:
+```json
+{ "evento": "fatura.paga", "dados": { "id": "F900", "pago_em": "2026-11-09", "forma_pagamento": "pix" } }
+```
+ou vários (aplicados em ordem):
+```json
+{ "eventos": [ { "evento": "cliente.upsert", "dados": { ... } }, { "evento": "assinatura.upsert", "dados": { ... } } ] }
+```
+
+| Evento | Campos de `dados` (obrigatórios em **negrito**) |
+|---|---|
+| `cliente.upsert` | **id**, **nome**, documento (CPF/CNPJ, com ou sem máscara), email, telefone, ativo |
+| `assinatura.upsert` | **id**, **cliente_id**, **plano**, **inicio** (AAAA-MM-DD), valor/valor_centavos, ciclo (`mensal`/`trimestral`/`anual`), dia_vencimento, fim, status (`ativa`/`suspensa`/`cancelada`) |
+| `assinatura.cancelada` | **id**, fim |
+| `fatura.upsert` | **id**, **cliente_id**, **vencimento**, valor/valor_centavos, assinatura_id, competencia (AAAA-MM), descricao, status (`pendente`/`paga`/`cancelada`), pago_em, forma_pagamento |
+| `fatura.paga` | **id**, pago_em, forma_pagamento |
+
+Resposta `200` com o resultado de cada evento; `401` assinatura inválida; `422` todos falharam.
+Reenviar o mesmo evento é seguro (upsert). Tudo fica no **log de eventos** da tela Integrações.
+
+Se a Central já gerou a fatura da assinatura naquele mês e o Portal envia `fatura.upsert` com o mesmo `assinatura_id` e `competencia`, a Central **vincula** as duas (não duplica).
+
+### Exemplo PHP
+```php
+$corpo = json_encode(['evento' => 'fatura.paga', 'dados' => ['id' => $fatura->id, 'forma_pagamento' => 'pix']]);
+$assinatura = 'sha256=' . hash_hmac('sha256', $corpo, getenv('CENTRAL_WEBHOOK_SECRET'));
+$ch = curl_init('https://central.seudominio.com.br/api/webhooks/portal');
+curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $corpo, CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_HTTPHEADER => ['Content-Type: application/json', "X-Central-Assinatura: $assinatura"]]);
+curl_exec($ch);
+```
+
+### Exemplo Node
+```js
+const corpo = JSON.stringify({ evento: "cliente.upsert", dados: { id: "101", nome: "Loja" } });
+const sig = "sha256=" + crypto.createHmac("sha256", process.env.CENTRAL_WEBHOOK_SECRET).update(corpo).digest("hex");
+await fetch(`${CENTRAL}/api/webhooks/portal`, { method: "POST", body: corpo,
+  headers: { "content-type": "application/json", "x-central-assinatura": sig } });
+```
+
+---
+
+## 2. PULL: a Central busca no sistema
+
+Configure em **Integrações** a *URL base* e o *token*. Ao clicar em **Sincronizar agora**, a Central chama:
+
+```
+GET {url_base}/central/clientes
+GET {url_base}/central/assinaturas
+GET {url_base}/central/faturas
+Authorization: Bearer {token}
+```
+
+Cada um responde `{ "data": [ ... ] }` (ou só o array) com os mesmos campos da tabela acima.
+Para testar sem o Portal real: `npm run portal-mock` e use `http://localhost:4010` / token `teste`.
+
+---
+
+## 3. API da Central para o Portal (área do cliente e admin)
+
+Autenticação: `Authorization: Bearer <CENTRAL_API_KEY>` (definida no `.env` da Central).
+**Chame sempre do servidor do Portal**, nunca do navegador do cliente.
+
+| Método | Rota | Uso |
+|---|---|---|
+| GET | `/api/v1/clientes/{cpf_cnpj}/financeiro` | Área do cliente: assinaturas, faturas, total em aberto e em atraso. Use `?por=externo&sistema=portal` para buscar pelo ID do cliente no Portal. |
+| GET | `/api/v1/resumo?competencia=AAAA-MM` | Admin: MRR, faturado, recebido, atraso, despesas, resultado, MRR por sistema. |
+| GET | `/api/v1/inadimplentes` | Admin: clientes com faturas vencidas (para bloqueio/cobrança). |
+| POST | `/api/v1/faturas/{id}/baixa` | Admin: confirma pagamento. Corpo opcional `{ "pago_em": "AAAA-MM-DD", "forma_pagamento": "pix" }`. |
+| GET | `/api/v1/saude` | Monitoramento (sem autenticação). |
+
+Valores retornados sempre em **centavos**.

@@ -1,0 +1,113 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { abrirBanco } from "../src/lib/db.ts";
+import { gerarFaturasDoMes, lancarDespesasDoMes, projetar, resumoDoMes } from "../src/lib/financeiro.ts";
+import { assinar, processarWebhook, sincronizar } from "../src/lib/integracoes.ts";
+import type { Sistema } from "../src/lib/financeiro.ts";
+import { cobraNoMes, paraCentavos, vencimentoNoMes } from "../src/lib/util.ts";
+
+const novo = () => abrirBanco(":memory:");
+const portal = (db: ReturnType<typeof novo>) => db.prepare("SELECT * FROM sistemas WHERE slug='portal'").get() as unknown as Sistema;
+
+test("util: valores e datas", () => {
+  assert.equal(paraCentavos("1.234,56"), 123456);
+  assert.equal(paraCentavos("189"), 18900);
+  assert.equal(paraCentavos(19.9), 1990);
+  assert.equal(vencimentoNoMes("2027-02", 31), "2027-02-28");
+  const anual = { ciclo: "anual", inicio: "2026-03-01", fim: null, status: "ativa" };
+  assert.ok(cobraNoMes(anual, "2027-03"));
+  assert.ok(!cobraNoMes(anual, "2027-04"));
+});
+
+test("cria os 3 sistemas padrão", () => {
+  const db = novo();
+  const s = db.prepare("SELECT slug, status FROM sistemas ORDER BY id").all();
+  assert.deepEqual(s.map((x: any) => x.slug), ["portal", "contabil", "minhas-financas"]);
+  assert.equal((s[1] as any).status, "homologacao");
+});
+
+test("gera faturas e despesas do mês sem duplicar", () => {
+  const db = novo();
+  const c = db.prepare("INSERT INTO clientes (nome) VALUES ('X')").run();
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, inicio) VALUES (?, 1, 'P', 10000, '2026-01-01')").run(c.lastInsertRowid);
+  db.prepare("INSERT INTO despesas_recorrentes (categoria, descricao, valor_centavos, inicio) VALUES ('Infra','VPS',3000,'2026-01-01')").run();
+  assert.equal(gerarFaturasDoMes(db, "2026-11"), 1);
+  assert.equal(gerarFaturasDoMes(db, "2026-11"), 0);
+  assert.equal(lancarDespesasDoMes(db, "2026-11"), 1);
+  assert.equal(lancarDespesasDoMes(db, "2026-11"), 0);
+  const r = resumoDoMes(db, "2026-11");
+  assert.equal(r.faturado, 10000);
+  assert.equal(r.despesasTotal, 3000);
+  assert.equal(r.mrr, 10000);
+});
+
+test("projeção aplica crescimento, churn, inadimplência e saldo", () => {
+  const db = novo();
+  const c = db.prepare("INSERT INTO clientes (nome) VALUES ('X')").run();
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, inicio) VALUES (?, 1, 'P', 100000, '2026-01-01')").run(c.lastInsertRowid);
+  db.prepare("INSERT INTO despesas_recorrentes (categoria, descricao, valor_centavos, inicio) VALUES ('Infra','VPS',40000,'2026-01-01')").run();
+  const l = projetar(db, { inicio: "2026-12", meses: 3, saldoInicial: 0, crescimento: 0, churn: 0, inadimplencia: 10, reajusteDespesas: 0 });
+  assert.equal(l[0].receitaLiquida, 90000);
+  assert.equal(l[0].resultado, 50000);
+  assert.equal(l[2].saldo, 150000);
+  const g = projetar(db, { inicio: "2026-12", meses: 2, saldoInicial: 0, crescimento: 10, churn: 0, inadimplencia: 0, reajusteDespesas: 0 });
+  assert.equal(g[1].receitaRecorrente, 110000);
+});
+
+test("webhook: valida HMAC e aplica eventos em sequência", () => {
+  const db = novo();
+  db.prepare("UPDATE sistemas SET webhook_secret='s3gredo' WHERE slug='portal'").run();
+  const s = portal(db);
+  const corpo = JSON.stringify({ eventos: [
+    { evento: "cliente.upsert", dados: { id: "7", nome: "Cliente Sete", documento: "123.456.789-01" } },
+    { evento: "assinatura.upsert", dados: { id: "A7", cliente_id: "7", plano: "Pro", valor: "349,00", inicio: "2026-10-01" } },
+    { evento: "fatura.upsert", dados: { id: "F7", cliente_id: "7", assinatura_id: "A7", valor_centavos: 34900, vencimento: "2026-11-10" } },
+    { evento: "fatura.paga", dados: { id: "F7", pago_em: "2026-11-09", forma_pagamento: "pix" } },
+  ] });
+  assert.equal(processarWebhook(db, s, corpo, "sha256=errada").status, 401);
+  const r = processarWebhook(db, s, corpo, assinar("s3gredo", corpo));
+  assert.equal(r.status, 200);
+  const f = db.prepare("SELECT status, valor_centavos FROM faturas WHERE externo_id='F7'").get() as any;
+  assert.deepEqual({ ...f }, { status: "paga", valor_centavos: 34900 });
+  const cli = db.prepare("SELECT documento FROM clientes WHERE externo_id='7'").get() as any;
+  assert.equal(cli.documento, "12345678901");
+  // Reenvio é idempotente
+  processarWebhook(db, s, corpo, assinar("s3gredo", corpo));
+  assert.equal((db.prepare("SELECT COUNT(*) q FROM faturas").get() as any).q, 1);
+});
+
+test("webhook: vincula fatura do Portal à fatura já gerada pela Central", () => {
+  const db = novo();
+  db.prepare("UPDATE sistemas SET webhook_secret='x' WHERE slug='portal'").run();
+  const s = portal(db);
+  const ev = (eventos: unknown[]) => { const b = JSON.stringify({ eventos }); return processarWebhook(db, s, b, assinar("x", b)); };
+  ev([{ evento: "cliente.upsert", dados: { id: "1", nome: "A" } },
+      { evento: "assinatura.upsert", dados: { id: "S1", cliente_id: "1", plano: "P", valor: 100, inicio: "2026-01-01" } }]);
+  gerarFaturasDoMes(db, "2026-11");
+  ev([{ evento: "fatura.upsert", dados: { id: "F1", cliente_id: "1", assinatura_id: "S1", competencia: "2026-11", valor: 100, vencimento: "2026-11-10", status: "paga" } }]);
+  const fs = db.prepare("SELECT externo_id, status FROM faturas").all() as any[];
+  assert.equal(fs.length, 1);
+  assert.equal(fs[0].externo_id, "F1");
+  assert.equal(fs[0].status, "paga");
+});
+
+test("sincronização PULL com API fake", async () => {
+  const db = novo();
+  db.prepare("UPDATE sistemas SET api_url='http://portal/api', api_token='t' WHERE slug='portal'").run();
+  const dados: Record<string, unknown[]> = {
+    clientes: [{ id: "101", nome: "Loja", documento: "11222333000144" }],
+    assinaturas: [{ id: "A1", cliente_id: "101", plano: "Essencial", valor: "189,00", inicio: "2026-01-01" },
+                  { id: "A2", cliente_id: "999", plano: "Órfã", valor: 1, inicio: "2026-01-01" }],
+    faturas: [],
+  };
+  const fakeFetch = async (url: string, init: RequestInit) => {
+    assert.equal((init.headers as Record<string, string>).Authorization, "Bearer t");
+    const k = url.split("/central/")[1];
+    return new Response(JSON.stringify({ data: dados[k] }), { status: 200 });
+  };
+  const r = await sincronizar(db, portal(db), fakeFetch);
+  assert.equal(r.contagem.clientes.ok, 1);
+  assert.equal(r.contagem.assinaturas.ok, 1);
+  assert.equal(r.contagem.assinaturas.erro, 1);
+  assert.equal((db.prepare("SELECT valor_centavos v FROM assinaturas").get() as any).v, 18900);
+});

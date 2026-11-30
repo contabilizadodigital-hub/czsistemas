@@ -1,0 +1,130 @@
+import { brl, nomeMes } from "@/lib/util";
+
+export function Aviso({ msg }: { msg?: string }) {
+  if (!msg) return null;
+  const erro = /falha|erro/i.test(msg);
+  return <div className={`aviso${erro ? " erro" : ""}`}>{msg}</div>;
+}
+
+export function Kpi({ rot, val, det, tom }: { rot: string; val: string; det?: string; tom?: "pos" | "neg" }) {
+  return (
+    <div className="card kpi">
+      <div className="rot">{rot}</div>
+      <div className={`val ${tom ?? ""}`}>{val}</div>
+      {det && <div className="det">{det}</div>}
+    </div>
+  );
+}
+
+const TAGS: Record<string, [string, string]> = {
+  paga: ["ok", "Paga"], pendente: ["info", "Pendente"], atrasada: ["bad", "Atrasada"], cancelada: ["", "Cancelada"],
+  a_pagar: ["warn", "A pagar"], ativa: ["ok", "Ativa"], suspensa: ["warn", "Suspensa"],
+  producao: ["ok", "Produção"], homologacao: ["warn", "Homologação"], desenvolvimento: ["info", "Desenvolvimento"],
+  pausado: ["", "Pausado"], ok: ["ok", "OK"], erro: ["bad", "Erro"], ignorado: ["", "Ignorado"],
+};
+export function Tag({ s }: { s: string }) {
+  const [cls, rot] = TAGS[s] ?? ["", s];
+  return <span className={`tag ${cls}`}>{rot}</span>;
+}
+
+export function statusFatura(status: string, vencimento: string, hojeISO: string) {
+  return status === "pendente" && vencimento < hojeISO ? "atrasada" : status;
+}
+
+type Serie = { nome: string; cor: string; valores: number[] };
+
+/** Barras agrupadas/empilhadas em SVG puro. */
+export function Barras({ rotulos, series, empilhar = [], linha }: {
+  rotulos: string[]; series: Serie[]; empilhar?: string[][]; linha?: Serie;
+}) {
+  const W = 760, H = 240, PAD_L = 64, PAD_B = 26, PAD_T = 10;
+  const grupos: Serie[][] = empilhar.length
+    ? empilhar.map((g) => series.filter((s) => g.includes(s.nome)))
+    : series.map((s) => [s]);
+  const totais = rotulos.map((_, i) => grupos.map((g) => g.reduce((t, s) => t + Math.max(0, s.valores[i]), 0)));
+  const valsLinha = linha?.valores ?? [];
+  const max = Math.max(1, ...totais.flat(), ...valsLinha);
+  const min = Math.min(0, ...valsLinha);
+  const alt = H - PAD_B - PAD_T;
+  const y = (v: number) => PAD_T + alt - ((v - min) / (max - min)) * alt;
+  const larg = (W - PAD_L) / rotulos.length;
+  const bw = Math.min(28, (larg * 0.7) / grupos.length);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => min + (max - min) * t);
+  return (
+    <div className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img">
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={PAD_L} x2={W} y1={y(t)} y2={y(t)} stroke="var(--border)" />
+            <text x={PAD_L - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">
+              {Math.abs(t) >= 100000 ? `${(t / 100000).toFixed(1)}k` : brl(t).replace(",00", "")}
+            </text>
+          </g>
+        ))}
+        {rotulos.map((r, i) => {
+          const x0 = PAD_L + i * larg + (larg - bw * grupos.length) / 2;
+          return (
+            <g key={r}>
+              {grupos.map((g, gi) => {
+                let base = 0;
+                return g.map((s) => {
+                  const v = Math.max(0, s.valores[i]);
+                  const el = (
+                    <rect key={s.nome} x={x0 + gi * bw + 1} width={bw - 2} y={y(base + v)} height={y(base) - y(base + v)}
+                      fill={s.cor} rx="2"><title>{`${s.nome} · ${r}: ${brl(s.valores[i])}`}</title></rect>
+                  );
+                  base += v;
+                  return el;
+                });
+              })}
+              <text x={PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--muted)">
+                {nomeMes(r)}
+              </text>
+            </g>
+          );
+        })}
+        {linha && (
+          <polyline fill="none" stroke={linha.cor} strokeWidth="2"
+            points={valsLinha.map((v, i) => `${PAD_L + i * larg + larg / 2},${y(v)}`).join(" ")} />
+        )}
+        {linha && valsLinha.map((v, i) => (
+          <circle key={i} cx={PAD_L + i * larg + larg / 2} cy={y(v)} r="3" fill={linha.cor}>
+            <title>{`${linha.nome} · ${rotulos[i]}: ${brl(v)}`}</title>
+          </circle>
+        ))}
+      </svg>
+      <div className="legenda">
+        {[...series, ...(linha ? [linha] : [])].map((s) => (
+          <span key={s.nome}><span className="dot" style={{ background: s.cor }} />{s.nome}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function SeletorMes({ caminho, competencia, extra }: { caminho: string; competencia: string; extra?: Record<string, string> }) {
+  return (
+    <form className="linha" action={caminho}>
+      {extra && Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      <label>Competência<input type="month" name="competencia" defaultValue={competencia} /></label>
+      <button className="sec" type="submit">Ver</button>
+    </form>
+  );
+}
+
+/** Um formulário por ação: o status vai num campo oculto (não depende do botão "submitter"). */
+export function AcaoStatus({ action, id, status, rotulo, voltar, classe = "mini", extra, children }: {
+  action: (f: FormData) => Promise<void>; id: number; status: string; rotulo: string;
+  voltar?: string; classe?: string; extra?: Record<string, string | number>; children?: React.ReactNode;
+}) {
+  return (
+    <form action={action} className="acoes">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="status" value={status} />
+      {voltar && <input type="hidden" name="voltar" value={voltar} />}
+      {extra && Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      {children}
+      <button className={classe} type="submit">{rotulo}</button>
+    </form>
+  );
+}

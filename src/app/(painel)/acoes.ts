@@ -1,0 +1,176 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { exigirLogin } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { gerarFaturasDoMes, lancarDespesasDoMes, type Sistema } from "@/lib/financeiro";
+import { novoSegredo, registrarEvento, sincronizar } from "@/lib/integracoes";
+import { hoje, paraCentavos } from "@/lib/util";
+
+const txt = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return v === null || String(v).trim() === "" ? null : String(v).trim();
+};
+function escolha(f: FormData, k: string, validos: string[]): string {
+  const v = txt(f, k);
+  if (!v || !validos.includes(v)) throw new Error(`Valor inválido para ${k}: ${v}`);
+  return v;
+}
+const int = (f: FormData, k: string) => (txt(f, k) === null ? null : Number(txt(f, k)));
+
+async function ok(caminho: string, msg?: string) {
+  revalidatePath("/", "layout");
+  redirect(msg ? `${caminho}${caminho.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}` : caminho);
+}
+
+/* ---------------- Faturamento ---------------- */
+
+export async function gerarFaturas(f: FormData) {
+  await exigirLogin();
+  const comp = txt(f, "competencia")!;
+  const n = gerarFaturasDoMes(getDb(), comp);
+  await ok(`/faturamento?competencia=${comp}`, `${n} fatura(s) gerada(s) para ${comp}.`);
+}
+
+export async function novaFatura(f: FormData) {
+  await exigirLogin();
+  const venc = txt(f, "vencimento")!;
+  getDb().prepare(
+    `INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento) VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(int(f, "cliente_id"), int(f, "sistema_id"), txt(f, "descricao") ?? "Serviço avulso",
+        venc.slice(0, 7), paraCentavos(txt(f, "valor")), venc);
+  await ok(`/faturamento?competencia=${venc.slice(0, 7)}`, "Fatura criada.");
+}
+
+export async function statusFatura(f: FormData) {
+  await exigirLogin();
+  const status = escolha(f, "status", ["pendente", "paga", "cancelada"]);
+  getDb().prepare(`UPDATE faturas SET status = ?, pago_em = ?, forma_pagamento = COALESCE(?, forma_pagamento) WHERE id = ?`)
+    .run(status, status === "paga" ? hoje() : null, txt(f, "forma_pagamento"), int(f, "id"));
+  await ok(txt(f, "voltar") ?? "/faturamento");
+}
+
+/* ---------------- Despesas ---------------- */
+
+export async function lancarDespesas(f: FormData) {
+  await exigirLogin();
+  const comp = txt(f, "competencia")!;
+  const n = lancarDespesasDoMes(getDb(), comp);
+  await ok(`/despesas?competencia=${comp}`, `${n} despesa(s) recorrente(s) lançada(s) em ${comp}.`);
+}
+
+export async function novaDespesa(f: FormData) {
+  await exigirLogin();
+  const venc = txt(f, "vencimento")!;
+  const paga = txt(f, "paga") === "1";
+  getDb().prepare(
+    `INSERT INTO despesas (sistema_id, categoria, descricao, fornecedor, competencia, valor_centavos, vencimento, status, pago_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(int(f, "sistema_id"), txt(f, "categoria") ?? "Outros", txt(f, "descricao") ?? "", txt(f, "fornecedor"),
+        venc.slice(0, 7), paraCentavos(txt(f, "valor")), venc, paga ? "paga" : "a_pagar", paga ? venc : null);
+  await ok(`/despesas?competencia=${venc.slice(0, 7)}`, "Despesa registrada.");
+}
+
+export async function novaDespesaRecorrente(f: FormData) {
+  await exigirLogin();
+  getDb().prepare(
+    `INSERT INTO despesas_recorrentes (sistema_id, categoria, descricao, fornecedor, valor_centavos, dia_vencimento, inicio, fim)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(int(f, "sistema_id"), txt(f, "categoria") ?? "Outros", txt(f, "descricao") ?? "", txt(f, "fornecedor"),
+        paraCentavos(txt(f, "valor")), int(f, "dia_vencimento") ?? 5, txt(f, "inicio") ?? hoje(), txt(f, "fim"));
+  await ok("/despesas?aba=recorrentes", "Despesa recorrente cadastrada.");
+}
+
+export async function alternarRecorrente(f: FormData) {
+  await exigirLogin();
+  getDb().prepare(`UPDATE despesas_recorrentes SET ativa = 1 - ativa WHERE id = ?`).run(int(f, "id"));
+  await ok("/despesas?aba=recorrentes");
+}
+
+export async function statusDespesa(f: FormData) {
+  await exigirLogin();
+  const status = escolha(f, "status", ["a_pagar", "paga", "cancelada"]);
+  getDb().prepare(`UPDATE despesas SET status = ?, pago_em = ? WHERE id = ?`)
+    .run(status, status === "paga" ? hoje() : null, int(f, "id"));
+  await ok(txt(f, "voltar") ?? "/despesas");
+}
+
+/* ---------------- Clientes / assinaturas ---------------- */
+
+export async function novoCliente(f: FormData) {
+  await exigirLogin();
+  const db = getDb();
+  const r = db.prepare(`INSERT INTO clientes (nome, documento, email, telefone, sistema_origem_id) VALUES (?, ?, ?, ?, ?)`)
+    .run(txt(f, "nome"), txt(f, "documento")?.replace(/\D/g, "") ?? null, txt(f, "email"), txt(f, "telefone"), int(f, "sistema_id"));
+  if (txt(f, "plano") && txt(f, "valor")) {
+    db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(Number(r.lastInsertRowid), int(f, "sistema_id"), txt(f, "plano"), paraCentavos(txt(f, "valor")),
+           txt(f, "ciclo") ?? "mensal", int(f, "dia_vencimento") ?? 10, txt(f, "inicio") ?? hoje());
+  }
+  await ok("/clientes", "Cliente cadastrado.");
+}
+
+export async function novaAssinatura(f: FormData) {
+  await exigirLogin();
+  getDb().prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(int(f, "cliente_id"), int(f, "sistema_id"), txt(f, "plano"), paraCentavos(txt(f, "valor")),
+         txt(f, "ciclo") ?? "mensal", int(f, "dia_vencimento") ?? 10, txt(f, "inicio") ?? hoje());
+  await ok(`/clientes?id=${int(f, "cliente_id")}`, "Assinatura adicionada.");
+}
+
+export async function statusAssinatura(f: FormData) {
+  await exigirLogin();
+  const status = escolha(f, "status", ["ativa", "suspensa", "cancelada"]);
+  getDb().prepare(`UPDATE assinaturas SET status = ?, fim = CASE WHEN ? = 'cancelada' THEN date('now') ELSE NULL END WHERE id = ?`)
+    .run(status, status, int(f, "id"));
+  await ok(`/clientes?id=${int(f, "cliente_id")}`);
+}
+
+/* ---------------- Sistemas / integrações ---------------- */
+
+export async function salvarSistema(f: FormData) {
+  await exigirLogin();
+  getDb().prepare(`UPDATE sistemas SET nome = ?, status = ?, descricao = ?, cor = ?, api_url = ?, api_token = COALESCE(?, api_token) WHERE id = ?`)
+    .run(txt(f, "nome"), txt(f, "status"), txt(f, "descricao"), txt(f, "cor") ?? "#2a6fdb",
+         txt(f, "api_url"), txt(f, "api_token"), int(f, "id"));
+  await ok(txt(f, "voltar") ?? "/sistemas", "Sistema atualizado.");
+}
+
+export async function novoSistema(f: FormData) {
+  await exigirLogin();
+  const nome = txt(f, "nome")!;
+  const slug = nome.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  getDb().prepare(`INSERT INTO sistemas (slug, nome, status, cor) VALUES (?, ?, ?, ?)`)
+    .run(slug, nome, txt(f, "status") ?? "desenvolvimento", txt(f, "cor") ?? "#64748b");
+  await ok("/sistemas", "Sistema criado.");
+}
+
+export async function gerarSegredoWebhook(f: FormData) {
+  await exigirLogin();
+  getDb().prepare(`UPDATE sistemas SET webhook_secret = ? WHERE id = ?`).run(novoSegredo(), int(f, "id"));
+  await ok("/integracoes", "Novo segredo de webhook gerado. Atualize-o no sistema de origem.");
+}
+
+export async function sincronizarSistema(f: FormData) {
+  await exigirLogin();
+  const db = getDb();
+  const s = db.prepare(`SELECT * FROM sistemas WHERE id = ?`).get(int(f, "id")) as unknown as Sistema;
+  let msg: string;
+  try {
+    const r = await sincronizar(db, s);
+    msg = `Sincronizado: ${Object.entries(r.contagem).map(([k, v]) => `${v.ok} ${k}`).join(", ")}` +
+      (r.erros.length ? ` — ${r.erros.length} erro(s), veja o log.` : ".");
+  } catch (e) {
+    msg = `Falha na sincronização: ${(e as Error).message}`;
+  }
+  await ok("/integracoes", msg);
+}
+
+export async function limparLog() {
+  await exigirLogin();
+  const db = getDb();
+  db.prepare(`DELETE FROM eventos_integracao WHERE criado_em < datetime('now', '-30 days')`).run();
+  registrarEvento(db, null, "sync", "manutencao", "ok", "Log anterior a 30 dias removido");
+  await ok("/integracoes");
+}

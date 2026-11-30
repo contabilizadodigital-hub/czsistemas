@@ -1,0 +1,162 @@
+import { DatabaseSync } from "node:sqlite";
+import fs from "node:fs";
+import path from "node:path";
+
+/**
+ * Banco da Central. SQLite (node:sqlite) para rodar sem configuração.
+ * Todos os valores monetários são guardados em CENTAVOS (inteiro).
+ * Para migrar para Postgres, basta portar o SCHEMA abaixo e trocar este módulo.
+ */
+
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS sistemas (
+  id INTEGER PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  nome TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'producao' CHECK (status IN ('producao','homologacao','desenvolvimento','pausado')),
+  descricao TEXT,
+  cor TEXT NOT NULL DEFAULT '#2a6fdb',
+  api_url TEXT,
+  api_token TEXT,
+  webhook_secret TEXT,
+  ultima_sync TEXT
+);
+
+CREATE TABLE IF NOT EXISTS clientes (
+  id INTEGER PRIMARY KEY,
+  nome TEXT NOT NULL,
+  documento TEXT,
+  email TEXT,
+  telefone TEXT,
+  sistema_origem_id INTEGER REFERENCES sistemas(id),
+  externo_id TEXT,
+  ativo INTEGER NOT NULL DEFAULT 1,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (sistema_origem_id, externo_id)
+);
+CREATE INDEX IF NOT EXISTS idx_clientes_documento ON clientes(documento);
+
+CREATE TABLE IF NOT EXISTS assinaturas (
+  id INTEGER PRIMARY KEY,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+  sistema_id INTEGER NOT NULL REFERENCES sistemas(id),
+  plano TEXT NOT NULL,
+  valor_centavos INTEGER NOT NULL,
+  ciclo TEXT NOT NULL DEFAULT 'mensal' CHECK (ciclo IN ('mensal','trimestral','anual')),
+  dia_vencimento INTEGER NOT NULL DEFAULT 10,
+  inicio TEXT NOT NULL,
+  fim TEXT,
+  status TEXT NOT NULL DEFAULT 'ativa' CHECK (status IN ('ativa','suspensa','cancelada')),
+  externo_id TEXT,
+  UNIQUE (sistema_id, externo_id)
+);
+
+CREATE TABLE IF NOT EXISTS faturas (
+  id INTEGER PRIMARY KEY,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+  sistema_id INTEGER NOT NULL REFERENCES sistemas(id),
+  assinatura_id INTEGER REFERENCES assinaturas(id) ON DELETE SET NULL,
+  descricao TEXT NOT NULL,
+  competencia TEXT NOT NULL,
+  valor_centavos INTEGER NOT NULL,
+  vencimento TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','paga','cancelada')),
+  pago_em TEXT,
+  forma_pagamento TEXT,
+  externo_id TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (sistema_id, externo_id),
+  UNIQUE (assinatura_id, competencia)
+);
+CREATE INDEX IF NOT EXISTS idx_faturas_venc ON faturas(vencimento);
+
+CREATE TABLE IF NOT EXISTS despesas_recorrentes (
+  id INTEGER PRIMARY KEY,
+  sistema_id INTEGER REFERENCES sistemas(id),
+  categoria TEXT NOT NULL,
+  descricao TEXT NOT NULL,
+  fornecedor TEXT,
+  valor_centavos INTEGER NOT NULL,
+  dia_vencimento INTEGER NOT NULL DEFAULT 5,
+  inicio TEXT NOT NULL,
+  fim TEXT,
+  ativa INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS despesas (
+  id INTEGER PRIMARY KEY,
+  sistema_id INTEGER REFERENCES sistemas(id),
+  recorrente_id INTEGER REFERENCES despesas_recorrentes(id) ON DELETE SET NULL,
+  categoria TEXT NOT NULL,
+  descricao TEXT NOT NULL,
+  fornecedor TEXT,
+  competencia TEXT NOT NULL,
+  valor_centavos INTEGER NOT NULL,
+  vencimento TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'a_pagar' CHECK (status IN ('a_pagar','paga','cancelada')),
+  pago_em TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (recorrente_id, competencia)
+);
+CREATE INDEX IF NOT EXISTS idx_despesas_venc ON despesas(vencimento);
+
+CREATE TABLE IF NOT EXISTS eventos_integracao (
+  id INTEGER PRIMARY KEY,
+  sistema_id INTEGER REFERENCES sistemas(id),
+  direcao TEXT NOT NULL CHECK (direcao IN ('entrada','saida','sync')),
+  tipo TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('ok','erro','ignorado')),
+  mensagem TEXT,
+  payload TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`;
+
+const SISTEMAS_PADRAO = [
+  { slug: "portal", nome: "Portal (Área do Cliente + Admin)", status: "producao", cor: "#2a6fdb",
+    descricao: "Portal da CZ Sistemas: área do cliente e painel administrativo." },
+  { slug: "contabil", nome: "Sistema Contábil", status: "homologacao", cor: "#8a5cf6",
+    descricao: "Sistema contábil, em homologação." },
+  { slug: "minhas-financas", nome: "Minhas Finanças", status: "producao", cor: "#16a34a",
+    descricao: "App de finanças pessoais." },
+];
+
+export type DB = DatabaseSync;
+
+function abrir(arquivo: string): DatabaseSync {
+  if (arquivo !== ":memory:") fs.mkdirSync(path.dirname(arquivo), { recursive: true });
+  const db = new DatabaseSync(arquivo);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  db.exec(SCHEMA);
+  const ins = db.prepare(
+    "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor) VALUES (?, ?, ?, ?, ?)"
+  );
+  for (const s of SISTEMAS_PADRAO) ins.run(s.slug, s.nome, s.status, s.descricao, s.cor);
+  return db;
+}
+
+const g = globalThis as unknown as { __centralDb?: DatabaseSync };
+
+export function getDb(): DatabaseSync {
+  if (!g.__centralDb) {
+    g.__centralDb = abrir(process.env.DATABASE_PATH || path.join(process.cwd(), "data", "central.db"));
+  }
+  return g.__centralDb;
+}
+
+/** Usado nos testes e scripts. */
+export function abrirBanco(arquivo: string): DatabaseSync {
+  return abrir(arquivo);
+}
+
+export function transacao<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec("BEGIN");
+  try {
+    const r = fn();
+    db.exec("COMMIT");
+    return r;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
