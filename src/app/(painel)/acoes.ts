@@ -181,3 +181,23 @@ export async function limparLog() {
   registrarEvento(db, null, "sync", "manutencao", "ok", "Log anterior a 30 dias removido");
   await ok("/integracoes");
 }
+
+/* ---------------- Site (Portal + Minhas Finanças em PHP) ---------------- */
+
+/** Liga o site PHP: mesmo token para Portal e Minhas Finanças, login unificado no admin do site. */
+export async function conectarSite(f: FormData) {
+  await exigirPermissao("integracoes");
+  let site = (txt(f, "site") ?? "").replace(/\/+$/, "");
+  if (!/^https?:\/\//.test(site)) site = `https://${site}`;
+  try { new URL(site); } catch { await ok("/integracoes", "Erro: endereço do site inválido."); return; }
+  const db = getDb();
+  const atual = db.prepare(`SELECT api_token FROM sistemas WHERE slug = 'portal'`).get() as { api_token: string | null } | undefined;
+  const token = atual?.api_token || (await import("node:crypto")).randomBytes(32).toString("hex");
+  const api = `${site}/api/central.php`;
+  db.prepare(`UPDATE sistemas SET api_url = ?, api_token = ?, sso_endpoint = ?, sso = 1,
+              app_url = COALESCE(NULLIF(app_url, ''), ?) WHERE slug = 'portal'`)
+    .run(`${api}?sistema=portal&recurso={recurso}`, token, `${api}?acao={acao}`, `${site}/admin`);
+  db.prepare(`UPDATE sistemas SET api_url = ?, api_token = ? WHERE slug = 'minhas-financas'`)
+    .run(`${api}?sistema=minhas-financas&recurso={recurso}`, token);
+  await ok("/integracoes", "Site configurado. Baixe o central-config.php e envie para a pasta api/ do site.");
+}

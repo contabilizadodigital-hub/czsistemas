@@ -27,6 +27,12 @@ export function gerarPasse(aud: string, acao: "entrar" | "sair", u: Pessoa, segr
 
 type SistemaLink = { slug: string; app_url: string | null; sso: number };
 
+/** Endereço do login unificado do sistema: sso_endpoint com {acao} (ex.: site PHP) ou {app_url}/api/auth/{acao}. */
+export function urlSso(s: { app_url: string | null; sso_endpoint?: string | null }, acao: "sso" | "sso-logout"): string {
+  if (s.sso_endpoint) return s.sso_endpoint.replace("{acao}", acao);
+  return `${String(s.app_url).replace(/\/+$/, "")}/api/auth/${acao}`;
+}
+
 /** Link do menu: pelo login unificado quando o sistema aceita, senão o endereço direto. */
 export function linkAbrir(s: SistemaLink): string | null {
   if (!s.app_url) return null;
@@ -36,10 +42,10 @@ export function linkAbrir(s: SistemaLink): string | null {
 /** Saída única: avisa cada sistema com login unificado para encerrar as sessões do usuário. */
 export async function sairDosSistemas(db: DB, u: Pessoa) {
   if (!ssoAtivo()) return;
-  const sistemas = db.prepare(`SELECT slug, app_url FROM sistemas WHERE sso = 1 AND app_url IS NOT NULL AND app_url != ''`)
-    .all() as { slug: string; app_url: string }[];
+  const sistemas = db.prepare(`SELECT slug, app_url, sso_endpoint FROM sistemas WHERE sso = 1 AND app_url IS NOT NULL AND app_url != ''`)
+    .all() as { slug: string; app_url: string; sso_endpoint: string | null }[];
   await Promise.allSettled(sistemas.map((s) =>
-    fetch(`${s.app_url.replace(/\/+$/, "")}/api/auth/sso-logout`, {
+    fetch(urlSso(s, "sso-logout"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ token: gerarPasse(s.slug, "sair", u) }),

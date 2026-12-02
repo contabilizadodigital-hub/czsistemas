@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS sistemas (
   cor TEXT NOT NULL DEFAULT '#2a6fdb',
   app_url TEXT,
   sso INTEGER NOT NULL DEFAULT 0,
+  sso_endpoint TEXT,
   api_url TEXT,
   api_token TEXT,
   webhook_secret TEXT,
@@ -157,6 +158,7 @@ const MIGRACOES: [string, string, string, string?][] = [
   ["sistemas", "app_url", "TEXT"],
   ["despesas", "externo_id", "TEXT"],
   ["sistemas", "sso", "INTEGER NOT NULL DEFAULT 0", "UPDATE sistemas SET sso = 1 WHERE slug = 'zapflow'"],
+  ["sistemas", "sso_endpoint", "TEXT"],
 ];
 
 function migrar(db: DatabaseSync) {

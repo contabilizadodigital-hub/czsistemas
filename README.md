@@ -68,6 +68,15 @@ Cada entrada usa um passe assinado de 60 segundos e uso único. No ZapFlow, a pe
 
 O contrato está em [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md#4-login-unificado-a-central-como-porta-de-entrada): o Portal entra no login unificado implementando as mesmas duas rotas.
 
+## Site do escritório (Portal + Minhas Finanças)
+
+O site em PHP (contabilizadodigital.com) se liga à Central pelo arquivo novo `site/api/central.php`.
+- **Portal:** honorários, clientes e despesas do escritório.
+- **Minhas Finanças:** assinantes e cobranças. As finanças pessoais criptografadas nunca saem do site.
+- **Login unificado:** abre o painel administrativo do site.
+
+Na Central: **Integrações → Site do escritório → Conectar site → Baixar central-config.php**. O passo a passo para a HostGator está em [`site/LEIA-ME.md`](site/LEIA-ME.md).
+
 ## ZapFlow → Central
 
 | ZapFlow | Central |

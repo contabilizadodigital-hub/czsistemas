@@ -73,6 +73,8 @@ Authorization: Bearer {token}
 ```
 
 Cada um responde `{ "data": [ ... ] }` (ou só o array) com os mesmos campos da tabela acima.
+
+Se a URL base tiver `{recurso}`, a Central troca pelo nome do recurso em vez de acrescentar `/central/...`. Exemplo (site em PHP, sem regras de reescrita): `https://contabilizadodigital.com/api/central.php?sistema=portal&recurso={recurso}`. Da mesma forma, o login unificado aceita um endereço com `{acao}` (`sso` ou `sso-logout`) no lugar do padrão `{app_url}/api/auth/{acao}`.
 Com `SYNC_INTERVAL_MIN` no `.env` da Central, isso roda sozinho a cada N minutos para todos os sistemas com URL configurada.
 
 O **ZapFlow** já implementa essas rotas (`zapflow/server/central-bridge.mjs`): contatos, contratos de cliente, contas a receber e contas a pagar. Veja o README.

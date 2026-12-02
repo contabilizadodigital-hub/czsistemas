@@ -3,7 +3,7 @@ import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import type { Sistema } from "@/lib/financeiro";
 import { Aviso, Tag } from "@/components/ui";
-import { gerarSegredoWebhook, limparLog, salvarSistema, sincronizarSistema } from "../acoes";
+import { conectarSite, gerarSegredoWebhook, limparLog, salvarSistema, sincronizarSistema } from "../acoes";
 
 export default async function Integracoes({ searchParams }: { searchParams: Promise<{ msg?: string; sistema?: string }> }) {
   await exigirLogin("integracoes");
@@ -23,6 +23,36 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
       <h1>Integrações</h1>
       <p className="sub">Como a Central conversa com o Portal (área do cliente + admin), o Contábil e o Minhas Finanças. Contrato completo em <code>docs/INTEGRACAO.md</code>.</p>
       <Aviso msg={sp.msg} />
+
+      {(() => {
+        const portal = sistemas.find((s) => s.slug === "portal");
+        const conectado = Boolean(portal?.sso_endpoint && portal.api_token);
+        const site = portal?.sso_endpoint?.replace(/\/api\/central\.php.*$/, "") ?? "https://contabilizadodigital.com";
+        return (
+          <div className="card" style={{ marginBottom: 16, borderLeft: "4px solid var(--primary)" }}>
+            <div className="barra"><h2 style={{ margin: 0 }}>Site do escritório (Portal + Minhas Finanças)</h2>
+              {conectado ? <span className="tag ok">Configurado</span> : <span className="tag warn">Não conectado</span>}</div>
+            <p className="muted" style={{ marginTop: 0 }}>
+              Liga o site em PHP: honorários (mensalidades), clientes e despesas do escritório entram como <strong>Portal</strong>;
+              assinantes e cobranças entram como <strong>Minhas Finanças</strong> (os dados pessoais criptografados nunca saem do site).
+              E quem tem o Portal liberado entra no painel administrativo do site já logado.
+            </p>
+            <form action={conectarSite} className="linha">
+              <label style={{ flex: 1, minWidth: 240 }}>Endereço do site<input name="site" defaultValue={site} required /></label>
+              <button type="submit">{conectado ? "Atualizar" : "Conectar site"}</button>
+              {conectado && <a className="btn sec" href="/integracoes/site-config">Baixar central-config.php</a>}
+            </form>
+            {conectado && (
+              <ol className="muted" style={{ margin: "12px 0 0", paddingLeft: 18 }}>
+                <li>Envie <code>central.php</code> e <code>central-guard.php</code> (pasta <code>site/api/</code> do repositório) e o <code>central-config.php</code> baixado para a pasta <code>api/</code> do site.</li>
+                <li>No fim do <code>api/config.php</code>, acrescente: <code>@include_once __DIR__ . '/central-guard.php';</code></li>
+                <li>Atualize o <code>.htaccess</code> e o <code>admin.html</code> (versões em <code>site/</code>).</li>
+                <li>Clique em <strong>Sincronizar agora</strong> no Portal e no Minhas Finanças abaixo.</li>
+              </ol>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>API da Central (para a área do cliente e o admin do Portal)</h2>

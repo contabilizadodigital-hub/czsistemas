@@ -224,8 +224,11 @@ export function processarWebhook(db: DB, sistema: Sistema, corpo: string, assina
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
 async function buscarLista(sistema: Sistema, recurso: string, f: Fetcher, opcional = false): Promise<Obj[] | null> {
-  const base = sistema.api_url!.replace(/\/+$/, "");
-  const res = await f(`${base}/central/${recurso}`, {
+  // URL com {recurso} (ex.: site PHP: .../central.php?recurso={recurso}) ou base + /central/{recurso}
+  const url = sistema.api_url!.includes("{recurso}")
+    ? sistema.api_url!.replace("{recurso}", recurso)
+    : `${sistema.api_url!.replace(/\/+$/, "")}/central/${recurso}`;
+  const res = await f(url, {
     headers: { Authorization: `Bearer ${sistema.api_token ?? ""}`, Accept: "application/json" },
     signal: AbortSignal.timeout(20000),
   });

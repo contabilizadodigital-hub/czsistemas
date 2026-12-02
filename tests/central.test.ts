@@ -221,3 +221,27 @@ test("ADMIN_PASSWORD cria o 1º administrador (compatibilidade)", async () => {
     delete process.env.CENTRAL_ADMIN_EMAIL;
   }
 });
+
+test("sincroniza site PHP com {recurso} na URL e despesas opcionais", async () => {
+  const db = novo();
+  db.prepare("UPDATE sistemas SET api_url='https://site/api/central.php?sistema=portal&recurso={recurso}', api_token='t' WHERE slug='portal'").run();
+  const urls: string[] = [];
+  const f = async (url: string) => {
+    urls.push(url);
+    const r = new URL(url).searchParams.get("recurso")!;
+    const dados: Record<string, unknown[]> = {
+      clientes: [{ id: "1", nome: "Padaria", documento: "11.222.333/0001-81" }],
+      assinaturas: [{ id: "h1", cliente_id: "1", plano: "Honorários contábeis", valor_centavos: 45000, inicio: "2026-10-01" }],
+      faturas: [{ id: "m1", cliente_id: "1", assinatura_id: "h1", competencia: "2026-11", valor_centavos: 45000, vencimento: "2026-11-10", status: "paga", pago_em: "2026-11-08" }],
+      despesas: [{ id: "d1", descricao: "Hospedagem", valor_centavos: 8990, vencimento: "2026-11-01", status: "paga" }],
+    };
+    return new Response(JSON.stringify({ data: dados[r] }));
+  };
+  const r = await sincronizar(db, portal(db), f);
+  assert.ok(urls[0].endsWith("recurso=clientes"));
+  assert.equal(r.erros.length, 0);
+  assert.equal(gerarFaturasDoMes(db, "2026-11"), 0); // a mensalidade do site já cobre a assinatura no mês
+  const { urlSso } = await import("../src/lib/sso.ts");
+  assert.equal(urlSso({ app_url: "https://s/admin", sso_endpoint: "https://s/api/central.php?acao={acao}" }, "sso-logout"), "https://s/api/central.php?acao=sso-logout");
+  assert.equal(urlSso({ app_url: "http://z:4180" }, "sso"), "http://z:4180/api/auth/sso");
+});
