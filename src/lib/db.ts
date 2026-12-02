@@ -161,6 +161,8 @@ const MIGRACOES: [string, string, string, string?][] = [
   ["despesas", "externo_id", "TEXT"],
   ["sistemas", "sso", "INTEGER NOT NULL DEFAULT 0", "UPDATE sistemas SET sso = 1 WHERE slug = 'zapflow'"],
   ["sistemas", "sso_endpoint", "TEXT"],
+  ["clientes", "regime", "TEXT"],
+  ["clientes", "horas_mes", "REAL"],
   ["sistemas", "area", "TEXT NOT NULL DEFAULT 'escritorio'", "UPDATE sistemas SET area = 'zapflow' WHERE slug = 'zapflow'"],
 ];
 

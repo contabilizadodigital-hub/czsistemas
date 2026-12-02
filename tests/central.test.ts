@@ -283,3 +283,44 @@ test("configurações: padrão, gravação e limites", async () => {
   C.gravarConfig(db, "api_key_portal", C.novaChaveApi());
   assert.match(C.chaveApiPortal(db)!, /^czc_/);
 });
+
+test("análises: equilíbrio, atrasos, concentração, regime e reajuste", async () => {
+  const A = await import("../src/lib/analise.ts");
+  const { hoje, somarMeses, mesAtual } = await import("../src/lib/util.ts");
+  const db = novo();
+  const portal = (db.prepare("SELECT id FROM sistemas WHERE slug='portal'").get() as any).id;
+  const cli = (nome: string, regime: string, horas: number | null) =>
+    Number(db.prepare("INSERT INTO clientes (nome, sistema_origem_id, regime, horas_mes) VALUES (?, ?, ?, ?)").run(nome, portal, regime, horas).lastInsertRowid);
+  const grande = cli("Grande", "lp", 10), pequeno = cli("Pequeno", "mei", 4);
+  const comp = mesAtual();
+  const a1 = Number(db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, inicio) VALUES (?, ?, 'H', 300000, ?)").run(grande, portal, somarMeses(comp, -14) + "-01").lastInsertRowid);
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, inicio) VALUES (?, ?, 'H', 30000, ?)").run(pequeno, portal, comp + "-01");
+  // histórico do Grande: 14 meses no mesmo valor -> reajuste atrasado
+  for (let i = -14; i <= 0; i++) db.prepare("INSERT INTO faturas (cliente_id, sistema_id, assinatura_id, descricao, competencia, valor_centavos, vencimento, status, pago_em) VALUES (?, ?, ?, 'H', ?, 300000, ?, 'paga', ?)")
+    .run(grande, portal, a1, somarMeses(comp, i), somarMeses(comp, i) + "-05", somarMeses(comp, i) + "-05");
+  // atraso de 40 dias do Pequeno
+  const venc = new Date(Date.now() - 40 * 86400000).toISOString().slice(0, 10);
+  db.prepare("INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento) VALUES (?, ?, 'avulsa', ?, 30000, ?)").run(pequeno, portal, venc.slice(0, 7), venc);
+  db.prepare("INSERT INTO despesas (categoria, descricao, competencia, valor_centavos, vencimento) VALUES ('Fixas', 'Aluguel', ?, 200000, ?)").run(comp, comp + "-01");
+
+  const e = A.equilibrio(db, comp);
+  assert.equal(e.custos, 200000);
+  assert.equal(e.falta, 0);
+  assert.equal(e.diaCoberto, comp + "-05");
+  const at = A.inadimplenciaPorIdade(db);
+  assert.equal(at.faixas.find((f) => f.id === "31-60")!.valor, 30000);
+  const c = A.concentracao(db);
+  assert.ok(c.alerta && c.alerta.includes("Grande"));
+  const reg = A.carteiraPorRegime(db);
+  assert.equal(reg[0].nome, "Lucro Presumido");
+  const m = A.movimento(db, comp);
+  assert.equal(m.novos.length, 1);
+  const r = A.rentabilidade(db, { valorHoraMeta: 100, indicePct: 5 });
+  const g = r.linhas.find((l) => l.nome === "Grande")!;
+  assert.equal(g.porHora, 30000);          // R$ 3.000 / 10 h = R$ 300/h
+  assert.ok(g.reajustar && g.semReajuste!.meses >= 12);
+  assert.equal(g.sugerido, 315000);
+  const p = r.linhas.find((l) => l.nome === "Pequeno")!;
+  assert.equal(p.abaixoDaMeta, true);       // R$ 300 / 4 h = R$ 75/h < meta R$ 100/h
+  void hoje;
+});

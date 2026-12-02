@@ -9,6 +9,8 @@ import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { exigirLogin } from "@/lib/auth";
 import { pode, podeAbrir, type Usuario } from "@/lib/usuarios";
 import { Aviso } from "@/components/ui";
+import { carteiraPorRegime, concentracao, equilibrio, inadimplenciaPorIdade, movimento } from "@/lib/analise";
+import { PainelAtrasos, PainelConcentracao, PainelEquilibrio, PainelRegime } from "@/components/analise";
 
 /** Início de quem não vê o financeiro (ex.: atendimento): atalhos para os sistemas liberados. */
 function Inicio({ u, msg }: { u: Usuario; msg?: string }) {
@@ -45,10 +47,6 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const sistemas = r.sistemas as (Sistema & { mrr: number; assinaturas: number })[];
   const proj = projetar(db, { inicio: comp, meses: 6, saldoInicial: saldoRealizado(db), ...lerConfig(db, "cenarios").base });
   const d = hoje();
-  const atrasadas = db.prepare(`
-    SELECT f.id, f.descricao, f.valor_centavos, f.vencimento, c.nome AS cliente, c.id AS cliente_id
-    FROM faturas f JOIN clientes c ON c.id = f.cliente_id
-    WHERE f.status = 'pendente' AND f.vencimento < ? AND ${naArea("escritorio", "f.sistema_id")} ORDER BY f.vencimento LIMIT 6`).all(d) as Record<string, any>[];
   const contas = db.prepare(`
     SELECT id, descricao, valor_centavos, vencimento FROM despesas
     WHERE status = 'a_pagar' AND vencimento <= date(?, '+15 days') AND ${naAreaOuGeral("escritorio")} ORDER BY vencimento LIMIT 6`).all(d) as Record<string, any>[];
@@ -108,21 +106,17 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         </div>
       </div>
 
+      <div className="grid duas" style={{ marginBottom: 16 }}>
+        <PainelEquilibrio e={equilibrio(db, comp)} />
+        <PainelAtrasos a={inadimplenciaPorIdade(db)} />
+      </div>
+
+      <div className="grid duas" style={{ marginBottom: 16 }}>
+        <PainelConcentracao c={concentracao(db)} />
+        <PainelRegime r={carteiraPorRegime(db)} m={movimento(db, comp)} />
+      </div>
+
       <div className="grid duas">
-        <div className="card">
-          <h2>Faturas em atraso</h2>
-          {atrasadas.length === 0 ? <p className="muted">Nenhuma fatura em atraso.</p> : (
-            <div className="tabela"><table><tbody>
-              {atrasadas.map((f) => (
-                <tr key={f.id}>
-                  <td><Link href={`/clientes?id=${f.cliente_id}`}>{f.cliente}</Link><div className="muted">{f.descricao}</div></td>
-                  <td>{dataBR(f.vencimento)}</td>
-                  <td className="num neg">{brl(f.valor_centavos)}</td>
-                </tr>
-              ))}
-            </tbody></table></div>
-          )}
-        </div>
         <div className="card">
           <h2>Contas a pagar (próximos 15 dias)</h2>
           {contas.length === 0 ? <p className="muted">Nada a pagar nos próximos dias.</p> : (

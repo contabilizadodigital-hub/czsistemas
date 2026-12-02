@@ -202,3 +202,24 @@ export async function conectarSite(f: FormData) {
     .run(`${api}?sistema=minhas-financas&recurso={recurso}`, token);
   await ok("/integracoes", "Site configurado. Baixe o central-config.php e envie para a pasta api/ do site.");
 }
+
+/* ---------------- Rentabilidade ---------------- */
+
+export async function salvarHoras(f: FormData) {
+  await exigirPermissao("financeiro.editar");
+  const bruto = (txt(f, "horas") ?? "").replace(",", ".");
+  const horas = bruto === "" ? null : Math.min(744, Math.max(0, Number(bruto)));
+  if (horas !== null && !Number.isFinite(horas)) { await ok("/rentabilidade", "Erro: horas inválidas."); return; }
+  getDb().prepare(`UPDATE clientes SET horas_mes = ? WHERE id = ?`).run(horas || null, int(f, "id"));
+  await ok("/rentabilidade");
+}
+
+export async function salvarMetas(f: FormData) {
+  await exigirPermissao("financeiro.editar");
+  const { gravarConfig, limitar } = await import("@/lib/config");
+  const db = getDb();
+  gravarConfig(db, "valor_hora_meta", limitar(txt(f, "meta") ?? "0", 0, 100000, 0));
+  gravarConfig(db, "indice_reajuste_nome", (txt(f, "indice_nome") ?? "IPCA").slice(0, 20) || "IPCA");
+  gravarConfig(db, "indice_reajuste_pct", limitar(txt(f, "indice_pct") ?? "0", -20, 100, 0));
+  await ok("/rentabilidade", "Meta e índice salvos.");
+}

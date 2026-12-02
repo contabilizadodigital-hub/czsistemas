@@ -39,6 +39,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
           <Link href="/faturamento">Faturamento</Link>
           <Link href="/despesas">Despesas</Link>
           <Link href="/projecao">Projeção</Link>
+          <Link href="/rentabilidade">Rentabilidade</Link>
         </>}
         {pode(u, "cadastros.ver") && <>
           <div className="grupo">Cadastros</div>

@@ -59,10 +59,18 @@ if (isset($_GET['recurso'])) {
 
     if ($sistema === 'portal') {
         if ($recurso === 'clientes') {
+            // regime: ficha tributária (tributacao.regime) ou a coluna regime (sn/mei/lp/lr), se existirem
+            $temRegime = true; try { $db->query("SELECT regime FROM usuarios LIMIT 1"); } catch (Exception $e) { $temRegime = false; }
+            $temTrib = true; try { $db->query("SELECT tributacao FROM usuarios LIMIT 1"); } catch (Exception $e) { $temTrib = false; }
+            $cols = "id, nome, empresa, cnpj, email, telefone, status" . ($temRegime ? ", regime" : "") . ($temTrib ? ", tributacao" : "");
             $out = [];
-            foreach ($db->query("SELECT id, nome, empresa, cnpj, email, telefone, status FROM usuarios")->fetchAll() as $u)
+            foreach ($db->query("SELECT $cols FROM usuarios")->fetchAll() as $u) {
+                $tj = $temTrib ? json_decode((string)$u['tributacao'], true) : null;
+                $reg = strtolower((string)((is_array($tj) && !empty($tj['regime'])) ? $tj['regime'] : ($u['regime'] ?? '')));
                 $out[] = ['id' => (string)$u['id'], 'nome' => $u['empresa'] ?: $u['nome'], 'documento' => $u['cnpj'] ?: null,
-                          'email' => $u['email'] ?: null, 'telefone' => $u['telefone'] ?: null, 'ativo' => $u['status'] === 'ativo'];
+                          'email' => $u['email'] ?: null, 'telefone' => $u['telefone'] ?: null, 'ativo' => $u['status'] === 'ativo',
+                          'regime' => in_array($reg, ['mei', 'sn', 'lp', 'lr'], true) ? $reg : null];
+            }
             cc_json(['data' => $out]);
         }
         if ($recurso === 'assinaturas') {

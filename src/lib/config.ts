@@ -20,6 +20,9 @@ export type Configuracoes = {
   sessao_horas: number;
   login_max_tentativas: number;
   api_key_portal: string | null;
+  valor_hora_meta: number;        // R$ por hora que você quer ganhar (0 = sem meta)
+  indice_reajuste_nome: string;
+  indice_reajuste_pct: number;    // % acumulado em 12 meses do índice
 };
 
 export const PADRAO: Configuracoes = {
@@ -36,6 +39,9 @@ export const PADRAO: Configuracoes = {
   sessao_horas: 12,
   login_max_tentativas: 8,
   api_key_portal: null,
+  valor_hora_meta: 0,
+  indice_reajuste_nome: "IPCA",
+  indice_reajuste_pct: 0,
 };
 
 export function garantirTabela(db: DB) {
