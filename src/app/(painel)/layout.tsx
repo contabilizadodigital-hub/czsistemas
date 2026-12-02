@@ -1,20 +1,22 @@
 import Link from "next/link";
 import { encerrarSessao, exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { linkAbrir, sairDosSistemas } from "@/lib/sso";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 async function sair() {
   "use server";
+  await sairDosSistemas(getDb());
   await encerrarSessao();
   redirect("/login");
 }
 
 export default async function Painel({ children }: { children: React.ReactNode }) {
   await exigirLogin();
-  const sistemas = getDb().prepare(`SELECT nome, cor, app_url FROM sistemas WHERE app_url IS NOT NULL AND app_url != '' ORDER BY id`)
-    .all() as { nome: string; cor: string; app_url: string }[];
+  const sistemas = (getDb().prepare(`SELECT slug, nome, cor, app_url, sso FROM sistemas WHERE app_url IS NOT NULL AND app_url != '' ORDER BY id`)
+    .all() as { slug: string; nome: string; cor: string; app_url: string; sso: number }[]).map((s) => ({ ...s, link: linkAbrir(s)! }));
   return (
     <div className="app">
       <nav className="side">
@@ -31,7 +33,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
         <Link href="/integracoes">Integrações</Link>
         {sistemas.length > 0 && <div className="grupo">Abrir sistemas</div>}
         {sistemas.map((s) => (
-          <a key={s.app_url} href={s.app_url} target="_blank" rel="noopener noreferrer">
+          <a key={s.slug} href={s.link} target="_blank" rel="noopener noreferrer">
             <span className="dot" style={{ background: s.cor }} />{s.nome.split(" (")[0]} ↗
           </a>
         ))}

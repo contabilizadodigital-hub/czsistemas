@@ -14,7 +14,7 @@ export type DespesaRecorrente = {
 };
 export type Sistema = {
   id: number; slug: string; nome: string; status: string; descricao: string | null; cor: string;
-  app_url: string | null; api_url: string | null; api_token: string | null; webhook_secret: string | null; ultima_sync: string | null;
+  app_url: string | null; sso: number; api_url: string | null; api_token: string | null; webhook_secret: string | null; ultima_sync: string | null;
 };
 
 const n = (v: unknown) => Number(v ?? 0);

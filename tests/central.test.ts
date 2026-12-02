@@ -160,3 +160,18 @@ test("duas cobranças da mesma assinatura no mesmo mês não quebram a importaç
   assert.ok(r.resultados.every((x: any) => x.ok));
   assert.equal((db.prepare("SELECT assinatura_id FROM faturas WHERE externo_id='f2'").get() as any).assinatura_id, null);
 });
+
+test("login unificado: passe assinado, curto e único", async () => {
+  const { gerarPasse, destinoSeguro } = await import("../src/lib/sso.ts");
+  const crypto = await import("node:crypto");
+  const t1 = gerarPasse("zapflow", "entrar", "s");
+  const t2 = gerarPasse("zapflow", "entrar", "s");
+  const [corpo, sig] = t1.split(".");
+  assert.equal(sig, crypto.createHmac("sha256", "s").update(corpo).digest("base64url"));
+  const d = JSON.parse(Buffer.from(corpo, "base64url").toString());
+  assert.equal(d.aud, "zapflow");
+  assert.ok(d.exp - Date.now() / 1000 <= 60);
+  assert.notEqual(t1, t2);
+  assert.equal(destinoSeguro("//evil.com"), "/");
+  assert.equal(destinoSeguro("/clientes"), "/clientes");
+});

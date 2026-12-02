@@ -138,6 +138,7 @@ export async function salvarSistema(f: FormData) {
     if (f.has(campo)) { sets.push(`${campo} = ?`); vals.push(txt(f, campo)); }
   }
   if (f.has("status")) { sets.push("status = ?"); vals.push(escolha(f, "status", ["producao", "homologacao", "desenvolvimento", "pausado"])); }
+  if (f.has("sso")) { sets.push("sso = ?"); vals.push(f.getAll("sso").includes("1") ? 1 : 0); }
   if (txt(f, "api_token")) { sets.push("api_token = ?"); vals.push(txt(f, "api_token")); }
   if (sets.length) getDb().prepare(`UPDATE sistemas SET ${sets.join(", ")} WHERE id = ?`).run(...vals, int(f, "id"));
   await ok(txt(f, "voltar") ?? "/sistemas", "Sistema atualizado.");

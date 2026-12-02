@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS sistemas (
   descricao TEXT,
   cor TEXT NOT NULL DEFAULT '#2a6fdb',
   app_url TEXT,
+  sso INTEGER NOT NULL DEFAULT 0,
   api_url TEXT,
   api_token TEXT,
   webhook_secret TEXT,
@@ -115,26 +116,30 @@ CREATE TABLE IF NOT EXISTS eventos_integracao (
 `;
 
 const SISTEMAS_PADRAO = [
-  { slug: "portal", nome: "Portal (Área do Cliente + Admin)", status: "producao", cor: "#2a6fdb",
+  { slug: "portal", sso: 0, nome: "Portal (Área do Cliente + Admin)", status: "producao", cor: "#2a6fdb",
     descricao: "Portal da CZ Sistemas: área do cliente e painel administrativo." },
-  { slug: "contabil", nome: "Sistema Contábil", status: "homologacao", cor: "#8a5cf6",
+  { slug: "contabil", sso: 0, nome: "Sistema Contábil", status: "homologacao", cor: "#8a5cf6",
     descricao: "Sistema contábil, em homologação." },
-  { slug: "minhas-financas", nome: "Minhas Finanças", status: "producao", cor: "#16a34a",
+  { slug: "minhas-financas", sso: 0, nome: "Minhas Finanças", status: "producao", cor: "#16a34a",
     descricao: "App de finanças pessoais." },
-  { slug: "zapflow", nome: "ZapFlow (Atendimento e CRM)", status: "producao", cor: "#ea580c",
+  { slug: "zapflow", sso: 1, nome: "ZapFlow (Atendimento e CRM)", status: "producao", cor: "#ea580c",
     descricao: "WhatsApp, CRM, funil, agenda e financeiro operacional do escritório." },
 ];
 
 /** Colunas adicionadas depois da primeira versão (bancos antigos recebem via ALTER TABLE). */
-const MIGRACOES: [string, string, string][] = [
+const MIGRACOES: [string, string, string, string?][] = [
   ["sistemas", "app_url", "TEXT"],
   ["despesas", "externo_id", "TEXT"],
+  ["sistemas", "sso", "INTEGER NOT NULL DEFAULT 0", "UPDATE sistemas SET sso = 1 WHERE slug = 'zapflow'"],
 ];
 
 function migrar(db: DatabaseSync) {
-  for (const [tabela, coluna, tipo] of MIGRACOES) {
+  for (const [tabela, coluna, tipo, depois] of MIGRACOES) {
     const cols = db.prepare(`PRAGMA table_info(${tabela})`).all() as { name: string }[];
-    if (!cols.some((c) => c.name === coluna)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
+    if (!cols.some((c) => c.name === coluna)) {
+      db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
+      if (depois) db.exec(depois);
+    }
   }
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_despesas_externo ON despesas(sistema_id, externo_id)");
 }
@@ -148,9 +153,9 @@ function abrir(arquivo: string): DatabaseSync {
   db.exec(SCHEMA);
   migrar(db);
   const ins = db.prepare(
-    "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor) VALUES (?, ?, ?, ?, ?)"
+    "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor, sso) VALUES (?, ?, ?, ?, ?, ?)"
   );
-  for (const s of SISTEMAS_PADRAO) ins.run(s.slug, s.nome, s.status, s.descricao, s.cor);
+  for (const s of SISTEMAS_PADRAO) ins.run(s.slug, s.nome, s.status, s.descricao, s.cor, s.sso);
   return db;
 }
 

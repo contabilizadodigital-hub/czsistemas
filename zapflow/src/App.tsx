@@ -199,6 +199,7 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [authInitialized, setAuthInitialized] = useState(true);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const ssoSairRef = useRef<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingStart, setOnboardingStart] = useState<'perfil' | 'whatsapp'>('perfil');
   const [data, setData] = useState<BootstrapData | null>(null);
@@ -640,6 +641,13 @@ export default function App() {
         const res = await fetch('/api/auth/status');
         const st = await res.json();
         if (!active) return;
+        // Login unificado: sem sessão, entra pela Central (use ?local=1 para a senha do próprio ZapFlow)
+        const local = new URLSearchParams(window.location.search).has('local');
+        if (!st.authenticated && st.sso?.entrar && !local) {
+          window.location.assign(st.sso.entrar);
+          return;
+        }
+        ssoSairRef.current = st.sso?.sair ?? null;
         setAuthInitialized(Boolean(st.initialized));
         setAuthUser(st.authenticated ? st.user : null);
       } catch {
@@ -663,6 +671,11 @@ export default function App() {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch {}
+    // Saída única: encerra também a sessão da Central (senão ela logaria de novo aqui)
+    if (ssoSairRef.current) {
+      window.location.assign(ssoSairRef.current);
+      return;
+    }
     setAuthUser(null);
     setData(null);
   };

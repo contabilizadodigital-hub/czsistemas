@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { historico, projetar, resumoDoMes, saldoRealizado, CENARIOS, type Sistema } from "@/lib/financeiro";
 import { brl, dataBR, hoje, mesAtual, nomeMes } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
+import { linkAbrir } from "@/lib/sso";
 
 export default async function VisaoGeral() {
   const db = getDb();
@@ -59,7 +60,7 @@ export default async function VisaoGeral() {
               {sistemas.map((s) => (
                 <tr key={s.id}>
                   <td><span className="dot" style={{ background: s.cor }} />
-                    {s.app_url ? <a href={s.app_url} target="_blank" rel="noopener noreferrer">{s.nome} ↗</a> : s.nome}</td>
+                    {s.app_url ? <a href={linkAbrir(s)!} target="_blank" rel="noopener noreferrer">{s.nome} ↗</a> : s.nome}</td>
                   <td><Tag s={s.status} /></td>
                   <td className="num">{s.assinaturas}</td>
                   <td className="num">{brl(s.mrr)}</td>

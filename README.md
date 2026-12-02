@@ -57,6 +57,22 @@ O que vem do ZapFlow:
 | Contas a receber | Faturas (vendas sem contato vão para "Vendas avulsas (ZapFlow)") |
 | Contas a pagar | Despesas do sistema ZapFlow |
 
+### Login unificado
+
+Um login só para o escritório: entre na Central e abra o ZapFlow pelo menu já logado. Quem abrir o ZapFlow direto é levado ao login da Central e volta para dentro dele. Sair de qualquer um encerra os dois.
+
+```bash
+# .env da Central
+SSO_SECRET=<openssl rand -hex 32>
+CENTRAL_ADMIN_NOME=Seu nome
+CENTRAL_ADMIN_EMAIL=voce@escritorio.com.br
+
+# ao iniciar o ZapFlow
+SSO_SECRET=<mesmo valor> CENTRAL_URL=http://127.0.0.1:3000 CENTRAL_TOKEN=... npm run zapflow:start
+```
+
+No primeiro acesso, o ZapFlow cria a conta com o nome e e-mail acima. Se a Central estiver fora do ar, o login próprio do ZapFlow continua em `http://127.0.0.1:4180/?local=1`. O passe vale 60 segundos e só pode ser usado uma vez.
+
 O token `CENTRAL_TOKEN` só dá acesso de leitura às rotas `/api/central/*` do ZapFlow. O ZapFlow é open source (licença MIT, em `zapflow/LICENSE`).
 
 ## Estrutura
@@ -67,12 +83,13 @@ src/lib/financeiro.ts    geração de faturas/despesas, indicadores e projeção
 src/lib/integracoes.ts   webhook HMAC, sincronização PULL, aplicação de eventos
 src/lib/auth.ts          login do painel e chave da API
 src/lib/sync-automatico.ts  sincronização periódica (SYNC_INTERVAL_MIN)
+src/lib/sso.ts           login unificado (passes assinados, saída única)
 src/app/(painel)/*       telas
 src/app/api/webhooks/*   entrada de eventos dos sistemas
 src/app/api/v1/*         API para o Portal
 scripts/seed-demo.ts     dados de demonstração
 scripts/portal-mock.mjs  Portal falso para testar a sincronização
-zapflow/                 ZapFlow (servidor Express + React); ponte em zapflow/server/central-bridge.mjs
+zapflow/                 ZapFlow (servidor Express + React); ponte em zapflow/server/central-bridge.mjs, login em central-sso.mjs
 ```
 
 ## Próximos passos sugeridos

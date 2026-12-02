@@ -95,3 +95,23 @@ Autenticação: `Authorization: Bearer <CENTRAL_API_KEY>` (definida no `.env` da
 | GET | `/api/v1/saude` | Monitoramento (sem autenticação). |
 
 Valores retornados sempre em **centavos**.
+
+---
+
+## 4. Login unificado (a Central como porta de entrada)
+
+Com `SSO_SECRET` igual na Central e no sistema, o usuário entra uma vez na Central e abre os sistemas já logado.
+
+**Entrar:** o menu da Central aponta para `/sso/{slug}`, que redireciona para
+```
+GET {app_url}/api/auth/sso?token=<passe>&next=/
+```
+O passe é `base64url(JSON).base64url(HMAC-SHA256(SSO_SECRET, parte1))` com
+`{ "aud": "{slug}", "acao": "entrar", "email", "nome", "exp": <agora+60s>, "nonce" }`.
+O sistema deve conferir assinatura, `aud`, `exp` e **recusar nonce repetido**; depois cria/encontra o usuário pelo e-mail, abre a sessão e redireciona para `next` (só caminhos relativos).
+
+**Sair (Central → sistemas):** ao sair, a Central chama `POST {app_url}/api/auth/sso-logout` com `{ "token": <passe com acao "sair"> }`; o sistema encerra as sessões desse usuário.
+
+**Sair (sistema → Central):** o sistema manda o navegador para `GET {central}/sair`, que encerra a Central e avisa os demais sistemas.
+
+O ZapFlow já implementa isso em `zapflow/server/central-sso.mjs`. Para o Portal, basta implementar as mesmas duas rotas e marcar **Login unificado** em Sistemas.

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { db, getSetting, setSetting, uid } from './db.mjs';
 import { centralTokenValido } from './central-bridge.mjs';
+import { registerCentralSsoRoutes, ssoUrlEntrada, ssoUrlSaida } from './central-sso.mjs';
 
 const SESSION_COOKIE = 'zapflow_sid';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -316,6 +317,8 @@ const PUBLIC_API_PATHS = new Set([
   '/api/auth/setup',
   '/api/auth/login',
   '/api/auth/logout',
+  '/api/auth/sso',
+  '/api/auth/sso-logout',
   '/api/whatsapp/webhook',
   '/api/integrations/google-calendar/callback',
 ]);
@@ -364,6 +367,8 @@ export function requireAuthMiddleware(req, res, next) {
 
 // --- Register Auth Routes ---
 export function registerAuthRoutes(app) {
+  registerCentralSsoRoutes(app, { createSession, setSessionCookie, logAudit, hashPassword, rateLimiter: authRateLimiter });
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
@@ -386,6 +391,7 @@ export function registerAuthRoutes(app) {
         https: isHttpsRequest(req),
         sessionsCount,
       },
+      sso: { entrar: ssoUrlEntrada(), sair: ssoUrlSaida() },
     });
   });
 
