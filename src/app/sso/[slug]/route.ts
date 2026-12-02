@@ -1,25 +1,33 @@
 import { NextResponse } from "next/server";
-import { logado } from "@/lib/auth";
+import { ipDaRequisicao, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { destinoSeguro, gerarPasse, ssoAtivo } from "@/lib/sso";
+import { auditar, podeAbrir } from "@/lib/usuarios";
 
 export const dynamic = "force-dynamic";
 
-/** Abre um sistema já logado: gera o passe e redireciona para {app_url}/api/auth/sso. */
+/** Abre um sistema já logado: gera o passe da pessoa e redireciona para {app_url}/api/auth/sso. */
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const url = new URL(req.url);
   const next = destinoSeguro(url.searchParams.get("next"));
-  if (!(await logado())) {
+  const u = await usuarioAtual();
+  if (!u) {
     const volta = `/sso/${slug}${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`;
     return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(volta)}`, req.url));
   }
-  const s = getDb().prepare(`SELECT slug, app_url, sso FROM sistemas WHERE slug = ?`).get(slug) as
-    { slug: string; app_url: string | null; sso: number } | undefined;
-  if (!s?.app_url) return NextResponse.json({ erro: "Sistema sem endereço configurado" }, { status: 404 });
+  const db = getDb();
+  const s = db.prepare(`SELECT slug, nome, app_url, sso FROM sistemas WHERE slug = ?`).get(slug) as
+    { slug: string; nome: string; app_url: string | null; sso: number } | undefined;
+  if (!s || !podeAbrir(u, s.slug)) {
+    auditar(db, "sso_negado", { usuarioId: u.id, email: u.email, detalhe: slug, ip: await ipDaRequisicao() });
+    return NextResponse.redirect(new URL(`/?msg=${encodeURIComponent(`Você não tem acesso a esse sistema.`)}`, req.url));
+  }
+  if (!s.app_url) return NextResponse.redirect(new URL(`/?msg=${encodeURIComponent(`O ${s.nome} ainda não tem endereço configurado.`)}`, req.url));
   if (!s.sso || !ssoAtivo()) return NextResponse.redirect(s.app_url);
   const destino = new URL(`${s.app_url.replace(/\/+$/, "")}/api/auth/sso`);
-  destino.searchParams.set("token", gerarPasse(s.slug));
+  destino.searchParams.set("token", gerarPasse(s.slug, "entrar", u));
   destino.searchParams.set("next", next);
+  auditar(db, "sso_abrir", { usuarioId: u.id, email: u.email, detalhe: s.slug, ip: await ipDaRequisicao() });
   return NextResponse.redirect(destino.toString());
 }

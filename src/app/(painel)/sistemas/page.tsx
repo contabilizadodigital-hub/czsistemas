@@ -1,3 +1,4 @@
+import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { mrrPorSistema } from "@/lib/financeiro";
 import { brl, mesAtual } from "@/lib/util";
@@ -8,6 +9,7 @@ import { novoSistema, salvarSistema } from "../acoes";
 const STATUS = [["producao", "Produção"], ["homologacao", "Homologação"], ["desenvolvimento", "Desenvolvimento"], ["pausado", "Pausado"]];
 
 export default async function Sistemas({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
+  await exigirLogin("sistemas");
   const { msg } = await searchParams;
   const db = getDb();
   const comp = mesAtual();

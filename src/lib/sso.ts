@@ -12,18 +12,12 @@ export function ssoAtivo(): boolean {
   return Boolean(process.env.SSO_SECRET);
 }
 
-export function usuarioCentral() {
-  return {
-    nome: process.env.CENTRAL_ADMIN_NOME || "Administrador",
-    email: (process.env.CENTRAL_ADMIN_EMAIL || "admin@escritorio.local").toLowerCase(),
-  };
-}
+type Pessoa = { nome: string; email: string; papel?: string };
 
-export function gerarPasse(aud: string, acao: "entrar" | "sair" = "entrar", segredo = process.env.SSO_SECRET): string {
+export function gerarPasse(aud: string, acao: "entrar" | "sair", u: Pessoa, segredo = process.env.SSO_SECRET): string {
   if (!segredo) throw new Error("Defina SSO_SECRET para usar o login unificado");
-  const u = usuarioCentral();
   const corpo = Buffer.from(JSON.stringify({
-    aud, acao, email: u.email, nome: u.nome,
+    aud, acao, email: u.email, nome: u.nome, papel: u.papel ?? null,
     exp: Math.floor(Date.now() / 1000) + 60,
     nonce: crypto.randomBytes(16).toString("hex"),
   })).toString("base64url");
@@ -40,7 +34,7 @@ export function linkAbrir(s: SistemaLink): string | null {
 }
 
 /** Saída única: avisa cada sistema com login unificado para encerrar as sessões do usuário. */
-export async function sairDosSistemas(db: DB) {
+export async function sairDosSistemas(db: DB, u: Pessoa) {
   if (!ssoAtivo()) return;
   const sistemas = db.prepare(`SELECT slug, app_url FROM sistemas WHERE sso = 1 AND app_url IS NOT NULL AND app_url != ''`)
     .all() as { slug: string; app_url: string }[];
@@ -48,7 +42,7 @@ export async function sairDosSistemas(db: DB) {
     fetch(`${s.app_url.replace(/\/+$/, "")}/api/auth/sso-logout`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token: gerarPasse(s.slug, "sair") }),
+      body: JSON.stringify({ token: gerarPasse(s.slug, "sair", u) }),
       signal: AbortSignal.timeout(5000),
     })
   ));

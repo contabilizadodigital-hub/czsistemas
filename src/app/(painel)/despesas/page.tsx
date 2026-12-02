@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, SeletorMes, Tag } from "@/components/ui";
 import { alternarRecorrente, lancarDespesas, novaDespesa, novaDespesaRecorrente, statusDespesa } from "../acoes";
@@ -9,6 +11,8 @@ const CATEGORIAS = ["Infraestrutura", "Licenças e software", "Pessoal", "Impost
 type SP = Promise<{ competencia?: string; aba?: string; msg?: string }>;
 
 export default async function Despesas({ searchParams }: { searchParams: SP }) {
+  const u = await exigirLogin("financeiro.ver");
+  const editar = pode(u, "financeiro.editar");
   const sp = await searchParams;
   const comp = sp.competencia || mesAtual();
   const aba = sp.aba === "recorrentes" ? "recorrentes" : "mes";
@@ -90,8 +94,10 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="barra">
             <h2 style={{ margin: 0 }}>Lançamentos</h2>
+{editar && (<>
             <form action={lancarDespesas}><input type="hidden" name="competencia" value={comp} />
               <button className="sec" type="submit">Lançar recorrentes de {nomeMes(comp)}</button></form>
+</>)}
           </div>
           <div className="tabela"><table>
             <thead><tr><th>Descrição</th><th>Categoria</th><th>Sistema</th><th>Vencimento</th><th>Status</th><th className="num">Valor</th><th></th></tr></thead>
@@ -107,19 +113,22 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
                   <td><Tag s={x.status} /></td>
                   <td className="num">{brl(x.valor_centavos)}</td>
                   <td>
+{editar && (<>
                     <div className="acoes">
                       {x.status === "a_pagar"
                         ? <><AcaoStatus action={statusDespesa} id={x.id} status="paga" rotulo="Pagar" voltar={voltar} />
                             <AcaoStatus action={statusDespesa} id={x.id} status="cancelada" rotulo="Cancelar" voltar={voltar} classe="mini perigo" /></>
                         : <AcaoStatus action={statusDespesa} id={x.id} status="a_pagar" rotulo="Reabrir" voltar={voltar} classe="mini sec" />}
                     </div>
-                  </td>
+
+</>)}                  </td>
                 </tr>
               ))}
             </tbody>
           </table></div>
         </div>
 
+{editar && (<>
         <div className="card">
           <h2>Nova despesa avulsa</h2>
           <form action={novaDespesa} className="linha">
@@ -133,6 +142,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
             <button type="submit">Registrar</button>
           </form>
         </div>
+</>)}
       </>) : (<>
         <div className="grid kpis">
           <Kpi rot="Custo fixo mensal" val={brl(custoMensalRec)} det="Soma das recorrentes ativas" />
@@ -150,13 +160,16 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
                   <td>{r.dia_vencimento}</td>
                   <td>{dataBR(r.inicio)}{r.fim ? ` até ${dataBR(r.fim)}` : ""}</td>
                   <td className="num">{brl(r.valor_centavos)}</td>
-                  <td><form action={alternarRecorrente}><input type="hidden" name="id" value={r.id} />
-                    <button className="mini sec">{r.ativa ? "Desativar" : "Ativar"}</button></form></td>
+                  <td>{editar && (<>
+<form action={alternarRecorrente}><input type="hidden" name="id" value={r.id} />
+                    <button className="mini sec">{r.ativa ? "Desativar" : "Ativar"}</button></form>
+</>)}</td>
                 </tr>
               ))}
             </tbody>
           </table></div>
         </div>
+{editar && (<>
         <div className="card">
           <h2>Nova despesa recorrente</h2>
           <form action={novaDespesaRecorrente} className="linha">
@@ -171,7 +184,8 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
             <button type="submit">Cadastrar</button>
           </form>
         </div>
-      </>)}
+
+</>)}      </>)}
     </>
   );
 }

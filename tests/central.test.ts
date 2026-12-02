@@ -164,8 +164,8 @@ test("duas cobranças da mesma assinatura no mesmo mês não quebram a importaç
 test("login unificado: passe assinado, curto e único", async () => {
   const { gerarPasse, destinoSeguro } = await import("../src/lib/sso.ts");
   const crypto = await import("node:crypto");
-  const t1 = gerarPasse("zapflow", "entrar", "s");
-  const t2 = gerarPasse("zapflow", "entrar", "s");
+  const t1 = gerarPasse("zapflow", "entrar", { nome: "A", email: "a@x.com", papel: "admin" }, "s");
+  const t2 = gerarPasse("zapflow", "entrar", { nome: "A", email: "a@x.com", papel: "admin" }, "s");
   const [corpo, sig] = t1.split(".");
   assert.equal(sig, crypto.createHmac("sha256", "s").update(corpo).digest("base64url"));
   const d = JSON.parse(Buffer.from(corpo, "base64url").toString());
@@ -174,4 +174,50 @@ test("login unificado: passe assinado, curto e único", async () => {
   assert.notEqual(t1, t2);
   assert.equal(destinoSeguro("//evil.com"), "/");
   assert.equal(destinoSeguro("/clientes"), "/clientes");
+});
+
+test("usuários: senha, papéis, sistemas e último admin", async () => {
+  const U = await import("../src/lib/usuarios.ts");
+  const db = novo();
+  assert.equal(U.contarUsuarios(db), 0);
+  const h = U.hashSenha("segredo123");
+  assert.ok(U.conferirSenha("segredo123", h));
+  assert.ok(!U.conferirSenha("errada123", h));
+  assert.ok(U.validarSenha("curta1"));
+  assert.ok(U.validarSenha("semnumeros"));
+  assert.equal(U.validarSenha("boa-senha-1"), null);
+  assert.equal(U.validarSenha(U.senhaTemporaria()), null);
+
+  const admin = U.criarUsuario(db, { nome: "Ana", email: "ANA@x.com", senha: "abcdef12", papel: "admin" });
+  assert.throws(() => U.criarUsuario(db, { nome: "Dup", email: "ana@x.com", senha: "abcdef12", papel: "leitura" }), /Já existe/);
+  const at = U.criarUsuario(db, { nome: "Bia", email: "bia@x.com", senha: "abcdef12", papel: "atendimento", sistemas: ["zapflow"] });
+  const bia = U.buscarPorId(db, at)!;
+  assert.ok(U.podeAbrir(bia, "zapflow"));
+  assert.ok(!U.podeAbrir(bia, "portal"));
+  assert.ok(!U.pode(bia, "financeiro.ver"));
+  assert.ok(U.pode(bia, "cadastros.ver"));
+  assert.ok(U.podeAbrir(U.buscarPorId(db, admin)!, "portal"));
+  assert.ok(U.pode({ papel: "leitura" }, "financeiro.ver"));
+  assert.ok(!U.pode({ papel: "leitura" }, "financeiro.editar"));
+  assert.throws(() => U.garantirOutroAdmin(db, admin), /administrador/);
+
+  for (let i = 0; i < 8; i++) U.registrarFalha("ip|x");
+  assert.ok(U.bloqueado("ip|x") > 0);
+  U.limparFalhas("ip|x");
+  assert.equal(U.bloqueado("ip|x"), 0);
+});
+
+test("ADMIN_PASSWORD cria o 1º administrador (compatibilidade)", async () => {
+  const U = await import("../src/lib/usuarios.ts");
+  process.env.ADMIN_PASSWORD = "senha-antiga-1";
+  process.env.CENTRAL_ADMIN_EMAIL = "dono@escritorio.com";
+  try {
+    const db = novo();
+    const u = U.buscarPorEmail(db, "dono@escritorio.com")!;
+    assert.equal(u.papel, "admin");
+    assert.ok(U.conferirSenha("senha-antiga-1", u.senha_hash));
+  } finally {
+    delete process.env.ADMIN_PASSWORD;
+    delete process.env.CENTRAL_ADMIN_EMAIL;
+  }
 });

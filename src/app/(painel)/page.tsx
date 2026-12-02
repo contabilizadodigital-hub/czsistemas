@@ -4,8 +4,38 @@ import { historico, projetar, resumoDoMes, saldoRealizado, CENARIOS, type Sistem
 import { brl, dataBR, hoje, mesAtual, nomeMes } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
 import { linkAbrir } from "@/lib/sso";
+import { exigirLogin } from "@/lib/auth";
+import { pode, podeAbrir, type Usuario } from "@/lib/usuarios";
+import { Aviso } from "@/components/ui";
 
-export default async function VisaoGeral() {
+/** Início de quem não vê o financeiro (ex.: atendimento): atalhos para os sistemas liberados. */
+function Inicio({ u, msg }: { u: Usuario; msg?: string }) {
+  const sistemas = (getDb().prepare(`SELECT slug, nome, descricao, cor, app_url, sso FROM sistemas ORDER BY id`).all() as
+    { slug: string; nome: string; descricao: string | null; cor: string; app_url: string | null; sso: number }[])
+    .filter((s) => s.app_url && podeAbrir(u, s.slug));
+  return (
+    <>
+      <h1>Olá, {u.nome.split(" ")[0]}</h1>
+      <p className="sub">Escolha o sistema para trabalhar. Você entra já logado.</p>
+      <Aviso msg={msg} />
+      <div className="grid kpis">
+        {sistemas.map((s) => (
+          <a key={s.slug} className="card" href={linkAbrir(s)!} target="_blank" rel="noopener noreferrer"
+             style={{ borderLeft: `4px solid ${s.cor}`, color: "var(--text)", textDecoration: "none" }}>
+            <h2 style={{ marginBottom: 6 }}>{s.nome} ↗</h2>
+            <p className="muted" style={{ margin: 0 }}>{s.descricao}</p>
+          </a>
+        ))}
+        {sistemas.length === 0 && <div className="card muted">Nenhum sistema liberado para você ainda. Fale com um administrador.</div>}
+      </div>
+    </>
+  );
+}
+
+export default async function VisaoGeral({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
+  const u = await exigirLogin();
+  const { msg } = await searchParams;
+  if (!pode(u, "financeiro.ver")) return <Inicio u={u} msg={msg} />;
   const db = getDb();
   const comp = mesAtual();
   const r = resumoDoMes(db, comp);
@@ -28,6 +58,7 @@ export default async function VisaoGeral() {
     <>
       <h1>Visão geral</h1>
       <p className="sub">Competência {nomeMes(comp)} · Portal, Contábil, Minhas Finanças e ZapFlow em um só lugar.</p>
+      <Aviso msg={msg} />
 
       <div className="grid kpis">
         <Kpi rot="MRR (receita recorrente)" val={brl(r.mrr)} det={`${r.clientesAtivos} clientes ativos`} />

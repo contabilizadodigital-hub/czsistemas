@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje, valorMensal } from "@/lib/util";
 import { AcaoStatus, Aviso, Tag, statusFatura } from "@/components/ui";
 import { novaAssinatura, novoCliente, statusAssinatura } from "../acoes";
@@ -14,6 +16,8 @@ function doc(d: string | null) {
 }
 
 export default async function Clientes({ searchParams }: { searchParams: SP }) {
+  const u = await exigirLogin("cadastros.ver");
+  const editar = pode(u, "cadastros.editar");
   const sp = await searchParams;
   const db = getDb();
   const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
@@ -48,17 +52,20 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
                   <td><Tag s={a.status} /></td>
                   <td className="num">{brl(a.valor_centavos)}</td>
                   <td>
+{editar && (<>
                     <div className="acoes">
                       {a.status === "ativa" && <>
                         <AcaoStatus action={statusAssinatura} id={a.id} status="suspensa" rotulo="Suspender" classe="mini sec" extra={{ cliente_id: c.id }} />
                         <AcaoStatus action={statusAssinatura} id={a.id} status="cancelada" rotulo="Cancelar" classe="mini perigo" extra={{ cliente_id: c.id }} /></>}
                       {a.status !== "ativa" && <AcaoStatus action={statusAssinatura} id={a.id} status="ativa" rotulo="Reativar" classe="mini sec" extra={{ cliente_id: c.id }} />}
                     </div>
-                  </td>
+
+</>)}                  </td>
                 </tr>
               ))}
             </tbody>
           </table></div>
+{editar && (<>
           <details style={{ marginTop: 14 }}>
             <summary>Adicionar assinatura</summary>
             <form action={novaAssinatura} className="linha">
@@ -72,6 +79,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
               <button type="submit">Adicionar</button>
             </form>
           </details>
+</>)}
         </div>
         <div className="card">
           <h2>Faturas</h2>
@@ -131,6 +139,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table></div>
       </div>
+{editar && (<>
       <div className="card">
         <h2>Novo cliente</h2>
         <form action={novoCliente} className="linha">
@@ -146,6 +155,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
           <button type="submit">Cadastrar</button>
         </form>
       </div>
+</>)}
     </>
   );
 }

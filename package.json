@@ -11,7 +11,9 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "zapflow:install": "npm --prefix zapflow ci",
     "zapflow:build": "npm --prefix zapflow run build",
-    "zapflow:start": "npm --prefix zapflow start"
+    "zapflow:start": "npm --prefix zapflow start",
+    "escritorio": "node --experimental-strip-types --no-warnings scripts/escritorio.ts",
+    "escritorio:preparar": "npm install && npm --prefix zapflow ci && npm run build && npm --prefix zapflow run build"
   },
   "dependencies": {
     "next": "15.5.9",

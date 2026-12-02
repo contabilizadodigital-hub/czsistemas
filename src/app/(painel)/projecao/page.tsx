@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { CENARIOS, projetar, saldoRealizado, type ParametrosProjecao } from "@/lib/financeiro";
 import { brl, mesAtual, nomeMes, paraCentavos } from "@/lib/util";
@@ -7,6 +8,7 @@ import { Barras, Kpi } from "@/components/ui";
 type SP = Promise<Record<string, string | undefined>>;
 
 export default async function Projecao({ searchParams }: { searchParams: SP }) {
+  await exigirLogin("financeiro.ver");
   const sp = await searchParams;
   const db = getDb();
   const cenario = (sp.cenario && sp.cenario in CENARIOS ? sp.cenario : "base") as keyof typeof CENARIOS;

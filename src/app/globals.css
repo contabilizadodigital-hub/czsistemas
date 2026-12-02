@@ -32,7 +32,7 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 .side a { color: var(--side-text); padding: 8px 10px; border-radius: 8px; display: block; }
 .side a:hover { background: #ffffff14; color: #fff; text-decoration: none; }
 .side .grupo { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 14px 10px 4px; opacity: .6; }
-.side form { margin-top: auto; }
+
 .side button { width: 100%; background: transparent; border: 1px solid #ffffff22; color: var(--side-text); }
 main { padding: 28px 32px 60px; max-width: 1280px; width: 100%; }
 
@@ -88,3 +88,9 @@ pre { background: var(--surface-2); border: 1px solid var(--border); padding: 10
 .login { min-height: 100vh; display: grid; place-items: center; }
 .login .card { width: 340px; }
 .login form { display: flex; flex-direction: column; gap: 12px; }
+.side .usuario { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid #ffffff1a; }
+.side .usuario a { color: #fff; }
+.side .usuario small { display: block; color: var(--side-text); font-size: 12px; }
+.side .usuario form { margin: 0; }
+@media (max-width: 900px) { .side .usuario { margin: 0; border: 0; flex-direction: row; align-items: center; } }
+.check { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; color: var(--text) !important; font-size: 13px !important; }

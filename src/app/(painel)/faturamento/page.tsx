@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, SeletorMes, Tag, statusFatura } from "@/components/ui";
 import { gerarFaturas, novaFatura, statusFatura as acaoStatus } from "../acoes";
@@ -7,6 +9,8 @@ import { gerarFaturas, novaFatura, statusFatura as acaoStatus } from "../acoes";
 type SP = Promise<{ competencia?: string; sistema?: string; status?: string; msg?: string }>;
 
 export default async function Faturamento({ searchParams }: { searchParams: SP }) {
+  const u = await exigirLogin("financeiro.ver");
+  const editar = pode(u, "financeiro.editar");
   const sp = await searchParams;
   const comp = sp.competencia || mesAtual();
   const db = getDb();
@@ -84,6 +88,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
                   <td><Tag s={st} />{f.pago_em && <div className="muted">{dataBR(f.pago_em)}{f.forma_pagamento ? ` · ${f.forma_pagamento}` : ""}</div>}</td>
                   <td className="num">{brl(f.valor_centavos)}</td>
                   <td>
+{editar && (<>
                     <div className="acoes">
                       {f.status === "pendente" && <>
                         <AcaoStatus action={acaoStatus} id={f.id} status="paga" rotulo="Dar baixa" voltar={voltar}>
@@ -95,7 +100,8 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
                       </>}
                       {f.status !== "pendente" && <AcaoStatus action={acaoStatus} id={f.id} status="pendente" rotulo="Reabrir" voltar={voltar} classe="mini sec" />}
                     </div>
-                  </td>
+
+</>)}                  </td>
                 </tr>
               );
             })}
@@ -103,6 +109,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
         </table></div>
       </div>
 
+{editar && (<>
       <div className="grid duas">
         <div className="card">
           <h2>Gerar faturas do mês</h2>
@@ -124,6 +131,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
           </form>
         </div>
       </div>
+</>)}
     </>
   );
 }

@@ -107,7 +107,8 @@ Com `SSO_SECRET` igual na Central e no sistema, o usuário entra uma vez na Cent
 GET {app_url}/api/auth/sso?token=<passe>&next=/
 ```
 O passe é `base64url(JSON).base64url(HMAC-SHA256(SSO_SECRET, parte1))` com
-`{ "aud": "{slug}", "acao": "entrar", "email", "nome", "exp": <agora+60s>, "nonce" }`.
+`{ "aud": "{slug}", "acao": "entrar", "email", "nome", "papel", "exp": <agora+60s>, "nonce" }`.
+`papel` é o papel da pessoa na Central (`admin`, `financeiro`, `atendimento`, `leitura`). Só recebe passe quem tem o sistema liberado em **Usuários e acessos**.
 O sistema deve conferir assinatura, `aud`, `exp` e **recusar nonce repetido**; depois cria/encontra o usuário pelo e-mail, abre a sessão e redireciona para `next` (só caminhos relativos).
 
 **Sair (Central → sistemas):** ao sair, a Central chama `POST {app_url}/api/auth/sso-logout` com `{ "token": <passe com acao "sair"> }`; o sistema encerra as sessões desse usuário.

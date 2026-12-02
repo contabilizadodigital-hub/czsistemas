@@ -1,0 +1,181 @@
+import crypto from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+
+/**
+ * Usuários da Central do Escritório e o que cada papel pode fazer.
+ * Sem dependência do Next: usado pelas telas, server actions, scripts e testes.
+ */
+
+type DB = DatabaseSync;
+
+export type Papel = "admin" | "financeiro" | "atendimento" | "leitura";
+export type Permissao =
+  | "financeiro.ver" | "financeiro.editar"
+  | "cadastros.ver" | "cadastros.editar"
+  | "sistemas" | "integracoes" | "usuarios";
+
+export const PAPEIS: Record<Papel, { nome: string; descricao: string; permissoes: Permissao[] }> = {
+  admin: {
+    nome: "Administrador", descricao: "Tudo, inclusive usuários, sistemas e integrações.",
+    permissoes: ["financeiro.ver", "financeiro.editar", "cadastros.ver", "cadastros.editar", "sistemas", "integracoes", "usuarios"],
+  },
+  financeiro: {
+    nome: "Financeiro", descricao: "Faturamento, despesas, projeção e clientes (ver e editar).",
+    permissoes: ["financeiro.ver", "financeiro.editar", "cadastros.ver", "cadastros.editar"],
+  },
+  atendimento: {
+    nome: "Atendimento", descricao: "Abre os sistemas liberados (ex.: ZapFlow) e consulta clientes. Não vê o financeiro.",
+    permissoes: ["cadastros.ver"],
+  },
+  leitura: {
+    nome: "Somente leitura", descricao: "Vê financeiro e clientes, sem alterar nada.",
+    permissoes: ["financeiro.ver", "cadastros.ver"],
+  },
+};
+
+export type Usuario = {
+  id: number; nome: string; email: string; papel: Papel; sistemas: string | null;
+  ativo: number; sessao_versao: number; trocar_senha: number; ultimo_acesso: string | null; criado_em: string;
+};
+
+export function pode(u: Pick<Usuario, "papel"> | null | undefined, p: Permissao): boolean {
+  return Boolean(u && PAPEIS[u.papel]?.permissoes.includes(p));
+}
+
+/** null = todos os sistemas; senão a lista de slugs liberados. Administrador sempre abre todos. */
+export function sistemasLiberados(u: Pick<Usuario, "papel" | "sistemas">): string[] | null {
+  if (u.papel === "admin" || !u.sistemas) return null;
+  try {
+    const l = JSON.parse(u.sistemas);
+    return Array.isArray(l) ? l.map(String) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function podeAbrir(u: Pick<Usuario, "papel" | "sistemas">, slug: string): boolean {
+  const l = sistemasLiberados(u);
+  return l === null || l.includes(slug);
+}
+
+/* ------------------------------ Senhas ------------------------------ */
+
+export function hashSenha(senha: string): string {
+  const sal = crypto.randomBytes(16).toString("hex");
+  const h = crypto.scryptSync(senha, sal, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  return `scrypt$${sal}$${h}`;
+}
+
+export function conferirSenha(senha: string, guardado: string): boolean {
+  const [alg, sal, h] = guardado.split("$");
+  if (alg !== "scrypt" || !sal || !h) return false;
+  const esperado = Buffer.from(h, "hex");
+  const calc = crypto.scryptSync(senha, sal, esperado.length, { N: 16384, r: 8, p: 1 });
+  return crypto.timingSafeEqual(calc, esperado);
+}
+
+export function validarSenha(senha: string): string | null {
+  if (senha.length < 8) return "A senha precisa ter pelo menos 8 caracteres.";
+  if (!/[A-Za-z]/.test(senha) || !/\d/.test(senha)) return "Use letras e números na senha.";
+  return null;
+}
+
+export function senhaTemporaria(): string {
+  return crypto.randomBytes(9).toString("base64url").replace(/[-_]/g, "x") + "7a";
+}
+
+/* ----------------------------- Cadastro ----------------------------- */
+
+export function normalizarEmail(e: string) {
+  return e.trim().toLowerCase();
+}
+
+export function contarUsuarios(db: DB): number {
+  return Number((db.prepare(`SELECT COUNT(*) q FROM usuarios`).get() as { q: number }).q);
+}
+
+export function buscarPorEmail(db: DB, email: string): (Usuario & { senha_hash: string }) | undefined {
+  return db.prepare(`SELECT * FROM usuarios WHERE email = ?`).get(normalizarEmail(email)) as never;
+}
+
+export function buscarPorId(db: DB, id: number): Usuario | undefined {
+  return db.prepare(`SELECT id, nome, email, papel, sistemas, ativo, sessao_versao, trocar_senha, ultimo_acesso, criado_em
+                     FROM usuarios WHERE id = ?`).get(id) as never;
+}
+
+export function criarUsuario(
+  db: DB,
+  d: { nome: string; email: string; senha: string; papel: Papel; sistemas?: string[] | null; trocarSenha?: boolean }
+): number {
+  const nome = d.nome.trim();
+  const email = normalizarEmail(d.email);
+  if (nome.length < 2) throw new Error("Informe o nome.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("E-mail inválido.");
+  if (!(d.papel in PAPEIS)) throw new Error("Papel inválido.");
+  const erro = validarSenha(d.senha);
+  if (erro) throw new Error(erro);
+  if (buscarPorEmail(db, email)) throw new Error("Já existe um usuário com esse e-mail.");
+  const r = db.prepare(`INSERT INTO usuarios (nome, email, senha_hash, papel, sistemas, trocar_senha) VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(nome, email, hashSenha(d.senha), d.papel, d.sistemas ? JSON.stringify(d.sistemas) : null, d.trocarSenha ? 1 : 0);
+  return Number(r.lastInsertRowid);
+}
+
+/** Impede ficar sem nenhum administrador ativo. */
+export function garantirOutroAdmin(db: DB, idAlterado: number) {
+  const r = db.prepare(`SELECT COUNT(*) q FROM usuarios WHERE papel = 'admin' AND ativo = 1 AND id != ?`).get(idAlterado) as { q: number };
+  if (Number(r.q) === 0) throw new Error("É preciso manter pelo menos um administrador ativo.");
+}
+
+/**
+ * Compatibilidade com a 1ª versão (senha única em ADMIN_PASSWORD): se ainda não há usuários
+ * e ADMIN_PASSWORD está definida, cria o administrador com CENTRAL_ADMIN_NOME/EMAIL.
+ */
+export function semearAdmin(db: DB) {
+  const senha = process.env.ADMIN_PASSWORD;
+  if (!senha || contarUsuarios(db) > 0) return;
+  db.prepare(`INSERT INTO usuarios (nome, email, senha_hash, papel) VALUES (?, ?, ?, 'admin')`).run(
+    process.env.CENTRAL_ADMIN_NOME || "Administrador",
+    normalizarEmail(process.env.CENTRAL_ADMIN_EMAIL || "admin@escritorio.local"),
+    hashSenha(senha)
+  );
+}
+
+export function auditar(
+  db: DB, evento: string,
+  d: { usuarioId?: number | null; email?: string | null; detalhe?: string | null; ip?: string | null } = {}
+) {
+  db.prepare(`INSERT INTO auditoria (usuario_id, email, evento, detalhe, ip) VALUES (?, ?, ?, ?, ?)`)
+    .run(d.usuarioId ?? null, d.email ?? null, evento, d.detalhe?.slice(0, 300) ?? null, d.ip?.slice(0, 80) ?? null);
+}
+
+/* ------------------------ Limite de tentativas ----------------------- */
+
+const tentativas = new Map<string, number[]>();
+const JANELA = 15 * 60_000;
+const MAX = 8;
+
+/** Minutos restantes de bloqueio para essa chave (0 = liberado). */
+export function bloqueado(chave: string): number {
+  const agora = Date.now();
+  const l = (tentativas.get(chave) ?? []).filter((t) => agora - t < JANELA);
+  tentativas.set(chave, l);
+  return l.length >= MAX ? Math.ceil((JANELA - (agora - l[0])) / 60_000) : 0;
+}
+
+export function registrarFalha(chave: string) {
+  tentativas.set(chave, [...(tentativas.get(chave) ?? []), Date.now()]);
+}
+
+export function limparFalhas(chave: string) {
+  tentativas.set(chave, []);
+}
+
+const ROTULOS: Record<string, string> = {
+  login: "Entrou", login_falhou: "Tentativa de login falhou", logout: "Saiu", primeira_conta: "Criou a conta inicial",
+  senha_trocada: "Trocou a senha", senha_redefinida: "Gerou nova senha para", sessoes_encerradas: "Encerrou outras sessões",
+  usuario_criado: "Criou usuário", usuario_alterado: "Alterou usuário",
+  sso_abrir: "Abriu sistema", sso_negado: "Acesso negado ao sistema",
+};
+export function rotuloEvento(e: string): string {
+  return ROTULOS[e] ?? e;
+}

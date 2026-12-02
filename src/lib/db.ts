@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { semearAdmin } from "./usuarios.ts";
 
 /**
  * Banco da Central. SQLite (node:sqlite) para rodar sem configuração.
@@ -103,6 +104,31 @@ CREATE TABLE IF NOT EXISTS despesas (
 );
 CREATE INDEX IF NOT EXISTS idx_despesas_venc ON despesas(vencimento);
 
+CREATE TABLE IF NOT EXISTS usuarios (
+  id INTEGER PRIMARY KEY,
+  nome TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  senha_hash TEXT NOT NULL,
+  papel TEXT NOT NULL DEFAULT 'leitura' CHECK (papel IN ('admin','financeiro','atendimento','leitura')),
+  sistemas TEXT,
+  ativo INTEGER NOT NULL DEFAULT 1,
+  sessao_versao INTEGER NOT NULL DEFAULT 1,
+  trocar_senha INTEGER NOT NULL DEFAULT 0,
+  ultimo_acesso TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS auditoria (
+  id INTEGER PRIMARY KEY,
+  usuario_id INTEGER,
+  email TEXT,
+  evento TEXT NOT NULL,
+  detalhe TEXT,
+  ip TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_auditoria_data ON auditoria(criado_em);
+
 CREATE TABLE IF NOT EXISTS eventos_integracao (
   id INTEGER PRIMARY KEY,
   sistema_id INTEGER REFERENCES sistemas(id),
@@ -156,6 +182,7 @@ function abrir(arquivo: string): DatabaseSync {
     "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor, sso) VALUES (?, ?, ?, ?, ?, ?)"
   );
   for (const s of SISTEMAS_PADRAO) ins.run(s.slug, s.nome, s.status, s.descricao, s.cor, s.sso);
+  semearAdmin(db);
   return db;
 }
 

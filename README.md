@@ -1,100 +1,117 @@
 # Central do Escritório — CZ Sistemas
 
-Painel único do escritório para gerir os sistemas da CZ:
+A porta de entrada do escritório: um login só, o financeiro de todos os sistemas num lugar e atalho para abrir cada sistema já logado.
 
 - **Portal** (área do cliente + admin)
 - **Sistema Contábil** (em homologação)
 - **Minhas Finanças**
 - **ZapFlow** (WhatsApp, CRM, funil, agenda e financeiro operacional) — código em [`zapflow/`](zapflow/)
 
-## O que tem
+## Começar
+
+Requer **Node 22.13+**.
+
+```bash
+npm run escritorio:preparar     # 1ª vez e depois de cada atualização: instala e compila a Central e o ZapFlow
+npm run escritorio              # sobe os dois, já ligados
+```
+
+- Central: <http://localhost:3000> — no primeiro acesso, crie a conta do administrador.
+- ZapFlow: <http://127.0.0.1:4180> — entra pela Central.
+
+Na primeira execução os segredos (`SESSION_SECRET`, `SSO_SECRET`, `ZAPFLOW_TOKEN`) são gerados e gravados no `.env`. O ZapFlow é ligado automaticamente: sincronização do financeiro a cada 15 min, endereço no menu e login unificado. `Ctrl+C` para os dois.
+
+Para acessar de outros computadores, veja as variáveis comentadas em [`.env.example`](.env.example) (`CENTRAL_PUBLIC_URL`, `ZAPFLOW_PUBLIC_URL`, `ZAPFLOW_HOST`). Em produção, coloque os dois atrás de HTTPS (Nginx, Caddy, Cloudflare Tunnel).
+
+Desenvolvimento só da Central: `npm run dev`. Dados de demonstração: `npm run seed`. Testes: `npm test`.
+
+## Módulos
 
 | Módulo | O que faz |
 |---|---|
-| **Visão geral** | MRR, faturado × recebido, despesas, resultado, atraso, saldo projetado, receita por sistema (6 meses), faturas em atraso, contas a pagar. |
-| **Faturamento** | Faturas de todos os sistemas por mês; gera as cobranças das assinaturas (mensal/trimestral/anual) sem duplicar; fatura avulsa; baixa, cancelamento e filtro por sistema/status. |
-| **Despesas** | Lançamentos por sistema ou da empresa, por categoria; despesas recorrentes (servidor, licenças, pró-labore…) lançadas mês a mês. |
-| **Projeção** | Fluxo de caixa de 1 a 36 meses com cenários pessimista/base/otimista (crescimento, churn, inadimplência, reajuste) e alerta de caixa negativo. |
-| **Clientes e assinaturas** | Base unificada dos clientes de todos os sistemas, MRR por cliente, histórico de faturas. |
-| **Sistemas** | Status de cada produto, MRR, receita, custo direto e margem; endereço de cada sistema para abrir direto pelo menu. |
-| **Integrações** | Webhook assinado (sistemas → Central), sincronização por API (manual ou automática), API para a área do cliente/admin do Portal e log de eventos. Ver [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md). |
+| **Visão geral** | Receita recorrente, faturado × recebido, despesas, resultado, atraso, saldo projetado, receita por sistema, faturas em atraso e contas a pagar. |
+| **Faturamento** | Faturas de todos os sistemas por mês; gera as cobranças das assinaturas sem duplicar; fatura avulsa; baixa e cancelamento. |
+| **Despesas** | Lançamentos por sistema ou da empresa, por categoria; despesas fixas lançadas mês a mês; contas a pagar vindas do ZapFlow. |
+| **Projeção** | Fluxo de caixa de 1 a 36 meses, cenários pessimista/base/otimista e alerta de caixa negativo. |
+| **Clientes** | Base unificada dos clientes de todos os sistemas, receita por cliente e histórico. |
+| **Sistemas** | Status, receita, custo e margem de cada sistema; endereço e login unificado. |
+| **Integrações** | Webhook assinado, sincronização por API (manual e automática), API para o Portal e log. Ver [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md). |
+| **Usuários e acessos** | Login por pessoa, papéis, sistemas liberados por pessoa, bloqueio, senha temporária e registro de acessos. |
 
-## Rodando
+## Usuários e permissões
 
-Requer **Node 22.13+** (usa o SQLite nativo do Node, sem dependências nativas).
+Cada pessoa entra com o próprio e-mail e senha. O administrador cria a conta em **Usuários e acessos**; a Central gera uma senha temporária e a pessoa troca no primeiro acesso.
 
-```bash
-npm install
-cp .env.example .env      # defina ADMIN_PASSWORD, SESSION_SECRET e CENTRAL_API_KEY
-npm run seed              # opcional: dados de demonstração
-npm run dev               # http://localhost:3000
-```
+| Papel | Pode |
+|---|---|
+| **Administrador** | Tudo, inclusive usuários, sistemas e integrações. Abre todos os sistemas. |
+| **Financeiro** | Ver e editar faturamento, despesas, projeção e clientes. |
+| **Atendimento** | Abrir os sistemas liberados (ex.: ZapFlow) e consultar clientes. Não vê o financeiro. |
+| **Somente leitura** | Ver financeiro e clientes, sem alterar nada. |
 
-Em desenvolvimento, sem `ADMIN_PASSWORD`, a senha é `admin`. Em produção (`npm run build && npm start`), `ADMIN_PASSWORD` e `SESSION_SECRET` são obrigatórios.
+Para cada pessoa você escolhe **quais sistemas ela abre** (ex.: atendimento só no ZapFlow). As permissões valem nas telas e no servidor: botões de alterar nem aparecem para quem não pode, e as ações conferem a permissão de novo.
 
-Testes: `npm test`.
+Segurança:
+- senhas com scrypt; mínimo de 8 caracteres com letras e números;
+- 8 tentativas erradas bloqueiam aquele e-mail naquele IP por 15 minutos;
+- bloquear uma pessoa, gerar nova senha ou trocar a senha derruba as sessões dela, **inclusive no ZapFlow**;
+- **Minha conta**: trocar senha, sair de todos os outros dispositivos e ver a própria atividade;
+- registro de acessos: logins, falhas, sistemas abertos, acessos negados e alterações de usuários.
 
-## ZapFlow (atendimento e CRM)
+Quem já usava a versão com senha única (`ADMIN_PASSWORD`): na primeira subida ela vira o login do administrador com o e-mail de `CENTRAL_ADMIN_EMAIL` (padrão `admin@escritorio.local`).
 
-O ZapFlow fica em `zapflow/` e roda como um serviço separado (porta 4180). Ele envia o financeiro dele para a Central.
+## Login unificado
 
-```bash
-npm run zapflow:install
-npm run zapflow:build
-CENTRAL_TOKEN=um-token-forte npm run zapflow:start      # http://127.0.0.1:4180
-```
+Entre na Central e abra os sistemas pelo menu **Abrir sistemas** já logado, com o seu nome. Quem abre o ZapFlow direto é levado ao login da Central e volta para dentro dele. Sair de um encerra os dois.
 
-Na Central:
-1. **Integrações → ZapFlow**: URL base `http://127.0.0.1:4180/api` e token igual ao `CENTRAL_TOKEN`. Clique em **Sincronizar agora** (ou defina `SYNC_INTERVAL_MIN`).
-2. **Sistemas → ZapFlow → Editar**: em "Endereço para abrir o sistema", coloque `http://127.0.0.1:4180`. Ele aparece no menu em **Abrir sistemas**.
+Cada entrada usa um passe assinado de 60 segundos e uso único. No ZapFlow, a pessoa aparece com o mesmo nome e e-mail da Central (papel `admin` para administradores, `operador` para os demais). Se a Central estiver fora do ar, o login próprio do ZapFlow continua em `/?local=1`.
 
-O que vem do ZapFlow:
+O contrato está em [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md#4-login-unificado-a-central-como-porta-de-entrada): o Portal entra no login unificado implementando as mesmas duas rotas.
+
+## ZapFlow → Central
 
 | ZapFlow | Central |
 |---|---|
 | Contatos com contrato ou recebimento | Clientes |
-| Contratos de cliente recorrentes | Assinaturas (entram no MRR e na projeção) |
+| Contratos de cliente recorrentes | Assinaturas (entram na receita recorrente e na projeção) |
 | Contas a receber | Faturas (vendas sem contato vão para "Vendas avulsas (ZapFlow)") |
 | Contas a pagar | Despesas do sistema ZapFlow |
 
-### Login unificado
+O token do ZapFlow só dá leitura às rotas `/api/central/*`. O ZapFlow é open source (licença MIT, em `zapflow/LICENSE`).
 
-Um login só para o escritório: entre na Central e abra o ZapFlow pelo menu já logado. Quem abrir o ZapFlow direto é levado ao login da Central e volta para dentro dele. Sair de qualquer um encerra os dois.
+Para rodar separado, sem o `npm run escritorio`:
 
 ```bash
-# .env da Central
-SSO_SECRET=<openssl rand -hex 32>
-CENTRAL_ADMIN_NOME=Seu nome
-CENTRAL_ADMIN_EMAIL=voce@escritorio.com.br
-
-# ao iniciar o ZapFlow
-SSO_SECRET=<mesmo valor> CENTRAL_URL=http://127.0.0.1:3000 CENTRAL_TOKEN=... npm run zapflow:start
+npm run zapflow:install && npm run zapflow:build
+SSO_SECRET=... CENTRAL_URL=http://localhost:3000 CENTRAL_TOKEN=... npm run zapflow:start
 ```
 
-No primeiro acesso, o ZapFlow cria a conta com o nome e e-mail acima. Se a Central estiver fora do ar, o login próprio do ZapFlow continua em `http://127.0.0.1:4180/?local=1`. O passe vale 60 segundos e só pode ser usado uma vez.
-
-O token `CENTRAL_TOKEN` só dá acesso de leitura às rotas `/api/central/*` do ZapFlow. O ZapFlow é open source (licença MIT, em `zapflow/LICENSE`).
+Depois, na Central:
+1. Em **Integrações → ZapFlow**, coloque a URL `http://127.0.0.1:4180/api` e o token.
+2. Em **Sistemas → ZapFlow**, coloque o endereço `http://127.0.0.1:4180` e marque **Login unificado**.
 
 ## Estrutura
 
 ```
-src/lib/db.ts            schema SQLite (valores em centavos) e conexão
-src/lib/financeiro.ts    geração de faturas/despesas, indicadores e projeção
-src/lib/integracoes.ts   webhook HMAC, sincronização PULL, aplicação de eventos
-src/lib/auth.ts          login do painel e chave da API
+src/lib/db.ts               schema SQLite (valores em centavos), migrações e conexão
+src/lib/financeiro.ts       geração de faturas/despesas, indicadores e projeção
+src/lib/integracoes.ts      webhook HMAC, sincronização, aplicação de eventos
+src/lib/usuarios.ts         usuários, papéis, permissões, senhas e auditoria
+src/lib/auth.ts             sessão por usuário e chave da API
+src/lib/sso.ts              login unificado (passes assinados, saída única)
 src/lib/sync-automatico.ts  sincronização periódica (SYNC_INTERVAL_MIN)
-src/lib/sso.ts           login unificado (passes assinados, saída única)
-src/app/(painel)/*       telas
-src/app/api/webhooks/*   entrada de eventos dos sistemas
-src/app/api/v1/*         API para o Portal
-scripts/seed-demo.ts     dados de demonstração
-scripts/portal-mock.mjs  Portal falso para testar a sincronização
-zapflow/                 ZapFlow (servidor Express + React); ponte em zapflow/server/central-bridge.mjs, login em central-sso.mjs
+src/app/(painel)/*          telas
+src/app/sso, src/app/sair   entrada e saída do login unificado
+src/app/api/webhooks/*      entrada de eventos dos sistemas
+src/app/api/v1/*            API para o Portal
+scripts/escritorio.ts       sobe Central + ZapFlow ligados
+scripts/seed-demo.ts        dados de demonstração
+scripts/portal-mock.mjs     Portal falso para testar a sincronização
+zapflow/                    ZapFlow; ponte em server/central-bridge.mjs e login em server/central-sso.mjs
 ```
 
-## Próximos passos sugeridos
+## Próximos passos
 
-- Implementar no Portal os webhooks `cliente.upsert`, `assinatura.upsert` e `fatura.paga` (ou as rotas `/central/*`).
-- Consumir `/api/v1/clientes/{cpf_cnpj}/financeiro` na área do cliente.
-- Quando o Contábil sair de homologação, mudar o status em **Sistemas** e ligar a integração dele.
-- Para produção com mais de um servidor, portar `SCHEMA` de `src/lib/db.ts` para Postgres.
+- Portal: implementar os webhooks (ou as rotas `/central/*`), consumir `/api/v1/clientes/{cpf_cnpj}/financeiro` na área do cliente e as rotas de login unificado.
+- Contábil: quando sair de homologação, mudar o status em **Sistemas** e ligar a integração.
+- Mais de um servidor: portar o `SCHEMA` de `src/lib/db.ts` para Postgres.

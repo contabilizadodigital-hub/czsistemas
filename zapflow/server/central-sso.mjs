@@ -91,14 +91,19 @@ export function registerCentralSsoRoutes(app, { createSession, setSessionCookie,
     }
     const email = String(dados.email).trim().toLowerCase().slice(0, 160);
     const nome = String(dados.nome || 'Administrador').trim().slice(0, 120);
+    const role = dados.papel === 'admin' ? 'admin' : 'operador';
     let user = db.prepare('SELECT * FROM auth_users WHERE email = ?').get(email);
+    if (user && (user.name !== nome || user.role !== role)) {
+      // a Central é a fonte da verdade de nome e papel
+      db.prepare('UPDATE auth_users SET name = ?, role = ?, updated_at = ? WHERE id = ?').run(nome, role, new Date().toISOString(), user.id);
+    }
     if (!user) {
       const now = new Date().toISOString();
       const id = uid('usr');
       // senha aleatória: esta conta entra pela Central (pode definir senha depois em Configurações)
       db.prepare(
         'INSERT INTO auth_users (id, name, email, role, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      ).run(id, nome, email, 'admin', hashPassword(crypto.randomBytes(24).toString('hex')), now, now);
+      ).run(id, nome, email, role, hashPassword(crypto.randomBytes(24).toString('hex')), now, now);
       const sysCfg = getSetting('system_config', {}) || {};
       if (!sysCfg.operatorName) setSetting('system_config', { ...sysCfg, operatorName: nome, operatorEmail: email });
       user = db.prepare('SELECT * FROM auth_users WHERE id = ?').get(id);

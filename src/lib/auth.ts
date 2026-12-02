@@ -1,6 +1,16 @@
 import crypto from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getDb } from "./db.ts";
+import {
+  auditar, bloqueado, buscarPorEmail, buscarPorId, conferirSenha, limparFalhas, pode, registrarFalha,
+  type Permissao, type Usuario,
+} from "./usuarios.ts";
+
+/**
+ * Sessão da Central: cookie assinado "id.versao.expira.assinatura".
+ * Mudar a senha, desativar o usuário ou "encerrar sessões" incrementa sessao_versao e derruba as sessões antigas.
+ */
 
 const COOKIE = "central_sessao";
 const DURACAO_S = 60 * 60 * 12;
@@ -20,39 +30,88 @@ function iguais(a: string, b: string) {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
-export function senhaCorreta(senha: string): boolean {
-  const esperada = process.env.ADMIN_PASSWORD;
-  if (!esperada) {
-    if (process.env.NODE_ENV === "production") return false;
-    return senha === "admin"; // apenas em desenvolvimento
-  }
-  return iguais(crypto.createHash("sha256").update(senha).digest("hex"),
-                crypto.createHash("sha256").update(esperada).digest("hex"));
+export async function ipDaRequisicao(): Promise<string> {
+  const h = await headers();
+  return (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim();
 }
 
-export async function criarSessao() {
+/** Cookie "Secure" só quando o acesso é HTTPS (direto, por proxy, ou COOKIE_SECURE=1); em http na rede local ele não seria gravado. */
+export async function cookieSeguro(): Promise<boolean> {
+  if (process.env.COOKIE_SECURE === "1") return true;
+  const h = await headers();
+  return (h.get("x-forwarded-proto") ?? "").split(",")[0].trim() === "https";
+}
+
+export async function criarSessao(u: Pick<Usuario, "id" | "sessao_versao">) {
   const exp = Math.floor(Date.now() / 1000) + DURACAO_S;
-  const valor = `${exp}.${assinar(String(exp))}`;
-  (await cookies()).set(COOKIE, valor, {
+  const base = `${u.id}.${u.sessao_versao}.${exp}`;
+  (await cookies()).set(COOKIE, `${base}.${assinar(base)}`, {
     httpOnly: true, sameSite: "lax", path: "/", maxAge: DURACAO_S,
-    secure: process.env.NODE_ENV === "production",
+    secure: await cookieSeguro(),
   });
+  getDb().prepare(`UPDATE usuarios SET ultimo_acesso = datetime('now') WHERE id = ?`).run(u.id);
 }
 
 export async function encerrarSessao() {
   (await cookies()).delete(COOKIE);
 }
 
-export async function logado(): Promise<boolean> {
+/** Usuário logado (ou null). Confere assinatura, validade, versão da sessão e se está ativo. */
+export async function usuarioAtual(): Promise<Usuario | null> {
   const v = (await cookies()).get(COOKIE)?.value;
-  if (!v) return false;
-  const [exp, sig] = v.split(".");
-  if (!exp || !sig || !iguais(sig, assinar(exp))) return false;
-  return Number(exp) > Date.now() / 1000;
+  if (!v) return null;
+  const partes = v.split(".");
+  if (partes.length !== 4) return null;
+  const [id, versao, exp, sig] = partes;
+  if (!iguais(sig, assinar(`${id}.${versao}.${exp}`))) return null;
+  if (Number(exp) <= Date.now() / 1000) return null;
+  const u = buscarPorId(getDb(), Number(id));
+  if (!u || !u.ativo || u.sessao_versao !== Number(versao)) return null;
+  return u;
 }
 
-export async function exigirLogin() {
-  if (!(await logado())) redirect("/login");
+export async function logado(): Promise<boolean> {
+  return (await usuarioAtual()) !== null;
+}
+
+/** Exige login (e, se pedida, uma permissão). Retorna o usuário. */
+export async function exigirLogin(permissao?: Permissao): Promise<Usuario> {
+  const u = await usuarioAtual();
+  if (!u) redirect("/login");
+  if (u.trocar_senha) {
+    const h = await headers();
+    if (!(h.get("x-central-pathname") ?? "").startsWith("/conta")) redirect("/conta?trocar=1");
+  }
+  if (permissao && !pode(u, permissao)) redirect("/?msg=" + encodeURIComponent("Você não tem permissão para acessar essa área."));
+  return u;
+}
+
+/** Para server actions: lança erro em vez de redirecionar quando falta permissão. */
+export async function exigirPermissao(permissao: Permissao): Promise<Usuario> {
+  const u = await usuarioAtual();
+  if (!u) redirect("/login");
+  if (!pode(u, permissao)) throw new Error("Sem permissão para esta ação.");
+  return u;
+}
+
+export type ResultadoLogin = { ok: true; usuario: Usuario } | { ok: false; erro: string };
+
+export async function autenticar(email: string, senha: string): Promise<ResultadoLogin> {
+  const db = getDb();
+  const ip = await ipDaRequisicao();
+  const chave = `${ip}|${email.trim().toLowerCase()}`;
+  const min = bloqueado(chave);
+  if (min) return { ok: false, erro: `Muitas tentativas. Tente de novo em ${min} min.` };
+  const u = buscarPorEmail(db, email);
+  if (!u || !conferirSenha(senha, u.senha_hash) || !u.ativo) {
+    registrarFalha(chave);
+    auditar(db, "login_falhou", { email, ip, detalhe: u && !u.ativo ? "usuário desativado" : null });
+    return { ok: false, erro: "E-mail ou senha incorretos." };
+  }
+  limparFalhas(chave);
+  auditar(db, "login", { usuarioId: u.id, email: u.email, ip });
+  const { senha_hash: _, ...usuario } = u;
+  return { ok: true, usuario };
 }
 
 /** Autenticação das rotas /api/v1 (Portal -> Central). */

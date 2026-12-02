@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { exigirLogin } from "@/lib/auth";
+import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { gerarFaturasDoMes, lancarDespesasDoMes, type Sistema } from "@/lib/financeiro";
 import { novoSegredo, registrarEvento, sincronizar } from "@/lib/integracoes";
@@ -27,14 +27,14 @@ async function ok(caminho: string, msg?: string) {
 /* ---------------- Faturamento ---------------- */
 
 export async function gerarFaturas(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("financeiro.editar");
   const comp = txt(f, "competencia")!;
   const n = gerarFaturasDoMes(getDb(), comp);
   await ok(`/faturamento?competencia=${comp}`, `${n} fatura(s) gerada(s) para ${comp}.`);
 }
 
 export async function novaFatura(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("financeiro.editar");
   const venc = txt(f, "vencimento")!;
   getDb().prepare(
     `INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento) VALUES (?, ?, ?, ?, ?, ?)`
@@ -44,7 +44,7 @@ export async function novaFatura(f: FormData) {
 }
 
 export async function statusFatura(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("financeiro.editar");
   const status = escolha(f, "status", ["pendente", "paga", "cancelada"]);
   getDb().prepare(`UPDATE faturas SET status = ?, pago_em = ?, forma_pagamento = COALESCE(?, forma_pagamento) WHERE id = ?`)
     .run(status, status === "paga" ? hoje() : null, txt(f, "forma_pagamento"), int(f, "id"));
@@ -54,14 +54,14 @@ export async function statusFatura(f: FormData) {
 /* ---------------- Despesas ---------------- */
 
 export async function lancarDespesas(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("financeiro.editar");
   const comp = txt(f, "competencia")!;
   const n = lancarDespesasDoMes(getDb(), comp);
   await ok(`/despesas?competencia=${comp}`, `${n} despesa(s) recorrente(s) lançada(s) em ${comp}.`);
 }
 
 export async function novaDespesa(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("financeiro.editar");
   const venc = txt(f, "vencimento")!;
   const paga = txt(f, "paga") === "1";
   getDb().prepare(
@@ -73,7 +73,7 @@ export async function novaDespesa(f: FormData) {
 }
 
 export async function novaDespesaRecorrente(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("financeiro.editar");
   getDb().prepare(
     `INSERT INTO despesas_recorrentes (sistema_id, categoria, descricao, fornecedor, valor_centavos, dia_vencimento, inicio, fim)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -83,13 +83,13 @@ export async function novaDespesaRecorrente(f: FormData) {
 }
 
 export async function alternarRecorrente(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("financeiro.editar");
   getDb().prepare(`UPDATE despesas_recorrentes SET ativa = 1 - ativa WHERE id = ?`).run(int(f, "id"));
   await ok("/despesas?aba=recorrentes");
 }
 
 export async function statusDespesa(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("financeiro.editar");
   const status = escolha(f, "status", ["a_pagar", "paga", "cancelada"]);
   getDb().prepare(`UPDATE despesas SET status = ?, pago_em = ? WHERE id = ?`)
     .run(status, status === "paga" ? hoje() : null, int(f, "id"));
@@ -99,7 +99,7 @@ export async function statusDespesa(f: FormData) {
 /* ---------------- Clientes / assinaturas ---------------- */
 
 export async function novoCliente(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("cadastros.editar");
   const db = getDb();
   const r = db.prepare(`INSERT INTO clientes (nome, documento, email, telefone, sistema_origem_id) VALUES (?, ?, ?, ?, ?)`)
     .run(txt(f, "nome"), txt(f, "documento")?.replace(/\D/g, "") ?? null, txt(f, "email"), txt(f, "telefone"), int(f, "sistema_id"));
@@ -112,7 +112,7 @@ export async function novoCliente(f: FormData) {
 }
 
 export async function novaAssinatura(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("cadastros.editar");
   getDb().prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
     .run(int(f, "cliente_id"), int(f, "sistema_id"), txt(f, "plano"), paraCentavos(txt(f, "valor")),
          txt(f, "ciclo") ?? "mensal", int(f, "dia_vencimento") ?? 10, txt(f, "inicio") ?? hoje());
@@ -120,7 +120,7 @@ export async function novaAssinatura(f: FormData) {
 }
 
 export async function statusAssinatura(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("cadastros.editar");
   const status = escolha(f, "status", ["ativa", "suspensa", "cancelada"]);
   getDb().prepare(`UPDATE assinaturas SET status = ?, fim = CASE WHEN ? = 'cancelada' THEN date('now') ELSE NULL END WHERE id = ?`)
     .run(status, status, int(f, "id"));
@@ -131,7 +131,7 @@ export async function statusAssinatura(f: FormData) {
 
 /** Atualiza só os campos presentes no formulário (cada tela edita uma parte do sistema). */
 export async function salvarSistema(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("sistemas");
   const sets: string[] = [];
   const vals: (string | number | null)[] = [];
   for (const campo of ["nome", "descricao", "cor", "app_url", "api_url"]) {
@@ -145,7 +145,7 @@ export async function salvarSistema(f: FormData) {
 }
 
 export async function novoSistema(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("sistemas");
   const nome = txt(f, "nome")!;
   const slug = nome.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   getDb().prepare(`INSERT INTO sistemas (slug, nome, status, cor) VALUES (?, ?, ?, ?)`)
@@ -154,13 +154,13 @@ export async function novoSistema(f: FormData) {
 }
 
 export async function gerarSegredoWebhook(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("integracoes");
   getDb().prepare(`UPDATE sistemas SET webhook_secret = ? WHERE id = ?`).run(novoSegredo(), int(f, "id"));
   await ok("/integracoes", "Novo segredo de webhook gerado. Atualize-o no sistema de origem.");
 }
 
 export async function sincronizarSistema(f: FormData) {
-  await exigirLogin();
+  await exigirPermissao("integracoes");
   const db = getDb();
   const s = db.prepare(`SELECT * FROM sistemas WHERE id = ?`).get(int(f, "id")) as unknown as Sistema;
   let msg: string;
@@ -175,7 +175,7 @@ export async function sincronizarSistema(f: FormData) {
 }
 
 export async function limparLog() {
-  await exigirLogin();
+  await exigirPermissao("integracoes");
   const db = getDb();
   db.prepare(`DELETE FROM eventos_integracao WHERE criado_em < datetime('now', '-30 days')`).run();
   registrarEvento(db, null, "sync", "manutencao", "ok", "Log anterior a 30 dias removido");

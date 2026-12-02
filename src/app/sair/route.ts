@@ -1,13 +1,19 @@
 import { NextResponse } from "next/server";
-import { encerrarSessao } from "@/lib/auth";
+import { encerrarSessao, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { sairDosSistemas } from "@/lib/sso";
+import { auditar } from "@/lib/usuarios";
 
 export const dynamic = "force-dynamic";
 
 /** Saída única (usada pelos sistemas com login unificado, ex.: botão Sair do ZapFlow). */
 export async function GET(req: Request) {
-  await sairDosSistemas(getDb());
+  const u = await usuarioAtual();
+  if (u) {
+    const db = getDb();
+    await sairDosSistemas(db, u);
+    auditar(db, "logout", { usuarioId: u.id, email: u.email, detalhe: "saída pelo sistema conectado" });
+  }
   await encerrarSessao();
   return NextResponse.redirect(new URL("/login?saiu=1", req.url));
 }

@@ -1,10 +1,12 @@
 import { headers } from "next/headers";
+import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import type { Sistema } from "@/lib/financeiro";
 import { Aviso, Tag } from "@/components/ui";
 import { gerarSegredoWebhook, limparLog, salvarSistema, sincronizarSistema } from "../acoes";
 
 export default async function Integracoes({ searchParams }: { searchParams: Promise<{ msg?: string; sistema?: string }> }) {
+  await exigirLogin("integracoes");
   const sp = await searchParams;
   const db = getDb();
   const h = await headers();
