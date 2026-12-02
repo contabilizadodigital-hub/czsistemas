@@ -8,3 +8,4 @@ next-env.d.ts
 # Gerado pela Central para o site (contém segredos)
 site/api/central-config.php
 *.tsbuildinfo
+entregas/
