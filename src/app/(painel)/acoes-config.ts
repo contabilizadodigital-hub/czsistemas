@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cookieSeguro, exigirPermissao } from "@/lib/auth";
-import { gravarConfig, lerConfig, limitar, novaChaveApi, PADRAO, type Cenario } from "@/lib/config";
+import { CORES_DESTAQUE, gravarConfig, lerConfig, limitar, novaChaveApi, PADRAO, type Cenario } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { sincronizarTodos } from "@/lib/sync-automatico";
 import { auditar } from "@/lib/usuarios";
@@ -27,6 +27,15 @@ export async function salvarEscritorio(f: FormData) {
   gravarConfig(db, "escritorio_subtitulo", txt(f, "subtitulo").slice(0, 60));
   auditar(db, "config_alterada", { usuarioId: u.id, email: u.email, detalhe: "escritório" });
   await voltar("escritorio", "Dados do escritório salvos.");
+}
+
+export async function salvarAparencia(f: FormData) {
+  const u = await admin();
+  const db = getDb();
+  const cor = txt(f, "cor");
+  gravarConfig(db, "cor_destaque", cor in CORES_DESTAQUE ? cor : PADRAO.cor_destaque);
+  auditar(db, "config_alterada", { usuarioId: u.id, email: u.email, detalhe: "aparência" });
+  await voltar("escritorio", "Cor de destaque salva.");
 }
 
 export async function salvarFinanceiro(f: FormData) {

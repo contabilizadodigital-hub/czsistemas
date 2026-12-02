@@ -41,7 +41,7 @@ export function PainelEquilibrio({ e }: { e: ReturnType<typeof equilibrio> }) {
 }
 
 export function PainelAtrasos({ a }: { a: ReturnType<typeof inadimplenciaPorIdade> }) {
-  const cores = ["#f59e0b", "#f97316", "#ef4444", "#991b1b"];
+  const cores = ["#f5b94a", "#f08a3c", "#ff6b5b", "#b3362b"];
   return (
     <div className="card">
       <h2>Atrasos por idade</h2>

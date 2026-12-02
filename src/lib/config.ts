@@ -23,6 +23,15 @@ export type Configuracoes = {
   valor_hora_meta: number;        // R$ por hora que você quer ganhar (0 = sem meta)
   indice_reajuste_nome: string;
   indice_reajuste_pct: number;    // % acumulado em 12 meses do índice
+  cor_destaque: string;           // chave de CORES_DESTAQUE
+};
+
+/** Cores de destaque do tema escuro (tela Configurações → Aparência). */
+export const CORES_DESTAQUE: Record<string, { nome: string; cor: string; fraca: string }> = {
+  verde: { nome: "Verde", cor: "#3ddc97", fraca: "#3ddc9726" },
+  azul: { nome: "Azul", cor: "#5cc8ff", fraca: "#5cc8ff26" },
+  ambar: { nome: "Âmbar", cor: "#f5b94a", fraca: "#f5b94a26" },
+  lilas: { nome: "Lilás", cor: "#c792ea", fraca: "#c792ea26" },
 };
 
 export const PADRAO: Configuracoes = {
@@ -42,6 +51,7 @@ export const PADRAO: Configuracoes = {
   valor_hora_meta: 0,
   indice_reajuste_nome: "IPCA",
   indice_reajuste_pct: 0,
+  cor_destaque: "verde",
 };
 
 export function garantirTabela(db: DB) {

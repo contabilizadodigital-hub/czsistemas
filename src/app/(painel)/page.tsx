@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { historico, projetar, resumoDoMes, saldoRealizado, type Sistema } from "@/lib/financeiro";
-import { lerConfig } from "@/lib/config";
+import { lerConfig, todasConfig } from "@/lib/config";
 import { brl, dataBR, hoje, mesAtual, nomeMes } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
 import { linkAbrir } from "@/lib/sso";
@@ -9,8 +9,19 @@ import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { exigirLogin } from "@/lib/auth";
 import { pode, podeAbrir, type Usuario } from "@/lib/usuarios";
 import { Aviso } from "@/components/ui";
-import { carteiraPorRegime, concentracao, equilibrio, inadimplenciaPorIdade, movimento } from "@/lib/analise";
+import { carteiraPorRegime, concentracao, equilibrio, inadimplenciaPorIdade, movimento, rentabilidade } from "@/lib/analise";
 import { PainelAtrasos, PainelConcentracao, PainelEquilibrio, PainelRegime } from "@/components/analise";
+
+/** "há 4 min", "há 2 h", "em 01/12". */
+function desde(iso: string) {
+  const t = Date.parse(iso.includes("T") || iso.endsWith("Z") ? iso : iso.replace(" ", "T") + "Z");
+  if (Number.isNaN(t)) return "";
+  const min = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  if (min < 24 * 60) return `há ${Math.round(min / 60)} h`;
+  return `em ${dataBR(new Date(t).toISOString().slice(0, 10))}`;
+}
 
 /** Início de quem não vê o financeiro (ex.: atendimento): atalhos para os sistemas liberados. */
 function Inicio({ u, msg }: { u: Usuario; msg?: string }) {
@@ -53,11 +64,32 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const integ = db.prepare(`SELECT status, COUNT(*) q FROM eventos_integracao WHERE criado_em >= datetime('now','-1 day') AND ${naAreaOuGeral("escritorio")} GROUP BY 1`)
     .all() as { status: string; q: number }[];
   const errosInteg = integ.find((i) => i.status === "erro")?.q ?? 0;
+  const ultimaSync = (db.prepare(`SELECT MAX(ultima_sync) u FROM sistemas WHERE area = 'escritorio'`).get() as { u: string | null }).u;
+  const atrasos = inadimplenciaPorIdade(db);
+  const cfg = todasConfig(db);
+  const rent = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct });
+  // "Precisa de atenção": o que pede ação hoje, do mais urgente ao menos
+  const atencao: { chave: string; href: string; nome: string; motivo: string; valor: string; tom?: "neg" }[] = [
+    ...atrasos.clientes.slice(0, 5).map((c) => ({ chave: `a${c.cliente_id}`, href: `/clientes?id=${c.cliente_id}`, nome: c.nome,
+      motivo: `${c.dias} ${c.dias === 1 ? "dia" : "dias"} em atraso · ${c.faturas} fatura(s)`, valor: brl(c.valor), tom: "neg" as const })),
+    ...contas.filter((c) => c.vencimento < d).map((c) => ({ chave: `d${c.id}`, href: "/despesas", nome: String(c.descricao),
+      motivo: `conta vencida em ${dataBR(c.vencimento)}`, valor: brl(c.valor_centavos), tom: "neg" as const })),
+    ...rent.linhas.filter((l) => l.reajustar).slice(0, 5).map((l) => ({ chave: `r${l.id}`, href: "/rentabilidade", nome: l.nome,
+      motivo: `${l.semReajuste!.meses} meses sem reajuste`, valor: l.sugerido ? `+${brl(l.sugerido - l.mensal)}` : "—" })),
+    ...rent.linhas.filter((l) => l.abaixoDaMeta).slice(0, 5).map((l) => ({ chave: `h${l.id}`, href: "/rentabilidade", nome: l.nome,
+      motivo: "hora abaixo da meta", valor: `${brl(l.porHora!)}/h` })),
+    ...(errosInteg ? [{ chave: "integ", href: "/integracoes", nome: "Integrações", motivo: `${errosInteg} evento(s) com erro nas últimas 24h`, valor: "ver", tom: "neg" as const }] : []),
+  ];
 
   return (
     <>
-      <h1>Visão geral</h1>
-      <p className="sub">Competência {nomeMes(comp)} · Portal, Sistema Contábil e Minhas Finanças: o financeiro do escritório.</p>
+      <div className="topo">
+        <div>
+          <h1>Painel do escritório</h1>
+          <p className="sub">{nomeMes(comp)} · Portal, Sistema Contábil e Minhas Finanças</p>
+        </div>
+        <span className="pilula">{ultimaSync ? `sincronizado ${desde(ultimaSync)}` : "ainda não sincronizado"}</span>
+      </div>
       <Aviso msg={msg} />
 
       <div className="grid kpis">
@@ -69,6 +101,22 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
              det={`${r.faturasAtrasadas} fatura(s)`} />
         <Kpi rot="Saldo projetado em 6 meses" val={brl(proj.at(-1)!.saldo)} tom={proj.at(-1)!.saldo >= 0 ? "pos" : "neg"}
              det="Cenário base" />
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h2>Precisa de atenção</h2>
+        {atencao.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nada pendente: sem atrasos, contas vencidas ou reajustes atrasados.</p> : (
+          <div className="tabela"><table><tbody>
+            {atencao.slice(0, 8).map((x) => (
+              <tr key={x.chave}>
+                <td><Link href={x.href} style={{ color: "var(--text)" }}>{x.nome}</Link></td>
+                <td className="muted">{x.motivo}</td>
+                <td className={`num ${x.tom ?? ""}`}>{x.valor}</td>
+              </tr>
+            ))}
+          </tbody></table></div>
+        )}
+        {atencao.length > 8 && <p className="muted" style={{ margin: "10px 0 0" }}>+ {atencao.length - 8} item(ns)</p>}
       </div>
 
       <div className="grid duas" style={{ marginBottom: 16 }}>
@@ -108,7 +156,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
 
       <div className="grid duas" style={{ marginBottom: 16 }}>
         <PainelEquilibrio e={equilibrio(db, comp)} />
-        <PainelAtrasos a={inadimplenciaPorIdade(db)} />
+        <PainelAtrasos a={atrasos} />
       </div>
 
       <div className="grid duas" style={{ marginBottom: 16 }}>

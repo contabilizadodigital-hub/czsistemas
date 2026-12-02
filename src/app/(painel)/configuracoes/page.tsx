@@ -3,13 +3,13 @@ import path from "node:path";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { exigirLogin } from "@/lib/auth";
-import { chaveApiPortal, lerConfig, PADRAO, todasConfig } from "@/lib/config";
+import { chaveApiPortal, CORES_DESTAQUE, lerConfig, PADRAO, todasConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { ssoAtivo } from "@/lib/sso";
 import { pode } from "@/lib/usuarios";
 import { Aviso, Tag } from "@/components/ui";
 import {
-  gerarChaveApi, restaurarCenarios, revogarChaveApi, salvarCenarios, salvarEscritorio, salvarFinanceiro,
+  gerarChaveApi, restaurarCenarios, salvarAparencia, revogarChaveApi, salvarCenarios, salvarEscritorio, salvarFinanceiro,
   salvarSeguranca, salvarSincronizacao, sincronizarTudoAgora,
 } from "../acoes-config";
 
@@ -88,6 +88,16 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         <form action={salvarEscritorio} className="linha">
           <label style={{ flex: 1, minWidth: 220 }}>Nome<input name="nome" defaultValue={c.escritorio_nome} maxLength={60} required /></label>
           <label style={{ flex: 1, minWidth: 220 }}>Subtítulo<input name="subtitulo" defaultValue={c.escritorio_subtitulo} maxLength={60} /></label>
+          <button type="submit">Salvar</button>
+        </form>
+        <h2 style={{ margin: "20px 0 8px" }}>Cor de destaque</h2>
+        <form action={salvarAparencia} className="linha">
+          <div className="cores" role="radiogroup" aria-label="Cor de destaque">
+            {Object.entries(CORES_DESTAQUE).map(([k, v]) => (
+              <label key={k}><input type="radio" name="cor" value={k} defaultChecked={c.cor_destaque === k} />
+                <span className="dot" style={{ background: v.cor, width: 14, height: 14, margin: 0 }} />{v.nome}</label>
+            ))}
+          </div>
           <button type="submit">Salvar</button>
         </form>
       </Secao>
