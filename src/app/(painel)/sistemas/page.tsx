@@ -22,13 +22,15 @@ export default async function Sistemas({ searchParams }: { searchParams: Promise
   return (
     <>
       <h1>Sistemas</h1>
-      <p className="sub">Cada produto da CZ com seu status, receita, custo e margem no mês atual.</p>
+      <p className="sub">Cada sistema do escritório com status, receita, custo e margem no mês atual. Defina o endereço de cada um para abrir direto pelo menu.</p>
       <Aviso msg={msg} />
       {sistemas.map((s) => {
         const receita = fat.get(s.id) ?? 0, custo = custos.get(s.id) ?? 0;
         return (
           <div className="card" key={s.id} style={{ marginBottom: 16, borderLeft: `4px solid ${s.cor}` }}>
-            <div className="barra"><h2 style={{ margin: 0 }}>{s.nome}</h2><Tag s={s.status} /></div>
+            <div className="barra"><h2 style={{ margin: 0 }}>{s.nome}</h2>
+              <div className="acoes"><Tag s={s.status} />
+                {s.app_url && <a className="btn sec" href={s.app_url} target="_blank" rel="noopener noreferrer">Abrir ↗</a>}</div></div>
             {s.descricao && <p className="muted" style={{ marginTop: 0 }}>{s.descricao}</p>}
             <div className="grid kpis" style={{ marginBottom: 12 }}>
               <Kpi rot="MRR" val={brl(s.mrr)} det={`${s.assinaturas} assinatura(s) ativa(s)`} />
@@ -45,7 +47,7 @@ export default async function Sistemas({ searchParams }: { searchParams: Promise
                 <label>Status<select name="status" defaultValue={s.status}>{STATUS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select></label>
                 <label>Cor<input type="color" name="cor" defaultValue={s.cor} /></label>
                 <label style={{ flex: 1, minWidth: 220 }}>Descrição<input name="descricao" defaultValue={s.descricao ?? ""} /></label>
-                <input type="hidden" name="api_url" value={s.api_url ?? ""} />
+                <label style={{ flex: 1, minWidth: 220 }}>Endereço para abrir o sistema<input name="app_url" type="url" defaultValue={s.app_url ?? ""} placeholder="https://…" /></label>
                 <button type="submit">Salvar</button>
               </form>
             </details>

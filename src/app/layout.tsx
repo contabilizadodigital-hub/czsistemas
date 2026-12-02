@@ -2,8 +2,8 @@ import "./globals.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Central CZ Sistemas",
-  description: "Gestão de faturamento, despesas, projeção e integrações dos sistemas CZ.",
+  title: "Central do Escritório",
+  description: "Central do escritório CZ Sistemas: faturamento, despesas, projeção, atendimento e integrações.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

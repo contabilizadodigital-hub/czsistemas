@@ -99,7 +99,8 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
               {despesas.length === 0 && <tr><td colSpan={7} className="muted">Nenhum lançamento neste mês.</td></tr>}
               {despesas.map((x) => (
                 <tr key={x.id}>
-                  <td>{x.descricao}{x.fornecedor && <div className="muted">{x.fornecedor}</div>}</td>
+                  <td>{x.descricao}{(x.fornecedor || x.externo_id) && <div className="muted">
+                    {[x.fornecedor, x.externo_id && `importada de ${x.sistema?.split(" (")[0]}`].filter(Boolean).join(" · ")}</div>}</td>
                   <td>{x.categoria}</td>
                   <td>{x.sistema ? <><span className="dot" style={{ background: x.cor }} />{x.sistema.split(" (")[0]}</> : <span className="muted">Geral</span>}</td>
                   <td className={x.status === "a_pagar" && x.vencimento < d ? "neg" : ""}>{dataBR(x.vencimento)}</td>

@@ -26,7 +26,7 @@ export default async function VisaoGeral() {
   return (
     <>
       <h1>Visão geral</h1>
-      <p className="sub">Competência {nomeMes(comp)} · Portal, Contábil e Minhas Finanças em um só lugar.</p>
+      <p className="sub">Competência {nomeMes(comp)} · Portal, Contábil, Minhas Finanças e ZapFlow em um só lugar.</p>
 
       <div className="grid kpis">
         <Kpi rot="MRR (receita recorrente)" val={brl(r.mrr)} det={`${r.clientesAtivos} clientes ativos`} />
@@ -58,7 +58,8 @@ export default async function VisaoGeral() {
             <tbody>
               {sistemas.map((s) => (
                 <tr key={s.id}>
-                  <td><span className="dot" style={{ background: s.cor }} />{s.nome}</td>
+                  <td><span className="dot" style={{ background: s.cor }} />
+                    {s.app_url ? <a href={s.app_url} target="_blank" rel="noopener noreferrer">{s.nome} ↗</a> : s.nome}</td>
                   <td><Tag s={s.status} /></td>
                   <td className="num">{s.assinaturas}</td>
                   <td className="num">{brl(s.mrr)}</td>

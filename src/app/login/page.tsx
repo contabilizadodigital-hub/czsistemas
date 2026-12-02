@@ -14,8 +14,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="login">
       <div className="card">
-        <h1>Central CZ</h1>
-        <p className="sub">Portal · Contábil · Minhas Finanças</p>
+        <h1>Central do Escritório</h1>
+        <p className="sub">Portal · Contábil · Minhas Finanças · ZapFlow</p>
         {erro && <div className="aviso erro">Senha incorreta.</div>}
         <form action={entrar}>
           <label className="campo">Senha

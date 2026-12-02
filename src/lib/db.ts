@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS sistemas (
   status TEXT NOT NULL DEFAULT 'producao' CHECK (status IN ('producao','homologacao','desenvolvimento','pausado')),
   descricao TEXT,
   cor TEXT NOT NULL DEFAULT '#2a6fdb',
+  app_url TEXT,
   api_url TEXT,
   api_token TEXT,
   webhook_secret TEXT,
@@ -95,6 +96,7 @@ CREATE TABLE IF NOT EXISTS despesas (
   vencimento TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'a_pagar' CHECK (status IN ('a_pagar','paga','cancelada')),
   pago_em TEXT,
+  externo_id TEXT,
   criado_em TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (recorrente_id, competencia)
 );
@@ -119,7 +121,23 @@ const SISTEMAS_PADRAO = [
     descricao: "Sistema contábil, em homologação." },
   { slug: "minhas-financas", nome: "Minhas Finanças", status: "producao", cor: "#16a34a",
     descricao: "App de finanças pessoais." },
+  { slug: "zapflow", nome: "ZapFlow (Atendimento e CRM)", status: "producao", cor: "#ea580c",
+    descricao: "WhatsApp, CRM, funil, agenda e financeiro operacional do escritório." },
 ];
+
+/** Colunas adicionadas depois da primeira versão (bancos antigos recebem via ALTER TABLE). */
+const MIGRACOES: [string, string, string][] = [
+  ["sistemas", "app_url", "TEXT"],
+  ["despesas", "externo_id", "TEXT"],
+];
+
+function migrar(db: DatabaseSync) {
+  for (const [tabela, coluna, tipo] of MIGRACOES) {
+    const cols = db.prepare(`PRAGMA table_info(${tabela})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === coluna)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_despesas_externo ON despesas(sistema_id, externo_id)");
+}
 
 export type DB = DatabaseSync;
 
@@ -128,6 +146,7 @@ function abrir(arquivo: string): DatabaseSync {
   const db = new DatabaseSync(arquivo);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  migrar(db);
   const ins = db.prepare(
     "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor) VALUES (?, ?, ?, ?, ?)"
   );

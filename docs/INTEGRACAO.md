@@ -32,6 +32,8 @@ ou vários (aplicados em ordem):
 | `assinatura.cancelada` | **id**, fim |
 | `fatura.upsert` | **id**, **cliente_id**, **vencimento**, valor/valor_centavos, assinatura_id, competencia (AAAA-MM), descricao, status (`pendente`/`paga`/`cancelada`), pago_em, forma_pagamento |
 | `fatura.paga` | **id**, pago_em, forma_pagamento |
+| `despesa.upsert` | **id**, **descricao**, **vencimento**, valor/valor_centavos, categoria, fornecedor, competencia, status (`a_pagar`/`paga`/`cancelada`), pago_em |
+| `despesa.paga` | **id**, pago_em |
 
 Resposta `200` com o resultado de cada evento; `401` assinatura inválida; `422` todos falharam.
 Reenviar o mesmo evento é seguro (upsert). Tudo fica no **log de eventos** da tela Integrações.
@@ -66,10 +68,15 @@ Configure em **Integrações** a *URL base* e o *token*. Ao clicar em **Sincroni
 GET {url_base}/central/clientes
 GET {url_base}/central/assinaturas
 GET {url_base}/central/faturas
+GET {url_base}/central/despesas      (opcional: se responder 404, é ignorado)
 Authorization: Bearer {token}
 ```
 
 Cada um responde `{ "data": [ ... ] }` (ou só o array) com os mesmos campos da tabela acima.
+Com `SYNC_INTERVAL_MIN` no `.env` da Central, isso roda sozinho a cada N minutos para todos os sistemas com URL configurada.
+
+O **ZapFlow** já implementa essas rotas (`zapflow/server/central-bridge.mjs`): contatos, contratos de cliente, contas a receber e contas a pagar. Veja o README.
+
 Para testar sem o Portal real: `npm run portal-mock` e use `http://localhost:4010` / token `teste`.
 
 ---

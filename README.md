@@ -1,10 +1,11 @@
-# Central CZ Sistemas
+# Central do Escritório — CZ Sistemas
 
-Painel único para gerir os produtos da CZ Sistemas:
+Painel único do escritório para gerir os sistemas da CZ:
 
 - **Portal** (área do cliente + admin)
 - **Sistema Contábil** (em homologação)
 - **Minhas Finanças**
+- **ZapFlow** (WhatsApp, CRM, funil, agenda e financeiro operacional) — código em [`zapflow/`](zapflow/)
 
 ## O que tem
 
@@ -15,8 +16,8 @@ Painel único para gerir os produtos da CZ Sistemas:
 | **Despesas** | Lançamentos por sistema ou da empresa, por categoria; despesas recorrentes (servidor, licenças, pró-labore…) lançadas mês a mês. |
 | **Projeção** | Fluxo de caixa de 1 a 36 meses com cenários pessimista/base/otimista (crescimento, churn, inadimplência, reajuste) e alerta de caixa negativo. |
 | **Clientes e assinaturas** | Base unificada dos clientes de todos os sistemas, MRR por cliente, histórico de faturas. |
-| **Sistemas** | Status de cada produto, MRR, receita, custo direto e margem. |
-| **Integrações** | Webhook assinado (sistemas → Central), sincronização por API (Central → sistemas), API para a área do cliente/admin do Portal e log de eventos. Ver [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md). |
+| **Sistemas** | Status de cada produto, MRR, receita, custo direto e margem; endereço de cada sistema para abrir direto pelo menu. |
+| **Integrações** | Webhook assinado (sistemas → Central), sincronização por API (manual ou automática), API para a área do cliente/admin do Portal e log de eventos. Ver [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md). |
 
 ## Rodando
 
@@ -33,6 +34,31 @@ Em desenvolvimento, sem `ADMIN_PASSWORD`, a senha é `admin`. Em produção (`np
 
 Testes: `npm test`.
 
+## ZapFlow (atendimento e CRM)
+
+O ZapFlow fica em `zapflow/` e roda como um serviço separado (porta 4180). Ele envia o financeiro dele para a Central.
+
+```bash
+npm run zapflow:install
+npm run zapflow:build
+CENTRAL_TOKEN=um-token-forte npm run zapflow:start      # http://127.0.0.1:4180
+```
+
+Na Central:
+1. **Integrações → ZapFlow**: URL base `http://127.0.0.1:4180/api` e token igual ao `CENTRAL_TOKEN`. Clique em **Sincronizar agora** (ou defina `SYNC_INTERVAL_MIN`).
+2. **Sistemas → ZapFlow → Editar**: em "Endereço para abrir o sistema", coloque `http://127.0.0.1:4180`. Ele aparece no menu em **Abrir sistemas**.
+
+O que vem do ZapFlow:
+
+| ZapFlow | Central |
+|---|---|
+| Contatos com contrato ou recebimento | Clientes |
+| Contratos de cliente recorrentes | Assinaturas (entram no MRR e na projeção) |
+| Contas a receber | Faturas (vendas sem contato vão para "Vendas avulsas (ZapFlow)") |
+| Contas a pagar | Despesas do sistema ZapFlow |
+
+O token `CENTRAL_TOKEN` só dá acesso de leitura às rotas `/api/central/*` do ZapFlow. O ZapFlow é open source (licença MIT, em `zapflow/LICENSE`).
+
 ## Estrutura
 
 ```
@@ -40,11 +66,13 @@ src/lib/db.ts            schema SQLite (valores em centavos) e conexão
 src/lib/financeiro.ts    geração de faturas/despesas, indicadores e projeção
 src/lib/integracoes.ts   webhook HMAC, sincronização PULL, aplicação de eventos
 src/lib/auth.ts          login do painel e chave da API
+src/lib/sync-automatico.ts  sincronização periódica (SYNC_INTERVAL_MIN)
 src/app/(painel)/*       telas
 src/app/api/webhooks/*   entrada de eventos dos sistemas
 src/app/api/v1/*         API para o Portal
 scripts/seed-demo.ts     dados de demonstração
 scripts/portal-mock.mjs  Portal falso para testar a sincronização
+zapflow/                 ZapFlow (servidor Express + React); ponte em zapflow/server/central-bridge.mjs
 ```
 
 ## Próximos passos sugeridos

@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 import { abrirBanco } from "../src/lib/db.ts";
 import { gerarFaturasDoMes, lancarDespesasDoMes, projetar, resumoDoMes } from "../src/lib/financeiro.ts";
 import { assinar, processarWebhook, sincronizar } from "../src/lib/integracoes.ts";
@@ -19,10 +21,10 @@ test("util: valores e datas", () => {
   assert.ok(!cobraNoMes(anual, "2027-04"));
 });
 
-test("cria os 3 sistemas padrão", () => {
+test("cria os 4 sistemas padrão", () => {
   const db = novo();
   const s = db.prepare("SELECT slug, status FROM sistemas ORDER BY id").all();
-  assert.deepEqual(s.map((x: any) => x.slug), ["portal", "contabil", "minhas-financas"]);
+  assert.deepEqual(s.map((x: any) => x.slug), ["portal", "contabil", "minhas-financas", "zapflow"]);
   assert.equal((s[1] as any).status, "homologacao");
 });
 
@@ -103,6 +105,7 @@ test("sincronização PULL com API fake", async () => {
   const fakeFetch = async (url: string, init: RequestInit) => {
     assert.equal((init.headers as Record<string, string>).Authorization, "Bearer t");
     const k = url.split("/central/")[1];
+    if (!(k in dados)) return new Response("{}", { status: 404 });
     return new Response(JSON.stringify({ data: dados[k] }), { status: 200 });
   };
   const r = await sincronizar(db, portal(db), fakeFetch);
@@ -110,4 +113,50 @@ test("sincronização PULL com API fake", async () => {
   assert.equal(r.contagem.assinaturas.ok, 1);
   assert.equal(r.contagem.assinaturas.erro, 1);
   assert.equal((db.prepare("SELECT valor_centavos v FROM assinaturas").get() as any).v, 18900);
+});
+
+test("despesas vindas de um sistema: sync e webhook", async () => {
+  const db = novo();
+  db.prepare("UPDATE sistemas SET api_url='http://z/api', webhook_secret='k' WHERE slug='zapflow'").run();
+  const z = db.prepare("SELECT * FROM sistemas WHERE slug='zapflow'").get() as unknown as Sistema;
+  const dados: Record<string, unknown[]> = {
+    clientes: [], assinaturas: [], faturas: [],
+    despesas: [{ id: "E1", descricao: "Aluguel", categoria: "Fixas", valor_centavos: 250000, vencimento: "2026-12-05", status: "a_pagar" }],
+  };
+  const f = async (url: string) => new Response(JSON.stringify({ data: dados[url.split("/central/")[1]] }));
+  await sincronizar(db, z, f);
+  await sincronizar(db, z, f);
+  assert.equal((db.prepare("SELECT COUNT(*) q FROM despesas").get() as any).q, 1);
+  const corpo = JSON.stringify({ evento: "despesa.paga", dados: { id: "E1", pago_em: "2026-12-04" } });
+  assert.equal(processarWebhook(db, z, corpo, assinar("k", corpo)).status, 200);
+  assert.equal((db.prepare("SELECT status FROM despesas WHERE externo_id='E1'").get() as any).status, "paga");
+});
+
+test("migra banco antigo sem colunas novas", () => {
+  const caminho = `${process.env.TMPDIR ?? "/tmp"}/central-migra-${process.pid}.db`;
+  const { DatabaseSync } = require("node:sqlite");
+  const velho = new DatabaseSync(caminho);
+  velho.exec("CREATE TABLE sistemas (id INTEGER PRIMARY KEY, slug TEXT UNIQUE, nome TEXT, status TEXT DEFAULT 'producao', descricao TEXT, cor TEXT DEFAULT '#000', api_url TEXT, api_token TEXT, webhook_secret TEXT, ultima_sync TEXT);");
+  velho.exec("CREATE TABLE despesas (id INTEGER PRIMARY KEY, sistema_id INTEGER, recorrente_id INTEGER, categoria TEXT, descricao TEXT, fornecedor TEXT, competencia TEXT, valor_centavos INTEGER, vencimento TEXT, status TEXT DEFAULT 'a_pagar', pago_em TEXT, criado_em TEXT, UNIQUE (recorrente_id, competencia));");
+  velho.close();
+  const db = abrirBanco(caminho);
+  const cols = (db.prepare("PRAGMA table_info(despesas)").all() as any[]).map((c) => c.name);
+  assert.ok(cols.includes("externo_id"));
+  db.close();
+  require("node:fs").rmSync(caminho, { force: true });
+});
+
+test("duas cobranças da mesma assinatura no mesmo mês não quebram a importação", () => {
+  const db = novo();
+  db.prepare("UPDATE sistemas SET webhook_secret='x' WHERE slug='zapflow'").run();
+  const z = db.prepare("SELECT * FROM sistemas WHERE slug='zapflow'").get() as unknown as Sistema;
+  const b = JSON.stringify({ eventos: [
+    { evento: "cliente.upsert", dados: { id: "c", nome: "C" } },
+    { evento: "assinatura.upsert", dados: { id: "s", cliente_id: "c", plano: "P", valor: 10, inicio: "2026-10-01" } },
+    { evento: "fatura.upsert", dados: { id: "f1", cliente_id: "c", assinatura_id: "s", valor: 10, vencimento: "2026-10-10" } },
+    { evento: "fatura.upsert", dados: { id: "f2", cliente_id: "c", assinatura_id: "s", valor: 5, vencimento: "2026-10-20" } },
+  ] });
+  const r = processarWebhook(db, z, b, assinar("x", b)) as any;
+  assert.ok(r.resultados.every((x: any) => x.ok));
+  assert.equal((db.prepare("SELECT assinatura_id FROM faturas WHERE externo_id='f2'").get() as any).assinatura_id, null);
 });

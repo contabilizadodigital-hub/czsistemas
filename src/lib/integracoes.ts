@@ -86,6 +86,10 @@ export function upsertFatura(db: DB, sistemaId: number, d: Obj) {
   if (assinaturaId) {
     db.prepare(`UPDATE faturas SET externo_id = ? WHERE assinatura_id = ? AND competencia = ? AND externo_id IS NULL`)
       .run(String(d.id), assinaturaId, competencia);
+    // Já existe outra cobrança dessa assinatura no mês (ex.: cobrança extra): entra como avulsa.
+    const outra = db.prepare(`SELECT 1 FROM faturas WHERE assinatura_id = ? AND competencia = ? AND externo_id IS NOT ?`)
+      .get(assinaturaId, competencia, String(d.id));
+    if (outra) assinaturaId = null;
   }
   db.prepare(`
     INSERT INTO faturas (cliente_id, sistema_id, assinatura_id, descricao, competencia, valor_centavos, vencimento,
@@ -100,8 +104,27 @@ export function upsertFatura(db: DB, sistemaId: number, d: Obj) {
   );
 }
 
+export function upsertDespesa(db: DB, sistemaId: number, d: Obj) {
+  exigir(d, "id", "descricao", "vencimento");
+  const venc = String(d.vencimento).slice(0, 10);
+  const status = ["a_pagar", "paga", "cancelada"].includes(String(d.status)) ? String(d.status) : "a_pagar";
+  db.prepare(`
+    INSERT INTO despesas (sistema_id, categoria, descricao, fornecedor, competencia, valor_centavos, vencimento, status, pago_em, externo_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (sistema_id, externo_id) DO UPDATE SET
+      categoria = excluded.categoria, descricao = excluded.descricao, fornecedor = excluded.fornecedor,
+      competencia = excluded.competencia, valor_centavos = excluded.valor_centavos, vencimento = excluded.vencimento,
+      status = excluded.status, pago_em = excluded.pago_em
+  `).run(
+    sistemaId, String(d.categoria ?? "Outros"), String(d.descricao), str(d.fornecedor),
+    str(d.competencia)?.slice(0, 7) ?? venc.slice(0, 7), valorCentavos(d), venc, status,
+    str(d.pago_em)?.slice(0, 10) ?? null, String(d.id)
+  );
+}
+
 export const EVENTOS = [
   "cliente.upsert", "assinatura.upsert", "assinatura.cancelada", "fatura.upsert", "fatura.paga",
+  "despesa.upsert", "despesa.paga",
 ] as const;
 
 /** Aplica um evento vindo de um sistema. Lança erro se o payload for inválido. */
@@ -126,6 +149,15 @@ export function aplicarEvento(db: DB, sistemaId: number, evento: string, dados: 
                             WHERE sistema_id=? AND externo_id=?`)
         .run(str(dados.pago_em)?.slice(0, 10) ?? null, str(dados.forma_pagamento), sistemaId, String(dados.id));
       if (!r.changes) throw new Error(`Fatura externa ${dados.id} não encontrada`);
+      return;
+    }
+    case "despesa.upsert":
+      upsertDespesa(db, sistemaId, dados); return;
+    case "despesa.paga": {
+      exigir(dados, "id");
+      const r = db.prepare(`UPDATE despesas SET status='paga', pago_em = COALESCE(?, date('now')) WHERE sistema_id=? AND externo_id=?`)
+        .run(str(dados.pago_em)?.slice(0, 10) ?? null, sistemaId, String(dados.id));
+      if (!r.changes) throw new Error(`Despesa externa ${dados.id} não encontrada`);
       return;
     }
     default:
@@ -191,12 +223,13 @@ export function processarWebhook(db: DB, sistema: Sistema, corpo: string, assina
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-async function buscarLista(sistema: Sistema, recurso: string, f: Fetcher): Promise<Obj[]> {
+async function buscarLista(sistema: Sistema, recurso: string, f: Fetcher, opcional = false): Promise<Obj[] | null> {
   const base = sistema.api_url!.replace(/\/+$/, "");
   const res = await f(`${base}/central/${recurso}`, {
     headers: { Authorization: `Bearer ${sistema.api_token ?? ""}`, Accept: "application/json" },
     signal: AbortSignal.timeout(20000),
   });
+  if (opcional && res.status === 404) return null;
   if (!res.ok) throw new Error(`GET /central/${recurso} respondeu ${res.status}`);
   const json = (await res.json()) as { data?: Obj[] } | Obj[];
   const data = Array.isArray(json) ? json : json.data;
@@ -204,19 +237,22 @@ async function buscarLista(sistema: Sistema, recurso: string, f: Fetcher): Promi
   return data;
 }
 
-/** Puxa clientes, assinaturas e faturas do sistema e grava na Central. */
+/** Puxa clientes, assinaturas, faturas e despesas do sistema e grava na Central. */
 export async function sincronizar(db: DB, sistema: Sistema, f: Fetcher = fetch) {
   if (!sistema.api_url) throw new Error("Configure a URL da API do sistema antes de sincronizar");
   const contagem: Record<string, { ok: number; erro: number }> = {};
   const erros: string[] = [];
-  const etapas: [string, (d: Obj) => void][] = [
-    ["clientes", (d) => upsertCliente(db, sistema.id, d)],
-    ["assinaturas", (d) => upsertAssinatura(db, sistema.id, d)],
-    ["faturas", (d) => upsertFatura(db, sistema.id, d)],
+  // despesas é opcional: sistemas que não têm contas a pagar podem responder 404
+  const etapas: [string, (d: Obj) => void, boolean][] = [
+    ["clientes", (d) => upsertCliente(db, sistema.id, d), false],
+    ["assinaturas", (d) => upsertAssinatura(db, sistema.id, d), false],
+    ["faturas", (d) => upsertFatura(db, sistema.id, d), false],
+    ["despesas", (d) => upsertDespesa(db, sistema.id, d), true],
   ];
   try {
-    for (const [recurso, aplicar] of etapas) {
-      const itens = await buscarLista(sistema, recurso, f);
+    for (const [recurso, aplicar, opcional] of etapas) {
+      const itens = await buscarLista(sistema, recurso, f, opcional);
+      if (!itens) continue;
       contagem[recurso] = { ok: 0, erro: 0 };
       transacao(db, () => {
         for (const item of itens) {

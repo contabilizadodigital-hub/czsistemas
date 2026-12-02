@@ -129,11 +129,17 @@ export async function statusAssinatura(f: FormData) {
 
 /* ---------------- Sistemas / integrações ---------------- */
 
+/** Atualiza só os campos presentes no formulário (cada tela edita uma parte do sistema). */
 export async function salvarSistema(f: FormData) {
   await exigirLogin();
-  getDb().prepare(`UPDATE sistemas SET nome = ?, status = ?, descricao = ?, cor = ?, api_url = ?, api_token = COALESCE(?, api_token) WHERE id = ?`)
-    .run(txt(f, "nome"), txt(f, "status"), txt(f, "descricao"), txt(f, "cor") ?? "#2a6fdb",
-         txt(f, "api_url"), txt(f, "api_token"), int(f, "id"));
+  const sets: string[] = [];
+  const vals: (string | number | null)[] = [];
+  for (const campo of ["nome", "descricao", "cor", "app_url", "api_url"]) {
+    if (f.has(campo)) { sets.push(`${campo} = ?`); vals.push(txt(f, campo)); }
+  }
+  if (f.has("status")) { sets.push("status = ?"); vals.push(escolha(f, "status", ["producao", "homologacao", "desenvolvimento", "pausado"])); }
+  if (txt(f, "api_token")) { sets.push("api_token = ?"); vals.push(txt(f, "api_token")); }
+  if (sets.length) getDb().prepare(`UPDATE sistemas SET ${sets.join(", ")} WHERE id = ?`).run(...vals, int(f, "id"));
   await ok(txt(f, "voltar") ?? "/sistemas", "Sistema atualizado.");
 }
 

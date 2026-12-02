@@ -1,0 +1,62 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Termos de Uso · ZapFlow OS</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--ink:#14161a;--ink2:#4b5160;--line:#e4e4e0;--acc:#16a34a}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1013;--card:#16191e;--ink:#eceef2;--ink2:#a3a9b6;--line:#272b33;--acc:#25d366}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,system-ui,-apple-system,sans-serif}
+main{max-width:760px;margin:0 auto;padding:48px 20px 80px}
+article{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(22px,5vw,48px)}
+h1{font-size:clamp(28px,5vw,40px);letter-spacing:-.02em;line-height:1.1;margin:0 0 8px}
+h2{font-size:19px;margin:34px 0 8px} p,li{color:var(--ink2)} strong{color:var(--ink)}
+a{color:var(--acc)} code{background:var(--bg);padding:1px 6px;border-radius:6px;font-size:.9em}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0} .back{display:inline-block;margin-bottom:18px;font-weight:600;text-decoration:none}
+</style></head><body><main><a class="back" href="/">← Voltar ao ZapFlow</a><article>
+<h1>Termos de Uso do ZapFlow OS</h1>
+<p>Última atualização: 2 de dezembro de 2026</p>
+<p>O ZapFlow OS é um CRM para WhatsApp de código aberto, distribuído sob a <a href="https://github.com/matheusmongarde/zapflow/blob/main/LICENSE" target="_blank" rel="noreferrer">licença MIT</a>. Ele roda na sua máquina ou no seu servidor. Ao instalar ou usar o ZapFlow, você concorda com estes termos.</p>
+<h2>1. O que o ZapFlow é</h2>
+<ul>
+<li>Um software que <strong>você</strong> instala e opera. O autor não hospeda a sua instalação, não tem acesso ao seu banco de dados e não recebe as suas conversas, contatos ou chaves.</li>
+<li>É fornecido <strong>"no estado em que se encontra"</strong>, sem garantia de funcionamento contínuo, de resultado comercial ou de adequação a um uso específico (veja a licença MIT).</li>
+</ul>
+<h2>2. Quem responde pelo quê</h2>
+<p>Você, como quem instala e opera o ZapFlow, é o responsável por:</p>
+<ul>
+<li><strong>Dados dos seus clientes.</strong> Pela LGPD (Lei 13.709/2018) você é o <em>controlador</em> dos dados pessoais que guardar no ZapFlow: nome, telefone, conversas, áudios, fotos e histórico. Cabe a você ter base legal para tratá-los, atender pedidos de acesso e exclusão e protegê-los.</li>
+<li><strong>Segurança da instalação.</strong> Senha forte, backup da pasta <code>data/</code>, servidor atualizado e não expor a instalação sem HTTPS. A pasta <code>data/</code> guarda a sessão do WhatsApp, o banco e a chave de criptografia: não a publique.</li>
+<li><strong>Credenciais de terceiros.</strong> Chaves de IA, Meta, Google, Pix e outras são suas e ficam sob a sua guarda.</li>
+</ul>
+<h2>3. WhatsApp</h2>
+<ul>
+<li><strong>Baileys (QR Code) não é oficial.</strong> Ele imita o WhatsApp Web e não tem aval da Meta. O número pode ser <strong>restringido ou banido</strong> pelo WhatsApp, principalmente com disparo em massa, automação agressiva ou mensagens para quem não pediu. Você assume esse risco ao usar o QR.</li>
+<li><strong>API oficial (WhatsApp Cloud API).</strong> Ao usá-la, você também se sujeita aos <a href="https://www.whatsapp.com/legal/business-terms" target="_blank" rel="noreferrer">Termos do WhatsApp Business</a> e à <a href="https://business.whatsapp.com/policy" target="_blank" rel="noreferrer">Política do WhatsApp Business</a>, incluindo opt-in do cliente e regras de modelos de mensagem.</li>
+<li><strong>Respostas automáticas</strong> são configuradas por você. O conteúdo enviado em seu nome é de sua responsabilidade.</li>
+</ul>
+<h2>4. Uso proibido</h2>
+<p>Não use o ZapFlow para:</p>
+<ul>
+<li>spam, disparo para listas compradas ou contatos sem consentimento;</li>
+<li>golpe, phishing, falsa identidade ou cobrança indevida;</li>
+<li>conteúdo ilegal, discriminatório, de ódio ou que viole direitos de terceiros;</li>
+<li>coleta ou venda de dados pessoais sem base legal;</li>
+<li>qualquer atividade que viole a lei brasileira ou os termos das plataformas integradas.</li>
+</ul>
+<h2>5. Inteligência artificial (BYOK)</h2>
+<ul>
+<li>O ZapFlow usa a <strong>sua própria chave</strong> do provedor de IA (Claude, OpenAI, Gemini, Grok, DeepSeek, OpenRouter ou Ollama local).</li>
+<li>Quando a IA está ligada, o texto das conversas necessário para gerar a resposta é <strong>enviado ao provedor escolhido</strong>, sob os termos e a política de privacidade dele.</li>
+<li>O custo de uso da IA é cobrado pelo provedor diretamente a você.</li>
+<li>Respostas de IA podem conter erros. Revise o que for sensível: preço, prazo, saúde, jurídico e financeiro.</li>
+</ul>
+<h2>6. Pagamentos e Pix</h2>
+<p>O ZapFlow gera cobranças Pix com a chave que você informar. Ele <strong>não</strong> processa, intermedeia nem guarda dinheiro, e não confirma pagamentos sozinho. Confira sempre no seu banco.</p>
+<h2>7. Integrações de terceiros</h2>
+<p>Google Agenda/Meet, Meta, provedores de IA e APIs públicas têm termos próprios, podem mudar ou sair do ar sem aviso, e não são controlados pelo autor do ZapFlow.</p>
+<h2>8. Limitação de responsabilidade</h2>
+<p>Na extensão permitida pela lei, o autor e os contribuidores <strong>não respondem</strong> por perdas de dados, bloqueio de números, multas, lucros cessantes, custos de API ou qualquer dano decorrente do uso ou da impossibilidade de uso do ZapFlow.</p>
+<h2>9. Mudanças</h2>
+<p>Estes termos podem ser atualizados junto com o projeto. A versão em vigor é a deste arquivo no repositório.</p>
+<h2>10. Contato</h2>
+<p>Dúvidas: <a href="https://x.com/mongarde_" target="_blank" rel="noreferrer">@mongarde_ no X</a> ou no <a href="https://chat.whatsapp.com/Ls9XNiIPoM0LmLYgsHRfPV" target="_blank" rel="noreferrer">grupo do WhatsApp</a>.</p>
+<hr>
+<p><em>Este texto é um modelo para projetos de código aberto e não substitui orientação jurídica. Se você vai operar o ZapFlow comercialmente com dados de clientes, consulte um advogado.</em></p>
+</article></main></body></html>

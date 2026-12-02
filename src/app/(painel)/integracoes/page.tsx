@@ -50,13 +50,18 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
             <div>
               <h3 style={{ fontSize: 13, margin: "0 0 8px" }}>Entrada por PULL (Central busca no sistema)</h3>
               <form action={salvarSistema} className="linha">
-                <input type="hidden" name="id" value={s.id} /><input type="hidden" name="nome" value={s.nome} />
-                <input type="hidden" name="status" value={s.status} /><input type="hidden" name="cor" value={s.cor} />
-                <input type="hidden" name="descricao" value={s.descricao ?? ""} /><input type="hidden" name="voltar" value="/integracoes" />
-                <label style={{ flex: 1, minWidth: 220 }}>URL base da API<input name="api_url" defaultValue={s.api_url ?? ""} placeholder="https://portal.czsistemas.com.br/api" /></label>
+                <input type="hidden" name="id" value={s.id} /><input type="hidden" name="voltar" value="/integracoes" />
+                <label style={{ flex: 1, minWidth: 220 }}>URL base da API<input name="api_url" defaultValue={s.api_url ?? ""}
+                  placeholder={s.slug === "zapflow" ? "http://localhost:4180/api" : "https://portal.czsistemas.com.br/api"} /></label>
                 <label>Token {s.api_token ? "(definido)" : ""}<input name="api_token" type="password" placeholder={s.api_token ? "•••••• manter" : "Bearer token"} /></label>
                 <button className="sec" type="submit">Salvar</button>
               </form>
+              {s.slug === "zapflow" && (
+                <p className="muted" style={{ margin: "8px 0 0" }}>
+                  O ZapFlow já tem a ponte pronta (<code>zapflow/server/central-bridge.mjs</code>). Defina <code>CENTRAL_TOKEN</code> no
+                  ZapFlow e use o mesmo valor aqui. Traz contatos, contratos, contas a receber e contas a pagar.
+                </p>
+              )}
               <form action={sincronizarSistema} style={{ marginTop: 10 }}>
                 <input type="hidden" name="id" value={s.id} />
                 <button type="submit" disabled={!s.api_url}>Sincronizar agora</button>

@@ -8,7 +8,10 @@
     "start": "next start -p 3000",
     "seed": "node --experimental-strip-types scripts/seed-demo.ts",
     "portal-mock": "node scripts/portal-mock.mjs",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "zapflow:install": "npm --prefix zapflow ci",
+    "zapflow:build": "npm --prefix zapflow run build",
+    "zapflow:start": "npm --prefix zapflow start"
   },
   "dependencies": {
     "next": "15.5.9",
