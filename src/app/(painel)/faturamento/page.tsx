@@ -2,6 +2,7 @@ import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { pode } from "@/lib/usuarios";
+import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, SeletorMes, Tag, statusFatura } from "@/components/ui";
 import { gerarFaturas, novaFatura, statusFatura as acaoStatus } from "../acoes";
@@ -15,10 +16,10 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
   const comp = sp.competencia || mesAtual();
   const db = getDb();
   const d = hoje();
-  const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
-  const clientes = db.prepare(`SELECT id, nome FROM clientes WHERE ativo = 1 ORDER BY nome`).all() as { id: number; nome: string }[];
+  const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
+  const clientes = db.prepare(`SELECT id, nome FROM clientes WHERE ativo = 1 AND ${naAreaOuGeral("escritorio", "sistema_origem_id")} ORDER BY nome`).all() as { id: number; nome: string }[];
 
-  const filtros: string[] = ["f.competencia = ?"];
+  const filtros: string[] = ["f.competencia = ?", naArea("escritorio", "f.sistema_id")];
   const args: (string | number)[] = [comp];
   if (sp.sistema) { filtros.push("f.sistema_id = ?"); args.push(Number(sp.sistema)); }
   if (sp.status === "atrasada") { filtros.push("f.status = 'pendente' AND f.vencimento < ?"); args.push(d); }

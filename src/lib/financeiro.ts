@@ -14,10 +14,23 @@ export type DespesaRecorrente = {
 };
 export type Sistema = {
   id: number; slug: string; nome: string; status: string; descricao: string | null; cor: string;
-  app_url: string | null; sso: number; sso_endpoint: string | null; api_url: string | null; api_token: string | null; webhook_secret: string | null; ultima_sync: string | null;
+  app_url: string | null; sso: number; sso_endpoint: string | null; area: string; api_url: string | null; api_token: string | null; webhook_secret: string | null; ultima_sync: string | null;
 };
 
 const n = (v: unknown) => Number(v ?? 0);
+
+/**
+ * A Central separa o ESCRITÓRIO (Portal, Contábil, Minhas Finanças e lançamentos gerais) do ZAPFLOW.
+ * Todas as telas do escritório usam area = "escritorio"; o Dashboard ZapFlow usa area = "zapflow".
+ * Lançamentos sem sistema (despesas gerais, clientes cadastrados à mão) são do escritório.
+ */
+export type Area = "escritorio" | "zapflow";
+const SIS = (area: Area) => `(SELECT id FROM sistemas WHERE area = '${area === "zapflow" ? "zapflow" : "escritorio"}')`;
+/** filtro para tabelas cujo sistema_id é obrigatório (faturas, assinaturas) */
+export const naArea = (area: Area, col = "sistema_id") => `${col} IN ${SIS(area)}`;
+/** filtro para tabelas em que sistema vazio = geral do escritório (despesas, recorrentes, clientes) */
+export const naAreaOuGeral = (area: Area, col = "sistema_id") =>
+  area === "escritorio" ? `(${col} IS NULL OR ${col} IN ${SIS(area)})` : `${col} IN ${SIS(area)}`;
 
 /* ------------------------------------------------------------------ */
 /* Geração mensal                                                       */
@@ -25,8 +38,9 @@ const n = (v: unknown) => Number(v ?? 0);
 
 /** Cria as faturas da competência a partir das assinaturas ativas. Idempotente. */
 export function gerarFaturasDoMes(db: DB, competencia: string): number {
+  // só o escritório: o ZapFlow gera as próprias cobranças
   const ass = db.prepare(
-    `SELECT a.*, s.nome AS sistema_nome FROM assinaturas a JOIN sistemas s ON s.id = a.sistema_id`
+    `SELECT a.*, s.nome AS sistema_nome FROM assinaturas a JOIN sistemas s ON s.id = a.sistema_id WHERE s.area = 'escritorio'`
   ).all() as unknown as (Assinatura & { sistema_nome: string })[];
   const ins = db.prepare(
     `INSERT OR IGNORE INTO faturas
@@ -49,7 +63,7 @@ export function gerarFaturasDoMes(db: DB, competencia: string): number {
 
 /** Lança as despesas recorrentes da competência. Idempotente. */
 export function lancarDespesasDoMes(db: DB, competencia: string): number {
-  const recs = db.prepare(`SELECT * FROM despesas_recorrentes WHERE ativa = 1`).all() as unknown as DespesaRecorrente[];
+  const recs = db.prepare(`SELECT * FROM despesas_recorrentes WHERE ativa = 1 AND ${naAreaOuGeral("escritorio")}`).all() as unknown as DespesaRecorrente[];
   const ins = db.prepare(
     `INSERT OR IGNORE INTO despesas
       (sistema_id, recorrente_id, categoria, descricao, fornecedor, competencia, valor_centavos, vencimento)
@@ -73,8 +87,8 @@ export function lancarDespesasDoMes(db: DB, competencia: string): number {
 /* Indicadores                                                          */
 /* ------------------------------------------------------------------ */
 
-export function mrrPorSistema(db: DB) {
-  const sistemas = db.prepare(`SELECT * FROM sistemas ORDER BY id`).all() as unknown as Sistema[];
+export function mrrPorSistema(db: DB, area: Area = "escritorio") {
+  const sistemas = db.prepare(`SELECT * FROM sistemas WHERE area = ? ORDER BY id`).all(area) as unknown as Sistema[];
   const ass = db.prepare(`SELECT * FROM assinaturas WHERE status = 'ativa'`).all() as unknown as Assinatura[];
   const d = hoje();
   return sistemas.map((s) => {
@@ -87,7 +101,7 @@ export function mrrPorSistema(db: DB) {
   });
 }
 
-export function resumoDoMes(db: DB, competencia: string) {
+export function resumoDoMes(db: DB, competencia: string, area: Area = "escritorio") {
   const d = hoje();
   const f = db.prepare(`
     SELECT
@@ -95,18 +109,18 @@ export function resumoDoMes(db: DB, competencia: string) {
       COALESCE(SUM(CASE WHEN status='pendente' AND vencimento >= ? THEN valor_centavos END),0) AS a_receber,
       COALESCE(SUM(CASE WHEN status='pendente' AND vencimento < ? THEN valor_centavos END),0) AS atrasado,
       COALESCE(SUM(CASE WHEN status!='cancelada' THEN valor_centavos END),0) AS faturado
-    FROM faturas WHERE competencia = ?`).get(d, d, competencia) as Record<string, number>;
+    FROM faturas WHERE competencia = ? AND ${naArea(area)}`).get(d, d, competencia) as Record<string, number>;
   const atrasadoTotal = db.prepare(
-    `SELECT COALESCE(SUM(valor_centavos),0) AS v, COUNT(*) AS q FROM faturas WHERE status='pendente' AND vencimento < ?`
+    `SELECT COALESCE(SUM(valor_centavos),0) AS v, COUNT(*) AS q FROM faturas WHERE status='pendente' AND vencimento < ? AND ${naArea(area)}`
   ).get(d) as Record<string, number>;
   const desp = db.prepare(`
     SELECT
       COALESCE(SUM(CASE WHEN status='paga' THEN valor_centavos END),0) AS pago,
       COALESCE(SUM(CASE WHEN status='a_pagar' THEN valor_centavos END),0) AS a_pagar,
       COALESCE(SUM(CASE WHEN status!='cancelada' THEN valor_centavos END),0) AS total
-    FROM despesas WHERE competencia = ?`).get(competencia) as Record<string, number>;
-  const clientes = db.prepare(`SELECT COUNT(*) AS q FROM clientes WHERE ativo = 1`).get() as Record<string, number>;
-  const sistemas = mrrPorSistema(db);
+    FROM despesas WHERE competencia = ? AND ${naAreaOuGeral(area)}`).get(competencia) as Record<string, number>;
+  const clientes = db.prepare(`SELECT COUNT(*) AS q FROM clientes WHERE ativo = 1 AND ${naAreaOuGeral(area, "sistema_origem_id")}`).get() as Record<string, number>;
+  const sistemas = mrrPorSistema(db, area);
   return {
     faturado: n(f.faturado), recebido: n(f.recebido), aReceber: n(f.a_receber), atrasadoMes: n(f.atrasado),
     atrasadoTotal: n(atrasadoTotal.v), faturasAtrasadas: n(atrasadoTotal.q),
@@ -120,15 +134,15 @@ export function resumoDoMes(db: DB, competencia: string) {
 }
 
 /** Receita (faturas não canceladas) x despesas por competência, por sistema. */
-export function historico(db: DB, ate: string, meses: number) {
+export function historico(db: DB, ate: string, meses: number, area: Area = "escritorio") {
   const de = somarMeses(ate, -(meses - 1));
   const rec = db.prepare(
     `SELECT competencia, sistema_id, SUM(valor_centavos) AS v FROM faturas
-     WHERE status != 'cancelada' AND competencia BETWEEN ? AND ? GROUP BY 1,2`
+     WHERE status != 'cancelada' AND competencia BETWEEN ? AND ? AND ${naArea(area)} GROUP BY 1,2`
   ).all(de, ate) as { competencia: string; sistema_id: number; v: number }[];
   const des = db.prepare(
     `SELECT competencia, SUM(valor_centavos) AS v FROM despesas
-     WHERE status != 'cancelada' AND competencia BETWEEN ? AND ? GROUP BY 1`
+     WHERE status != 'cancelada' AND competencia BETWEEN ? AND ? AND ${naAreaOuGeral(area)} GROUP BY 1`
   ).all(de, ate) as { competencia: string; v: number }[];
   const linhas = [];
   for (let i = 0; i < meses; i++) {
@@ -171,17 +185,17 @@ export type LinhaProjecao = {
   saldo: number;
 };
 
-export function projetar(db: DB, p: ParametrosProjecao): LinhaProjecao[] {
-  const ass = db.prepare(`SELECT * FROM assinaturas WHERE status = 'ativa'`).all() as unknown as Assinatura[];
-  const recs = db.prepare(`SELECT * FROM despesas_recorrentes WHERE ativa = 1`).all() as unknown as DespesaRecorrente[];
+export function projetar(db: DB, p: ParametrosProjecao, area: Area = "escritorio"): LinhaProjecao[] {
+  const ass = db.prepare(`SELECT * FROM assinaturas WHERE status = 'ativa' AND ${naArea(area)}`).all() as unknown as Assinatura[];
+  const recs = db.prepare(`SELECT * FROM despesas_recorrentes WHERE ativa = 1 AND ${naAreaOuGeral(area)}`).all() as unknown as DespesaRecorrente[];
   // Faturas/despesas avulsas já lançadas e ainda em aberto (sem vínculo recorrente)
   const fatAvulsas = db.prepare(
     `SELECT substr(vencimento,1,7) AS c, SUM(valor_centavos) AS v FROM faturas
-     WHERE status='pendente' AND assinatura_id IS NULL GROUP BY 1`
+     WHERE status='pendente' AND assinatura_id IS NULL AND ${naArea(area)} GROUP BY 1`
   ).all() as { c: string; v: number }[];
   const despAvulsas = db.prepare(
     `SELECT substr(vencimento,1,7) AS c, SUM(valor_centavos) AS v FROM despesas
-     WHERE status='a_pagar' AND recorrente_id IS NULL GROUP BY 1`
+     WHERE status='a_pagar' AND recorrente_id IS NULL AND ${naAreaOuGeral(area)} GROUP BY 1`
   ).all() as { c: string; v: number }[];
 
   const fator = (1 + p.crescimento / 100) * (1 - p.churn / 100);
@@ -226,8 +240,8 @@ export const CENARIOS = {
 } as const;
 
 /** Saldo de caixa realizado: tudo que foi recebido menos tudo que foi pago. */
-export function saldoRealizado(db: DB): number {
-  const r = db.prepare(`SELECT COALESCE(SUM(valor_centavos),0) AS v FROM faturas WHERE status='paga'`).get() as { v: number };
-  const d = db.prepare(`SELECT COALESCE(SUM(valor_centavos),0) AS v FROM despesas WHERE status='paga'`).get() as { v: number };
+export function saldoRealizado(db: DB, area: Area = "escritorio"): number {
+  const r = db.prepare(`SELECT COALESCE(SUM(valor_centavos),0) AS v FROM faturas WHERE status='paga' AND ${naArea(area)}`).get() as { v: number };
+  const d = db.prepare(`SELECT COALESCE(SUM(valor_centavos),0) AS v FROM despesas WHERE status='paga' AND ${naAreaOuGeral(area)}`).get() as { v: number };
   return n(r.v) - n(d.v);
 }

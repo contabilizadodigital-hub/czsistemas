@@ -108,6 +108,7 @@ export default async function Usuarios({ searchParams }: { searchParams: SP }) {
     .all() as Record<string, string>[];
   return (
     <>
+      <p style={{ margin: "0 0 6px" }}><Link href="/configuracoes">← Configurações</Link></p>
       <h1>Usuários e acessos</h1>
       <p className="sub">Quem entra na Central, o que pode fazer e quais sistemas abre pelo login unificado.</p>
       <Aviso msg={sp.msg} />

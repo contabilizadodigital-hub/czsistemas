@@ -6,12 +6,13 @@
  *   GET /api/central/assinaturas   contratos de cliente recorrentes (fin_contracts)
  *   GET /api/central/faturas       contas a receber (fin_entries income)
  *   GET /api/central/despesas      contas a pagar (fin_entries expense)
+ *   GET /api/central/resumo        números do atendimento (contatos, conversas, funil, pedidos, agenda)
  *
  * Autenticação: Authorization: Bearer <CENTRAL_TOKEN> (variável de ambiente do ZapFlow).
  * Na Central: Integrações > ZapFlow > URL base = http://<host-do-zapflow>:4180/api , token = CENTRAL_TOKEN.
  */
 import crypto from 'node:crypto';
-import { db } from './db.mjs';
+import { db, getSetting } from './db.mjs';
 
 const AVULSO_ID = '_avulso';
 
@@ -123,7 +124,40 @@ export function listarDespesas() {
   }));
 }
 
+/** Números do atendimento para o Dashboard ZapFlow da Central. Só contagens: nenhum texto de mensagem sai daqui. */
+export function resumoAtendimento() {
+  const agora = new Date();
+  const dias = (n) => new Date(agora.getTime() - n * 86400000).toISOString();
+  const um = (sql, ...a) => { try { return db.prepare(sql).get(...a) ?? {}; } catch { return {}; } };
+  const varios = (sql, ...a) => { try { return db.prepare(sql).all(...a); } catch { return []; } };
+  const contatos = um(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS novos_30d,
+      SUM(CASE WHEN last_message_at >= ? THEN 1 ELSE 0 END) AS ativos_7d FROM contacts`, dias(30), dias(7));
+  const msg = um(`SELECT SUM(CASE WHEN sender = 'client' THEN 1 ELSE 0 END) AS recebidas,
+      SUM(CASE WHEN sender IN ('ai','human') THEN 1 ELSE 0 END) AS enviadas,
+      SUM(CASE WHEN sender = 'ai' THEN 1 ELSE 0 END) AS pela_ia FROM messages WHERE created_at >= ?`, dias(30));
+  const porDia = varios(`SELECT substr(created_at,1,10) AS dia, COUNT(*) AS q FROM messages WHERE created_at >= ? AND sender = 'client' GROUP BY 1 ORDER BY 1`, dias(14));
+  const etapas = getSetting('commercial_stages', []) || [];
+  const contagem = Object.fromEntries(varios(`SELECT stage, COUNT(*) AS q, COALESCE(SUM(deal_value),0) AS v FROM contacts GROUP BY stage`).map((r) => [r.stage, r]));
+  const funil = etapas.map((e) => ({ id: e.id, nome: e.label, quantidade: Number(contagem[e.id]?.q || 0), valor_centavos: Math.round(Number(contagem[e.id]?.v || 0) * 100) }));
+  const pedidos = um(`SELECT SUM(CASE WHEN op_stage != 'concluido' THEN 1 ELSE 0 END) AS abertos,
+      SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS ultimos_30d,
+      COALESCE(SUM(CASE WHEN created_at >= ? THEN total_amount ELSE 0 END),0) AS valor_30d FROM orders`, dias(30), dias(30));
+  const agenda = varios(`SELECT m.title AS titulo, m.scheduled_at AS quando, c.name AS contato FROM meetings m
+      LEFT JOIN contacts c ON c.id = m.contact_id WHERE m.status = 'scheduled' AND m.scheduled_at >= ? ORDER BY m.scheduled_at LIMIT 6`, agora.toISOString());
+  return {
+    atualizado_em: agora.toISOString(),
+    contatos: { total: Number(contatos.total || 0), novos_30d: Number(contatos.novos_30d || 0), ativos_7d: Number(contatos.ativos_7d || 0) },
+    mensagens_30d: { recebidas: Number(msg.recebidas || 0), enviadas: Number(msg.enviadas || 0), pela_ia: Number(msg.pela_ia || 0) },
+    recebidas_por_dia: porDia.map((r) => ({ dia: r.dia, quantidade: Number(r.q) })),
+    funil,
+    pedidos: { abertos: Number(pedidos.abertos || 0), ultimos_30d: Number(pedidos.ultimos_30d || 0), valor_30d_centavos: Math.round(Number(pedidos.valor_30d || 0) * 100) },
+    agenda,
+  };
+}
+
 export function registerCentralBridgeRoutes(app) {
+  app.get('/api/central/resumo', (_req, res) => res.json(resumoAtendimento()));
   const rotas = { clientes: listarClientes, assinaturas: listarAssinaturas, faturas: listarFaturas, despesas: listarDespesas };
   for (const [nome, fn] of Object.entries(rotas)) {
     app.get(`/api/central/${nome}`, (_req, res) => res.json({ data: fn() }));

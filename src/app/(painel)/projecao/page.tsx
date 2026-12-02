@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { CENARIOS, projetar, saldoRealizado, type ParametrosProjecao } from "@/lib/financeiro";
+import { lerConfig } from "@/lib/config";
+import { projetar, saldoRealizado, type ParametrosProjecao } from "@/lib/financeiro";
 import { brl, mesAtual, nomeMes, paraCentavos } from "@/lib/util";
 import { Barras, Kpi } from "@/components/ui";
 
@@ -11,6 +12,7 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
   await exigirLogin("financeiro.ver");
   const sp = await searchParams;
   const db = getDb();
+  const CENARIOS = lerConfig(db, "cenarios");
   const cenario = (sp.cenario && sp.cenario in CENARIOS ? sp.cenario : "base") as keyof typeof CENARIOS;
   const base = CENARIOS[cenario];
   const num = (k: string, def: number) => (sp[k] !== undefined && sp[k] !== "" ? Number(String(sp[k]).replace(",", ".")) : def);
@@ -25,7 +27,7 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
     reajusteDespesas: num("reajuste", base.reajusteDespesas),
   };
   const linhas = projetar(db, p);
-  const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
+  const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
   const comparativo = (Object.keys(CENARIOS) as (keyof typeof CENARIOS)[]).map((k) => {
     const l = projetar(db, { ...p, ...CENARIOS[k] });
     return { k, saldo: l.at(-1)!.saldo, resultado: l.reduce((t, x) => t + x.resultado, 0), menor: Math.min(...l.map((x) => x.saldo)) };

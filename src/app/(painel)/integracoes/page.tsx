@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { headers } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import type { Sistema } from "@/lib/financeiro";
+import { chaveApiPortal } from "@/lib/config";
+import { naAreaOuGeral, type Sistema } from "@/lib/financeiro";
 import { Aviso, Tag } from "@/components/ui";
 import { conectarSite, gerarSegredoWebhook, limparLog, salvarSistema, sincronizarSistema } from "../acoes";
 
@@ -11,15 +13,16 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
   const db = getDb();
   const h = await headers();
   const base = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
-  const sistemas = db.prepare(`SELECT * FROM sistemas ORDER BY id`).all() as unknown as Sistema[];
+  const sistemas = db.prepare(`SELECT * FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as unknown as Sistema[];
   const filtro = sp.sistema ? Number(sp.sistema) : null;
   const log = db.prepare(`
     SELECT e.*, s.nome AS sistema FROM eventos_integracao e LEFT JOIN sistemas s ON s.id = e.sistema_id
-    WHERE (? IS NULL OR e.sistema_id = ?) ORDER BY e.id DESC LIMIT 60`).all(filtro, filtro) as Record<string, any>[];
-  const apiKey = Boolean(process.env.CENTRAL_API_KEY);
+    WHERE ${naAreaOuGeral("escritorio", "e.sistema_id")} AND (? IS NULL OR e.sistema_id = ?) ORDER BY e.id DESC LIMIT 60`).all(filtro, filtro) as Record<string, any>[];
+  const apiKey = Boolean(chaveApiPortal(db));
 
   return (
     <>
+      <p style={{ margin: "0 0 6px" }}><Link href="/configuracoes">← Configurações</Link></p>
       <h1>Integrações</h1>
       <p className="sub">Como a Central conversa com o Portal (área do cliente + admin), o Contábil e o Minhas Finanças. Contrato completo em <code>docs/INTEGRACAO.md</code>.</p>
       <Aviso msg={sp.msg} />
@@ -57,7 +60,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>API da Central (para a área do cliente e o admin do Portal)</h2>
         <p className="muted" style={{ marginTop: 0 }}>
-          Autenticação: <code>Authorization: Bearer CENTRAL_API_KEY</code> — {apiKey ? <Tag s="ok" /> : <span className="tag bad">CENTRAL_API_KEY não definida no .env</span>}
+          Autenticação: <code>Authorization: Bearer &lt;chave&gt;</code> — {apiKey ? <Tag s="ok" /> : <span className="tag bad">Gere a chave em Configurações &gt; API do Portal</span>}
         </p>
         <div className="tabela"><table>
           <thead><tr><th>Uso</th><th>Endpoint</th></tr></thead>

@@ -155,11 +155,11 @@ const JANELA = 15 * 60_000;
 const MAX = 8;
 
 /** Minutos restantes de bloqueio para essa chave (0 = liberado). */
-export function bloqueado(chave: string): number {
+export function bloqueado(chave: string, max = MAX): number {
   const agora = Date.now();
   const l = (tentativas.get(chave) ?? []).filter((t) => agora - t < JANELA);
   tentativas.set(chave, l);
-  return l.length >= MAX ? Math.ceil((JANELA - (agora - l[0])) / 60_000) : 0;
+  return l.length >= max ? Math.ceil((JANELA - (agora - l[0])) / 60_000) : 0;
 }
 
 export function registrarFalha(chave: string) {

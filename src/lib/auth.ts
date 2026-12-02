@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "./db.ts";
+import { chaveApiPortal, lerConfig } from "./config.ts";
 import {
   auditar, bloqueado, buscarPorEmail, buscarPorId, conferirSenha, limparFalhas, pode, registrarFalha,
   type Permissao, type Usuario,
@@ -13,7 +14,8 @@ import {
  */
 
 const COOKIE = "central_sessao";
-const DURACAO_S = 60 * 60 * 12;
+/** duração da sessão: Configurações > Segurança (padrão 12 horas) */
+const duracaoS = () => Math.round(lerConfig(getDb(), "sessao_horas") * 3600);
 
 function segredo(): string {
   const s = process.env.SESSION_SECRET;
@@ -43,6 +45,7 @@ export async function cookieSeguro(): Promise<boolean> {
 }
 
 export async function criarSessao(u: Pick<Usuario, "id" | "sessao_versao">) {
+  const DURACAO_S = duracaoS();
   const exp = Math.floor(Date.now() / 1000) + DURACAO_S;
   const base = `${u.id}.${u.sessao_versao}.${exp}`;
   (await cookies()).set(COOKIE, `${base}.${assinar(base)}`, {
@@ -100,7 +103,7 @@ export async function autenticar(email: string, senha: string): Promise<Resultad
   const db = getDb();
   const ip = await ipDaRequisicao();
   const chave = `${ip}|${email.trim().toLowerCase()}`;
-  const min = bloqueado(chave);
+  const min = bloqueado(chave, lerConfig(db, "login_max_tentativas"));
   if (min) return { ok: false, erro: `Muitas tentativas. Tente de novo em ${min} min.` };
   const u = buscarPorEmail(db, email);
   if (!u || !conferirSenha(senha, u.senha_hash) || !u.ativo) {
@@ -116,7 +119,7 @@ export async function autenticar(email: string, senha: string): Promise<Resultad
 
 /** Autenticação das rotas /api/v1 (Portal -> Central). */
 export async function apiKeyValida(): Promise<boolean> {
-  const chave = process.env.CENTRAL_API_KEY;
+  const chave = chaveApiPortal(getDb());
   if (!chave) return false;
   const h = (await headers()).get("authorization") ?? "";
   const recebida = h.startsWith("Bearer ") ? h.slice(7) : "";

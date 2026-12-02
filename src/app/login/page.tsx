@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { autenticar, criarSessao, ipDaRequisicao, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { lerConfig } from "@/lib/config";
 import { destinoSeguro } from "@/lib/sso";
 import { auditar, buscarPorId, contarUsuarios, criarUsuario } from "@/lib/usuarios";
 
@@ -46,8 +47,8 @@ export default async function Login({ searchParams }: { searchParams: SP }) {
   return (
     <div className="login">
       <div className="card">
-        <h1>Central do Escritório</h1>
-        <p className="sub">Um login para o escritório inteiro: Portal · Contábil · Minhas Finanças · ZapFlow</p>
+        <h1>{lerConfig(getDb(), "escritorio_nome")}</h1>
+        <p className="sub">Portal · Sistema Contábil · Minhas Finanças</p>
         {erro && <div className="aviso erro">{erro}</div>}
         {saiu && <div className="aviso">Você saiu da Central e dos sistemas conectados.</div>}
         {next.startsWith("/sso/") && !erro && <div className="aviso">Entre para abrir o sistema.</div>}

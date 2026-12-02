@@ -94,3 +94,5 @@ pre { background: var(--surface-2); border: 1px solid var(--border); padding: 10
 .side .usuario form { margin: 0; }
 @media (max-width: 900px) { .side .usuario { margin: 0; border: 0; flex-direction: row; align-items: center; } }
 .check { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; color: var(--text) !important; font-size: 13px !important; }
+
+.side .grupo.zap { margin-top: 10px; border-top: 1px solid #ffffff1a; padding-top: 14px; }

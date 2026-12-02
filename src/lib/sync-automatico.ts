@@ -1,8 +1,13 @@
 import { getDb } from "./db.ts";
+import { lerConfig } from "./config.ts";
 import type { Sistema } from "./financeiro.ts";
 import { sincronizar } from "./integracoes.ts";
 
-const g = globalThis as unknown as { __centralSync?: NodeJS.Timeout };
+/**
+ * Sincronização automática. O intervalo vem de Configurações > Sincronização (0 = desligada)
+ * e é relido a cada minuto, então mudar na tela vale sem reiniciar.
+ */
+const g = globalThis as unknown as { __centralSync?: NodeJS.Timeout; __centralUltimaSync?: number; __centralSincronizando?: boolean };
 
 export async function sincronizarTodos() {
   const db = getDb();
@@ -17,9 +22,19 @@ export async function sincronizarTodos() {
   }
 }
 
-export function iniciarSyncAutomatico(minutos: number) {
+async function tique() {
+  if (g.__centralSincronizando) return;
+  const minutos = Number(lerConfig(getDb(), "sync_intervalo_min")) || 0;
+  if (minutos < 1) return;
+  if (g.__centralUltimaSync && Date.now() - g.__centralUltimaSync < minutos * 60_000) return;
+  g.__centralSincronizando = true;
+  g.__centralUltimaSync = Date.now();
+  try { await sincronizarTodos(); } finally { g.__centralSincronizando = false; }
+}
+
+export function iniciarSyncAutomatico() {
   if (g.__centralSync) return;
-  g.__centralSync = setInterval(() => void sincronizarTodos(), minutos * 60_000);
-  setTimeout(() => void sincronizarTodos(), 10_000);
-  console.log(`[central] sincronização automática a cada ${minutos} min`);
+  g.__centralSync = setInterval(() => void tique(), 60_000);
+  setTimeout(() => void tique(), 10_000);
+  console.log(`[central] sincronização automática ligada (intervalo em Configurações)`);
 }

@@ -57,7 +57,7 @@ if (!fs.existsSync(arqConfig)) {
     "# CENTRAL_PUBLIC_URL=http://192.168.0.10:3000",
     "# ZAPFLOW_PUBLIC_URL=http://192.168.0.10:4180",
     "",
-    "# Sincronização automática com os sistemas (minutos)",
+    "# Sincronização automática (minutos). Depois pode mudar em Configurações > Sincronização.",
     "SYNC_INTERVAL_MIN=15",
     "",
     "# Chave que o Portal usa para consultar a Central (opcional)",

@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { semearAdmin } from "./usuarios.ts";
+import { garantirTabela } from "./config.ts";
 
 /**
  * Banco da Central. SQLite (node:sqlite) para rodar sem configuração.
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS sistemas (
   app_url TEXT,
   sso INTEGER NOT NULL DEFAULT 0,
   sso_endpoint TEXT,
+  area TEXT NOT NULL DEFAULT 'escritorio',
   api_url TEXT,
   api_token TEXT,
   webhook_secret TEXT,
@@ -150,7 +152,7 @@ const SISTEMAS_PADRAO = [
   { slug: "minhas-financas", sso: 0, nome: "Minhas Finanças", status: "producao", cor: "#16a34a",
     descricao: "App de finanças pessoais." },
   { slug: "zapflow", sso: 1, nome: "ZapFlow (Atendimento e CRM)", status: "producao", cor: "#ea580c",
-    descricao: "WhatsApp, CRM, funil, agenda e financeiro operacional do escritório." },
+    descricao: "Atendimento por WhatsApp, CRM, funil e agenda. Fica separado do escritório." },
 ];
 
 /** Colunas adicionadas depois da primeira versão (bancos antigos recebem via ALTER TABLE). */
@@ -159,6 +161,7 @@ const MIGRACOES: [string, string, string, string?][] = [
   ["despesas", "externo_id", "TEXT"],
   ["sistemas", "sso", "INTEGER NOT NULL DEFAULT 0", "UPDATE sistemas SET sso = 1 WHERE slug = 'zapflow'"],
   ["sistemas", "sso_endpoint", "TEXT"],
+  ["sistemas", "area", "TEXT NOT NULL DEFAULT 'escritorio'", "UPDATE sistemas SET area = 'zapflow' WHERE slug = 'zapflow'"],
 ];
 
 function migrar(db: DatabaseSync) {
@@ -180,10 +183,11 @@ function abrir(arquivo: string): DatabaseSync {
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
   migrar(db);
+  garantirTabela(db);
   const ins = db.prepare(
-    "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor, sso) VALUES (?, ?, ?, ?, ?, ?)"
+    "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor, sso, area) VALUES (?, ?, ?, ?, ?, ?, ?)"
   );
-  for (const s of SISTEMAS_PADRAO) ins.run(s.slug, s.nome, s.status, s.descricao, s.cor, s.sso);
+  for (const s of SISTEMAS_PADRAO) ins.run(s.slug, s.nome, s.status, s.descricao, s.cor, s.sso, s.slug === "zapflow" ? "zapflow" : "escritorio");
   semearAdmin(db);
   return db;
 }

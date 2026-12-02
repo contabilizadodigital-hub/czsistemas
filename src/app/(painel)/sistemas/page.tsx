@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { mrrPorSistema } from "@/lib/financeiro";
@@ -24,6 +25,7 @@ export default async function Sistemas({ searchParams }: { searchParams: Promise
   );
   return (
     <>
+      <p style={{ margin: "0 0 6px" }}><Link href="/configuracoes">← Configurações</Link></p>
       <h1>Sistemas</h1>
       <p className="sub">Cada sistema do escritório com status, receita, custo e margem no mês atual. Defina o endereço de cada um para abrir direto pelo menu.</p>
       <Aviso msg={msg} />

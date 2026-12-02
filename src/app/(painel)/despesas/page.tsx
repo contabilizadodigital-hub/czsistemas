@@ -1,29 +1,32 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { lerConfig } from "@/lib/config";
 import { pode } from "@/lib/usuarios";
+import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, SeletorMes, Tag } from "@/components/ui";
 import { alternarRecorrente, lancarDespesas, novaDespesa, novaDespesaRecorrente, statusDespesa } from "../acoes";
 
-const CATEGORIAS = ["Infraestrutura", "Licenças e software", "Pessoal", "Impostos", "Marketing", "Contabilidade", "Bancárias", "Outros"];
 
 type SP = Promise<{ competencia?: string; aba?: string; msg?: string }>;
 
 export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const u = await exigirLogin("financeiro.ver");
   const editar = pode(u, "financeiro.editar");
+  const CATEGORIAS = lerConfig(getDb(), "categorias_despesa");
   const sp = await searchParams;
   const comp = sp.competencia || mesAtual();
   const aba = sp.aba === "recorrentes" ? "recorrentes" : "mes";
   const db = getDb();
   const d = hoje();
-  const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
+  const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
   const despesas = db.prepare(`
     SELECT d.*, s.nome AS sistema, s.cor FROM despesas d LEFT JOIN sistemas s ON s.id = d.sistema_id
-    WHERE d.competencia = ? ORDER BY d.vencimento`).all(comp) as Record<string, any>[];
+    WHERE d.competencia = ? AND ${naAreaOuGeral("escritorio", "d.sistema_id")} ORDER BY d.vencimento`).all(comp) as Record<string, any>[];
   const recorrentes = db.prepare(`
     SELECT r.*, s.nome AS sistema, s.cor FROM despesas_recorrentes r LEFT JOIN sistemas s ON s.id = r.sistema_id
+    WHERE ${naAreaOuGeral("escritorio", "r.sistema_id")}
     ORDER BY r.ativa DESC, r.categoria, r.descricao`).all() as Record<string, any>[];
 
   const validas = despesas.filter((x) => x.status !== "cancelada");

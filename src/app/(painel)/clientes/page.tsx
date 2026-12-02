@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { lerConfig } from "@/lib/config";
 import { pode } from "@/lib/usuarios";
+import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { brl, dataBR, hoje, valorMensal } from "@/lib/util";
 import { AcaoStatus, Aviso, Tag, statusFatura } from "@/components/ui";
 import { novaAssinatura, novoCliente, statusAssinatura } from "../acoes";
@@ -18,18 +20,19 @@ function doc(d: string | null) {
 export default async function Clientes({ searchParams }: { searchParams: SP }) {
   const u = await exigirLogin("cadastros.ver");
   const editar = pode(u, "cadastros.editar");
+  const diaPadrao = lerConfig(getDb(), "dia_vencimento_padrao");
   const sp = await searchParams;
   const db = getDb();
-  const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
+  const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
   const optsSistema = sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome.split(" (")[0]}</option>);
 
   if (sp.id) {
-    const c = db.prepare(`SELECT c.*, s.nome AS origem FROM clientes c LEFT JOIN sistemas s ON s.id = c.sistema_origem_id WHERE c.id = ?`)
+    const c = db.prepare(`SELECT c.*, s.nome AS origem FROM clientes c LEFT JOIN sistemas s ON s.id = c.sistema_origem_id WHERE c.id = ? AND ${naAreaOuGeral("escritorio", "c.sistema_origem_id")}`)
       .get(Number(sp.id)) as Record<string, any> | undefined;
     if (!c) return <p>Cliente não encontrado. <Link href="/clientes">Voltar</Link></p>;
-    const ass = db.prepare(`SELECT a.*, s.nome AS sistema, s.cor FROM assinaturas a JOIN sistemas s ON s.id = a.sistema_id WHERE cliente_id = ? ORDER BY a.status, a.inicio`)
+    const ass = db.prepare(`SELECT a.*, s.nome AS sistema, s.cor FROM assinaturas a JOIN sistemas s ON s.id = a.sistema_id WHERE cliente_id = ? AND s.area = 'escritorio' ORDER BY a.status, a.inicio`)
       .all(c.id) as Record<string, any>[];
-    const fat = db.prepare(`SELECT f.*, s.nome AS sistema FROM faturas f JOIN sistemas s ON s.id = f.sistema_id WHERE cliente_id = ? ORDER BY vencimento DESC LIMIT 36`)
+    const fat = db.prepare(`SELECT f.*, s.nome AS sistema FROM faturas f JOIN sistemas s ON s.id = f.sistema_id WHERE cliente_id = ? AND s.area = 'escritorio' ORDER BY vencimento DESC LIMIT 36`)
       .all(c.id) as Record<string, any>[];
     const d = hoje();
     return (
@@ -74,7 +77,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
               <label>Plano<input name="plano" required /></label>
               <label>Valor (R$)<input name="valor" inputMode="decimal" required size={9} /></label>
               <label>Ciclo<select name="ciclo"><option>mensal</option><option>trimestral</option><option>anual</option></select></label>
-              <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={10} style={{ width: 70 }} /></label>
+              <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={diaPadrao} style={{ width: 70 }} /></label>
               <label>Início<input type="date" name="inicio" defaultValue={hoje()} /></label>
               <button type="submit">Adicionar</button>
             </form>
@@ -108,9 +111,9 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
       (SELECT COUNT(*) FROM assinaturas a WHERE a.cliente_id = c.id AND a.status = 'ativa') AS ass_ativas,
       (SELECT COALESCE(SUM(valor_centavos),0) FROM faturas f WHERE f.cliente_id = c.id AND f.status='pendente' AND f.vencimento < date('now')) AS atraso
     FROM clientes c LEFT JOIN sistemas s ON s.id = c.sistema_origem_id
-    WHERE (? = '' OR c.nome LIKE ? OR c.documento LIKE ? OR c.email LIKE ?)
+    WHERE ${naAreaOuGeral("escritorio", "c.sistema_origem_id")} AND (? = '' OR c.nome LIKE ? OR c.documento LIKE ? OR c.email LIKE ?)
     ORDER BY c.ativo DESC, c.nome LIMIT 300`).all(q, `%${q}%`, `%${q.replace(/\D/g, "") || q}%`, `%${q}%`) as Record<string, any>[];
-  const assAtivas = db.prepare(`SELECT cliente_id, ciclo, valor_centavos FROM assinaturas WHERE status='ativa'`).all() as { cliente_id: number; ciclo: string; valor_centavos: number }[];
+  const assAtivas = db.prepare(`SELECT cliente_id, ciclo, valor_centavos FROM assinaturas WHERE status='ativa' AND ${naArea("escritorio")}`).all() as { cliente_id: number; ciclo: string; valor_centavos: number }[];
   const mrrCliente = new Map<number, number>();
   for (const a of assAtivas) mrrCliente.set(a.cliente_id, (mrrCliente.get(a.cliente_id) ?? 0) + valorMensal(a));
 
@@ -151,7 +154,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
           <label>Plano (opcional)<input name="plano" /></label>
           <label>Valor (R$)<input name="valor" inputMode="decimal" size={9} /></label>
           <label>Ciclo<select name="ciclo"><option>mensal</option><option>trimestral</option><option>anual</option></select></label>
-          <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={10} style={{ width: 70 }} /></label>
+          <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={diaPadrao} style={{ width: 70 }} /></label>
           <button type="submit">Cadastrar</button>
         </form>
       </div>

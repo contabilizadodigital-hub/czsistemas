@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getDb } from "@/lib/db";
-import { historico, projetar, resumoDoMes, saldoRealizado, CENARIOS, type Sistema } from "@/lib/financeiro";
+import { historico, projetar, resumoDoMes, saldoRealizado, type Sistema } from "@/lib/financeiro";
+import { lerConfig } from "@/lib/config";
 import { brl, dataBR, hoje, mesAtual, nomeMes } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
 import { linkAbrir } from "@/lib/sso";
+import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { exigirLogin } from "@/lib/auth";
 import { pode, podeAbrir, type Usuario } from "@/lib/usuarios";
 import { Aviso } from "@/components/ui";
@@ -41,23 +43,23 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const r = resumoDoMes(db, comp);
   const hist = historico(db, comp, 6);
   const sistemas = r.sistemas as (Sistema & { mrr: number; assinaturas: number })[];
-  const proj = projetar(db, { inicio: comp, meses: 6, saldoInicial: saldoRealizado(db), ...CENARIOS.base });
+  const proj = projetar(db, { inicio: comp, meses: 6, saldoInicial: saldoRealizado(db), ...lerConfig(db, "cenarios").base });
   const d = hoje();
   const atrasadas = db.prepare(`
     SELECT f.id, f.descricao, f.valor_centavos, f.vencimento, c.nome AS cliente, c.id AS cliente_id
     FROM faturas f JOIN clientes c ON c.id = f.cliente_id
-    WHERE f.status = 'pendente' AND f.vencimento < ? ORDER BY f.vencimento LIMIT 6`).all(d) as Record<string, any>[];
+    WHERE f.status = 'pendente' AND f.vencimento < ? AND ${naArea("escritorio", "f.sistema_id")} ORDER BY f.vencimento LIMIT 6`).all(d) as Record<string, any>[];
   const contas = db.prepare(`
     SELECT id, descricao, valor_centavos, vencimento FROM despesas
-    WHERE status = 'a_pagar' AND vencimento <= date(?, '+15 days') ORDER BY vencimento LIMIT 6`).all(d) as Record<string, any>[];
-  const integ = db.prepare(`SELECT status, COUNT(*) q FROM eventos_integracao WHERE criado_em >= datetime('now','-1 day') GROUP BY 1`)
+    WHERE status = 'a_pagar' AND vencimento <= date(?, '+15 days') AND ${naAreaOuGeral("escritorio")} ORDER BY vencimento LIMIT 6`).all(d) as Record<string, any>[];
+  const integ = db.prepare(`SELECT status, COUNT(*) q FROM eventos_integracao WHERE criado_em >= datetime('now','-1 day') AND ${naAreaOuGeral("escritorio")} GROUP BY 1`)
     .all() as { status: string; q: number }[];
   const errosInteg = integ.find((i) => i.status === "erro")?.q ?? 0;
 
   return (
     <>
       <h1>Visão geral</h1>
-      <p className="sub">Competência {nomeMes(comp)} · Portal, Contábil, Minhas Finanças e ZapFlow em um só lugar.</p>
+      <p className="sub">Competência {nomeMes(comp)} · Portal, Sistema Contábil e Minhas Finanças: o financeiro do escritório.</p>
       <Aviso msg={msg} />
 
       <div className="grid kpis">

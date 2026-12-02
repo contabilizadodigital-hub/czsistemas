@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { hoje } from "@/lib/util";
+import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { negarSeInvalido } from "../../../_auth";
 
 export const dynamic = "force-dynamic";
@@ -15,18 +16,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ document
   const clientes = (url.searchParams.get("por") === "externo"
     ? db.prepare(`SELECT c.* FROM clientes c JOIN sistemas s ON s.id = c.sistema_origem_id WHERE s.slug = ? AND c.externo_id = ?`)
         .all(url.searchParams.get("sistema") ?? "portal", documento)
-    : db.prepare(`SELECT * FROM clientes WHERE documento = ?`).all(documento.replace(/\D/g, ""))) as Record<string, any>[];
+    : db.prepare(`SELECT * FROM clientes WHERE documento = ? AND ${naAreaOuGeral("escritorio", "sistema_origem_id")}`).all(documento.replace(/\D/g, ""))) as Record<string, any>[];
   if (!clientes.length) return NextResponse.json({ erro: "Cliente não encontrado" }, { status: 404 });
   const ids = clientes.map((c) => c.id);
   const ph = ids.map(() => "?").join(",");
   const d = hoje();
   const assinaturas = db.prepare(`
     SELECT a.id, s.slug AS sistema, s.nome AS sistema_nome, a.plano, a.valor_centavos, a.ciclo, a.dia_vencimento, a.inicio, a.fim, a.status
-    FROM assinaturas a JOIN sistemas s ON s.id = a.sistema_id WHERE a.cliente_id IN (${ph}) ORDER BY a.status, a.inicio`).all(...ids);
+    FROM assinaturas a JOIN sistemas s ON s.id = a.sistema_id WHERE s.area = 'escritorio' AND a.cliente_id IN (${ph}) ORDER BY a.status, a.inicio`).all(...ids);
   const faturas = (db.prepare(`
     SELECT f.id, s.slug AS sistema, f.descricao, f.competencia, f.valor_centavos, f.vencimento, f.status, f.pago_em, f.forma_pagamento, f.externo_id
     FROM faturas f JOIN sistemas s ON s.id = f.sistema_id
-    WHERE f.cliente_id IN (${ph}) AND f.status != 'cancelada' ORDER BY f.vencimento DESC LIMIT 60`).all(...ids) as Record<string, any>[])
+    WHERE s.area = 'escritorio' AND f.cliente_id IN (${ph}) AND f.status != 'cancelada' ORDER BY f.vencimento DESC LIMIT 60`).all(...ids) as Record<string, any>[])
     .map((f): Record<string, any> => ({ ...f, atrasada: f.status === "pendente" && f.vencimento < d }));
   return NextResponse.json({
     cliente: { id: clientes[0].id, nome: clientes[0].nome, documento: clientes[0].documento, email: clientes[0].email },

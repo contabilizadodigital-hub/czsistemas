@@ -171,7 +171,8 @@ export async function sincronizarSistema(f: FormData) {
   } catch (e) {
     msg = `Falha na sincronização: ${(e as Error).message}`;
   }
-  await ok("/integracoes", msg);
+  const voltar = txt(f, "voltar");
+  await ok(voltar && voltar.startsWith("/") && !voltar.startsWith("//") ? voltar : "/integracoes", msg);
 }
 
 export async function limparLog() {

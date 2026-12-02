@@ -1,0 +1,82 @@
+import crypto from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+
+/**
+ * Configurações da Central (tela Configurações). Guardadas na tabela "configuracoes" como JSON.
+ * Tudo tem valor padrão: sem mexer em nada, a Central funciona como antes.
+ */
+
+type DB = DatabaseSync;
+
+export type Cenario = { crescimento: number; churn: number; inadimplencia: number; reajusteDespesas: number };
+
+export type Configuracoes = {
+  escritorio_nome: string;
+  escritorio_subtitulo: string;
+  dia_vencimento_padrao: number;
+  categorias_despesa: string[];
+  cenarios: { pessimista: Cenario; base: Cenario; otimista: Cenario };
+  sync_intervalo_min: number;
+  sessao_horas: number;
+  login_max_tentativas: number;
+  api_key_portal: string | null;
+};
+
+export const PADRAO: Configuracoes = {
+  escritorio_nome: "Central do Escritório",
+  escritorio_subtitulo: "CZ Sistemas",
+  dia_vencimento_padrao: 10,
+  categorias_despesa: ["Infraestrutura", "Licenças e software", "Pessoal", "Impostos", "Marketing", "Contabilidade", "Bancárias", "Outros"],
+  cenarios: {
+    pessimista: { crescimento: 0, churn: 3, inadimplencia: 10, reajusteDespesas: 1 },
+    base: { crescimento: 2, churn: 1.5, inadimplencia: 5, reajusteDespesas: 0.5 },
+    otimista: { crescimento: 5, churn: 1, inadimplencia: 3, reajusteDespesas: 0.3 },
+  },
+  sync_intervalo_min: Number(process.env.SYNC_INTERVAL_MIN || 15),
+  sessao_horas: 12,
+  login_max_tentativas: 8,
+  api_key_portal: null,
+};
+
+export function garantirTabela(db: DB) {
+  db.exec(`CREATE TABLE IF NOT EXISTS configuracoes (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, atualizado_em TEXT NOT NULL DEFAULT (datetime('now')))`);
+}
+
+export function lerConfig<K extends keyof Configuracoes>(db: DB, chave: K): Configuracoes[K] {
+  const r = db.prepare(`SELECT valor FROM configuracoes WHERE chave = ?`).get(chave) as { valor: string } | undefined;
+  if (!r) return PADRAO[chave];
+  try {
+    return JSON.parse(r.valor) as Configuracoes[K];
+  } catch {
+    return PADRAO[chave];
+  }
+}
+
+export function todasConfig(db: DB): Configuracoes {
+  const out = { ...PADRAO } as Record<string, unknown>;
+  for (const r of db.prepare(`SELECT chave, valor FROM configuracoes`).all() as { chave: string; valor: string }[]) {
+    if (r.chave in PADRAO) { try { out[r.chave] = JSON.parse(r.valor); } catch { /* mantém o padrão */ } }
+  }
+  return out as Configuracoes;
+}
+
+export function gravarConfig<K extends keyof Configuracoes>(db: DB, chave: K, valor: Configuracoes[K]) {
+  db.prepare(`INSERT INTO configuracoes (chave, valor, atualizado_em) VALUES (?, ?, datetime('now'))
+              ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em`)
+    .run(chave, JSON.stringify(valor));
+}
+
+/** Chave que o Portal usa na API /api/v1: a gerada na tela ou, se não houver, a do .env. */
+export function chaveApiPortal(db: DB): string | null {
+  return lerConfig(db, "api_key_portal") || process.env.CENTRAL_API_KEY || null;
+}
+
+export function novaChaveApi(): string {
+  return "czc_" + crypto.randomBytes(24).toString("base64url");
+}
+
+/** limites para não deixar a Central num estado ruim por um valor digitado errado */
+export function limitar(v: unknown, min: number, max: number, padrao: number): number {
+  const n = Number(String(v ?? "").replace(",", "."));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao;
+}

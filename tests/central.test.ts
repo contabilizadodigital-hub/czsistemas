@@ -245,3 +245,41 @@ test("sincroniza site PHP com {recurso} na URL e despesas opcionais", async () =
   assert.equal(urlSso({ app_url: "https://s/admin", sso_endpoint: "https://s/api/central.php?acao={acao}" }, "sso-logout"), "https://s/api/central.php?acao=sso-logout");
   assert.equal(urlSso({ app_url: "http://z:4180" }, "sso"), "http://z:4180/api/auth/sso");
 });
+
+test("escritório e ZapFlow não se misturam", async () => {
+  const F = await import("../src/lib/financeiro.ts");
+  const db = novo();
+  const id = (slug: string) => (db.prepare("SELECT id FROM sistemas WHERE slug = ?").get(slug) as any).id;
+  const c1 = db.prepare("INSERT INTO clientes (nome, sistema_origem_id) VALUES ('Padaria', ?)").run(id("portal")).lastInsertRowid;
+  const c2 = db.prepare("INSERT INTO clientes (nome, sistema_origem_id) VALUES ('Lead WhatsApp', ?)").run(id("zapflow")).lastInsertRowid;
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, inicio) VALUES (?, ?, 'Honorários', 50000, '2026-01-01')").run(c1, id("portal"));
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, inicio) VALUES (?, ?, 'Contrato', 90000, '2026-01-01')").run(c2, id("zapflow"));
+  db.prepare("INSERT INTO despesas (sistema_id, categoria, descricao, competencia, valor_centavos, vencimento) VALUES (NULL, 'Geral', 'Aluguel', '2026-11', 100000, '2026-11-05')").run();
+  db.prepare("INSERT INTO despesas (sistema_id, categoria, descricao, competencia, valor_centavos, vencimento) VALUES (?, 'Zap', 'Anúncio', '2026-11', 7000, '2026-11-05')").run(id("zapflow"));
+  assert.equal(F.gerarFaturasDoMes(db, "2026-11"), 1); // só a do escritório
+  const esc = F.resumoDoMes(db, "2026-11");
+  assert.equal(esc.faturado, 50000);
+  assert.equal(esc.despesasTotal, 100000);
+  assert.equal(esc.mrr, 50000);
+  assert.equal(esc.clientesAtivos, 1);
+  assert.ok(!esc.sistemas.some((s: any) => s.slug === "zapflow"));
+  const zap = F.resumoDoMes(db, "2026-11", "zapflow");
+  assert.equal(zap.mrr, 90000);
+  assert.equal(zap.despesasTotal, 7000);
+  const p = F.projetar(db, { inicio: "2026-12", meses: 1, saldoInicial: 0, crescimento: 0, churn: 0, inadimplencia: 0, reajusteDespesas: 0 });
+  assert.equal(p[0].receitaRecorrente, 50000);
+});
+
+test("configurações: padrão, gravação e limites", async () => {
+  const C = await import("../src/lib/config.ts");
+  const db = novo();
+  assert.equal(C.lerConfig(db, "dia_vencimento_padrao"), 10);
+  C.gravarConfig(db, "categorias_despesa", ["Aluguel", "Folha"]);
+  assert.deepEqual(C.lerConfig(db, "categorias_despesa"), ["Aluguel", "Folha"]);
+  assert.equal(C.todasConfig(db).escritorio_nome, "Central do Escritório");
+  assert.equal(C.limitar("500", 1, 72, 12), 72);
+  assert.equal(C.limitar("abc", 1, 72, 12), 12);
+  assert.equal(C.chaveApiPortal(db), process.env.CENTRAL_API_KEY ?? null);
+  C.gravarConfig(db, "api_key_portal", C.novaChaveApi());
+  assert.match(C.chaveApiPortal(db)!, /^czc_/);
+});
