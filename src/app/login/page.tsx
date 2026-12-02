@@ -47,6 +47,7 @@ export default async function Login({ searchParams }: { searchParams: SP }) {
   return (
     <div className="login">
       <div className="card">
+        <div className="marca"><img src="/logo.png" alt="" />{lerConfig(getDb(), "escritorio_subtitulo") || "Central"}</div>
         <h1>{lerConfig(getDb(), "escritorio_nome")}</h1>
         <p className="sub">Portal · Sistema Contábil · Minhas Finanças</p>
         {erro && <div className="aviso erro">{erro}</div>}

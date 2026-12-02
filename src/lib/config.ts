@@ -26,12 +26,12 @@ export type Configuracoes = {
   cor_destaque: string;           // chave de CORES_DESTAQUE
 };
 
-/** Cores de destaque do tema escuro (tela Configurações → Aparência). */
-export const CORES_DESTAQUE: Record<string, { nome: string; cor: string; fraca: string }> = {
-  verde: { nome: "Verde", cor: "#3ddc97", fraca: "#3ddc9726" },
-  azul: { nome: "Azul", cor: "#5cc8ff", fraca: "#5cc8ff26" },
-  ambar: { nome: "Âmbar", cor: "#f5b94a", fraca: "#f5b94a26" },
-  lilas: { nome: "Lilás", cor: "#c792ea", fraca: "#c792ea26" },
+/** Cores de destaque (o padrão é o roxo do admin do site) (tela Configurações → Aparência). */
+export const CORES_DESTAQUE: Record<string, { nome: string; cor: string; clara: string; fraca: string }> = {
+  roxo: { nome: "Roxo (igual ao admin)", cor: "#6C63FF", clara: "#A5A0FF", fraca: "rgba(108,99,255,.18)" },
+  azul: { nome: "Azul", cor: "#3b82f6", clara: "#93c5fd", fraca: "rgba(59,130,246,.18)" },
+  verde: { nome: "Verde", cor: "#10b981", clara: "#6ee7b7", fraca: "rgba(16,185,129,.18)" },
+  ambar: { nome: "Âmbar", cor: "#f59e0b", clara: "#fcd34d", fraca: "rgba(245,158,11,.18)" },
 };
 
 export const PADRAO: Configuracoes = {
@@ -51,7 +51,7 @@ export const PADRAO: Configuracoes = {
   valor_hora_meta: 0,
   indice_reajuste_nome: "IPCA",
   indice_reajuste_pct: 0,
-  cor_destaque: "verde",
+  cor_destaque: "roxo",
 };
 
 export function garantirTabela(db: DB) {
