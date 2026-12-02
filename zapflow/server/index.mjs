@@ -65,7 +65,7 @@ app.use(express.json({ limit: '10mb', verify: captureTrackingBody }));
 registerAuthRoutes(app);
 app.use(requireAuthMiddleware);
 
-const MEDIA_DIR = path.resolve(__dirname, '..', 'data', 'media');
+const MEDIA_DIR = path.resolve(process.env.ZAPFLOW_DATA_DIR || path.resolve(__dirname, '..', 'data'), 'media');
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
 
 // --- MCP Endpoint (JSON-RPC 2.0 + Bearer token) ---

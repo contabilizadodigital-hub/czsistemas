@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Pacote para Windows (npm run pacote:windows): servidor autocontido em .next/standalone
+  ...(process.env.BUILD_STANDALONE === "1" ? { output: "standalone" } : {}),
   serverExternalPackages: [],
   webpack: (config, { isServer }) => {
     if (isServer) {

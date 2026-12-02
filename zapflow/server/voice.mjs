@@ -5,7 +5,7 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { getSetting, uid } from './db.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const AUDIO_DIR = path.resolve(__dirname, '..', 'data', 'audio');
+export const AUDIO_DIR = path.resolve(process.env.ZAPFLOW_DATA_DIR || path.resolve(__dirname, '..', 'data'), 'audio');
 fs.mkdirSync(AUDIO_DIR, { recursive: true });
 
 export const BUILTIN_VOICES = [

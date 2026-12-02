@@ -1,0 +1,53 @@
+﻿CENTRAL DO ESCRITÓRIO — CZ Sistemas
+====================================
+
+COMO ABRIR
+1. Extraia o zip inteiro (botão direito > Extrair tudo). Não rode de dentro do zip.
+2. Dê dois cliques em "Central do Escritorio.exe".
+   - Se o Windows mostrar "O Windows protegeu o computador", clique em
+     "Mais informações" > "Executar assim mesmo" (o programa não tem assinatura digital paga).
+   - Se o Firewall perguntar, permita em "Redes privadas".
+3. O navegador abre sozinho em http://localhost:3000
+   No primeiro acesso, crie a conta do administrador.
+
+Para parar: feche a janela preta "Central do Escritório".
+Para abrir de novo: dois cliques no .exe (se já estiver aberto, ele só abre o navegador).
+
+O QUE VEM JUNTO
+- Central do Escritório (faturamento, despesas, projeção, clientes, usuários, integrações)
+- ZapFlow (WhatsApp, CRM, agenda), que abre pela Central já logado:
+  menu "Abrir sistemas > ZapFlow"
+- Não precisa instalar Node nem nada: está tudo nesta pasta.
+
+LIGAR O SITE (Portal + Minhas Finanças)
+1. Na Central: Integrações > Site do escritório > Conectar site > Baixar central-config.php
+2. Suba os arquivos da pasta "subir-no-site" + o central-config.php baixado
+   (passo a passo em subir-no-site\LEIA-ME.md).
+3. Na Central: Integrações > "Sincronizar agora" no Portal e no Minhas Finanças.
+
+SEUS DADOS
+Tudo fica na pasta "dados":
+  dados\config.env     configuração e segredos deste computador (não compartilhe)
+  dados\central.db     banco da Central
+  dados\zapflow\       ZapFlow (clientes, conversas, sessão do WhatsApp)
+  dados\logs\          registro do que aconteceu (útil se algo der errado)
+FAÇA BACKUP DA PASTA "dados" (pendrive, Google Drive, OneDrive...).
+
+ATUALIZAR PARA UMA VERSÃO NOVA
+Feche a janela, substitua as pastas "app" e "node" e o arquivo .exe pelos da versão nova.
+Não apague a pasta "dados".
+
+ACESSAR DE OUTROS COMPUTADORES DA REDE (opcional)
+Abra dados\config.env no Bloco de Notas e troque:
+  CENTRAL_HOST=0.0.0.0
+  ZAPFLOW_HOST=0.0.0.0
+  CENTRAL_PUBLIC_URL=http://IP-DESTE-COMPUTADOR:3000
+  ZAPFLOW_PUBLIC_URL=http://IP-DESTE-COMPUTADOR:4180
+Feche e abra o programa de novo. Nos outros computadores, acesse o endereço acima.
+Para acessar de fora do escritório use um serviço com HTTPS (ex.: Cloudflare Tunnel).
+
+PROBLEMAS
+- "porta em uso": outro programa usa a porta 3000 ou 4180. Troque CENTRAL_PORT
+  ou ZAPFLOW_PORT em dados\config.env.
+- Esqueceu a senha: outro administrador gera uma nova em "Usuários e acessos".
+- Veja dados\logs\ para os detalhes de qualquer erro.

@@ -14,7 +14,7 @@ import { db, getSetting, setSetting, uid } from './db.mjs';
 import { getWhatsAppStatus, sendWhatsAppText } from './baileys.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
+const DATA_DIR = path.resolve(process.env.ZAPFLOW_DATA_DIR || path.resolve(__dirname, '..', 'data'));
 const KEY_FILE = path.join(DATA_DIR, '.secret.key');
 
 const GCAL_SCOPES = [

@@ -7,7 +7,7 @@ import QRCode from 'qrcode';
 import { handleInboundMessage } from './inbound.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const AUTH_DIR = path.resolve(__dirname, '..', 'data', 'baileys-auth');
+const AUTH_DIR = path.resolve(process.env.ZAPFLOW_DATA_DIR || path.resolve(__dirname, '..', 'data'), 'baileys-auth');
 
 let sock = null;
 let status = 'disconnected'; // 'disconnected' | 'connecting' | 'qr' | 'connected'

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { EXTRA_API_CATALOG, EXTRA_API_META } from './api-catalog-extra.mjs';
 
 const __catalogDir = path.dirname(fileURLToPath(import.meta.url));
-const AUDIT_REPORT_FILE = path.resolve(__catalogDir, '..', 'data', 'api-audit-report.json');
+const AUDIT_REPORT_FILE = path.resolve(process.env.ZAPFLOW_DATA_DIR || path.resolve(__catalogDir, '..', 'data'), 'api-audit-report.json');
 let _catalogAuditMemo = { mtimeMs: 0, byId: new Map(), checkedAt: null, summary: null };
 
 export function getPublicApiAuditSummary() {
