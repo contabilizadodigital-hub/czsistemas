@@ -5,6 +5,9 @@ import { lerConfig } from "@/lib/config";
 import { projetar, saldoRealizado, type ParametrosProjecao } from "@/lib/financeiro";
 import { brl, mesAtual, nomeMes, paraCentavos } from "@/lib/util";
 import { Barras, Kpi } from "@/components/ui";
+import { Simulador } from "@/components/simulador";
+import { lerCache } from "@/lib/crescimento";
+import { premissasSimulador, previsaoMes } from "@/lib/diagnostico";
 
 type SP = Promise<Record<string, string | undefined>>;
 
@@ -35,11 +38,23 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
   const receitaTotal = linhas.reduce((t, l) => t + l.receitaLiquida, 0);
   const despesaTotal = linhas.reduce((t, l) => t + l.despesaRecorrente + l.despesaAvulsa, 0);
   const negativo = linhas.find((l) => l.saldo < 0);
+  const prev = previsaoMes(db);
+  const adsMes = lerCache(db, "30d")?.dados.marketing_mes?.ads_gasto ?? 0;
+  const premissas = premissasSimulador(db, adsMes);
 
   return (
     <>
       <h1>Projeção</h1>
       <p className="sub">Fluxo de caixa projetado a partir das assinaturas ativas, despesas recorrentes e lançamentos em aberto.</p>
+
+      <h2 style={{ margin: "0 0 10px" }}>Fechamento previsto deste mês <span className="muted" style={{ fontWeight: 500 }}>(dia {prev.dia} de {prev.dias})</span></h2>
+      <div className="grid kpis">
+        <Kpi rot="Honorários previstos" val={brl(prev.receitaPrev)} det={`recebido ${brl(prev.recebido)} + a receber ${brl(prev.aReceber)}`} />
+        <Kpi rot="Despesas previstas" val={brl(prev.despesaPrev)} det={`já pago ${brl(prev.pago)}`} />
+        <Kpi rot="Lucro previsto" val={brl(prev.lucroPrev)} tom={prev.lucroPrev >= 0 ? "pos" : "neg"}
+             det={prev.base ? `despesa mínima: média de ${Math.min(3, prev.base)} mês(es)` : "sem histórico: só o mês atual"} />
+        <Kpi rot="Inadimplência considerada" val={`${prev.inadimplencia.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} det="tirada do que falta receber" />
+      </div>
 
       <div className="abas">
         {(Object.keys(CENARIOS) as string[]).map((k) => (
@@ -132,6 +147,15 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
             </tr>))}
           </tbody>
         </table></div>
+      </div>
+
+      <div className="card" id="simulador" style={{ marginTop: 16 }}>
+        <h2>Simulador “e se…?”</h2>
+        <p className="muted" style={{ marginTop: -6 }}>
+          Para fazer contas: começa com os seus números reais e nada do que você mudar aqui é salvo.
+          {adsMes > 0 && " O marketing já inclui o gasto médio em anúncios do Painel de crescimento."}
+        </p>
+        <Simulador inicial={premissas} />
       </div>
     </>
   );

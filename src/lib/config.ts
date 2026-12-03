@@ -24,6 +24,8 @@ export type Configuracoes = {
   indice_reajuste_nome: string;
   indice_reajuste_pct: number;    // % acumulado em 12 meses do índice
   cor_destaque: string;           // chave de CORES_DESTAQUE
+  aliquota_imposto: number;       // % do faturamento que vai para imposto (diagnóstico e simulador)
+  meta_lucro_mensal: number;      // R$ de lucro por mês que você quer (0 = sem meta)
 };
 
 /** Cores de destaque (o padrão é o roxo do admin do site) (tela Configurações → Aparência). */
@@ -52,6 +54,8 @@ export const PADRAO: Configuracoes = {
   indice_reajuste_nome: "IPCA",
   indice_reajuste_pct: 0,
   cor_destaque: "roxo",
+  aliquota_imposto: 6,
+  meta_lucro_mensal: 0,
 };
 
 export function garantirTabela(db: DB) {

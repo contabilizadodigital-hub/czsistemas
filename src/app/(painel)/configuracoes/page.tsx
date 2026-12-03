@@ -105,6 +105,8 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       <Secao id="financeiro" titulo="Financeiro" desc="Valores usados ao cadastrar clientes, assinaturas e despesas.">
         <form action={salvarFinanceiro} className="linha" style={{ alignItems: "flex-start" }}>
           <label>Dia de vencimento padrão<input type="number" name="dia" min={1} max={28} defaultValue={c.dia_vencimento_padrao} style={{ width: 90 }} /></label>
+          <label>Imposto sobre o faturamento (%)<input name="aliquota" inputMode="decimal" defaultValue={String(c.aliquota_imposto).replace(".", ",")} style={{ width: 110 }} /></label>
+          <label>Meta de lucro por mês (R$)<input name="meta_lucro" inputMode="decimal" defaultValue={c.meta_lucro_mensal || ""} placeholder="ex.: 10000" style={{ width: 130 }} /></label>
           <label style={{ flex: 1, minWidth: 260 }}>Categorias de despesa (uma por linha)
             <textarea name="categorias" rows={6} defaultValue={c.categorias_despesa.join("\n")} />
           </label>

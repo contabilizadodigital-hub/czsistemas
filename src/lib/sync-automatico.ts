@@ -2,6 +2,7 @@ import { getDb } from "./db.ts";
 import { lerConfig } from "./config.ts";
 import type { Sistema } from "./financeiro.ts";
 import { sincronizar } from "./integracoes.ts";
+import { buscarCrescimento } from "./crescimento.ts";
 
 /**
  * Sincronização automática. O intervalo vem de Configurações > Sincronização (0 = desligada)
@@ -20,6 +21,9 @@ export async function sincronizarTodos() {
       console.error(`[central] sync ${s.slug}:`, (e as Error).message);
     }
   }
+  // números do Painel de crescimento (redes, site, Google): guarda uma cópia dos últimos 30 dias
+  const r = await buscarCrescimento(db, "30d");
+  if (r.erro) console.error(`[central] crescimento:`, r.erro);
 }
 
 async function tique() {

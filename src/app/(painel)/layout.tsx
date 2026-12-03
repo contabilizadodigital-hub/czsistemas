@@ -65,13 +65,15 @@ export default async function Painel({ children }: { children: React.ReactNode }
           <ItemMenu href="/despesas" icone="despesas" rotulo="Despesas" />
           <ItemMenu href="/projecao" icone="projecao" rotulo="Projeção" />
           <ItemMenu href="/rentabilidade" icone="rentabilidade" rotulo="Rentabilidade" />
+          <div className="sb-section">Crescimento</div>
+          <ItemMenu href="/crescimento" icone="crescimento" rotulo="Crescimento" />
+          {painelCrescimento && (
+            <a className="sb-item" href={painelCrescimento} target="_blank" rel="noopener noreferrer"><Icone n="externo" /><span>Painel no site ↗</span></a>
+          )}
         </>}
         {(pode(u, "cadastros.ver") || pode(u, "integracoes")) && <div className="sb-section">Gestão</div>}
         {pode(u, "cadastros.ver") && <ItemMenu href="/clientes" icone="clientes" rotulo="Clientes" />}
         {pode(u, "integracoes") && <ItemMenu href="/configuracoes" icone="config" rotulo="Configurações" />}
-        {painelCrescimento && pode(u, "financeiro.ver") && (
-          <a className="sb-item" href={painelCrescimento} target="_blank" rel="noopener noreferrer"><Icone n="projecao" /><span>Painel de crescimento ↗</span></a>
-        )}
         <div className="sb-bottom">
           {zap && <>
             <div className="sb-section" style={{ marginTop: 0 }}>ZapFlow</div>

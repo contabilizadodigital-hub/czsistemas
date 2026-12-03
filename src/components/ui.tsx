@@ -21,6 +21,7 @@ const TAGS: Record<string, [string, string]> = {
   a_pagar: ["warn", "A pagar"], ativa: ["ok", "Ativa"], suspensa: ["warn", "Suspensa"],
   producao: ["ok", "Produção"], homologacao: ["warn", "Homologação"], desenvolvimento: ["info", "Desenvolvimento"],
   pausado: ["", "Pausado"], ok: ["ok", "OK"], erro: ["bad", "Erro"], ignorado: ["", "Ignorado"],
+  bom: ["ok", "Bom"], atencao: ["warn", "Atenção"], ruim: ["bad", "Agir"], info: ["info", "Info"],
 };
 export function Tag({ s }: { s: string }) {
   const [cls, rot] = TAGS[s] ?? ["", s];
@@ -34,9 +35,15 @@ export function statusFatura(status: string, vencimento: string, hojeISO: string
 type Serie = { nome: string; cor: string; valores: number[] };
 
 /** Barras agrupadas/empilhadas em SVG puro. */
-export function Barras({ rotulos, series, empilhar = [], linha }: {
+export function Barras({ rotulos, series, empilhar = [], linha, formato, rotulo }: {
   rotulos: string[]; series: Serie[]; empilhar?: string[][]; linha?: Serie;
+  /** formata os valores (padrão: dinheiro em centavos) */ formato?: (v: number) => string;
+  /** formata o rótulo do eixo x (padrão: competência "2026-12" → "dez/26") */ rotulo?: (r: string) => string;
 }) {
+  const fmt = formato ?? ((v: number) => brl(v));
+  const fmtEixo = formato ?? ((t: number) => (Math.abs(t) >= 100000 ? `${(t / 100000).toFixed(1)}k` : brl(t).replace(",00", "")));
+  const rot = rotulo ?? nomeMes;
+  const passo = Math.max(1, Math.ceil(rotulos.length / 12)); // não amontoa os rótulos em séries diárias
   const W = 760, H = 240, PAD_L = 64, PAD_B = 26, PAD_T = 10;
   const grupos: Serie[][] = empilhar.length
     ? empilhar.map((g) => series.filter((s) => g.includes(s.nome)))
@@ -57,7 +64,7 @@ export function Barras({ rotulos, series, empilhar = [], linha }: {
           <g key={t}>
             <line x1={PAD_L} x2={W} y1={y(t)} y2={y(t)} stroke="var(--border)" />
             <text x={PAD_L - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">
-              {Math.abs(t) >= 100000 ? `${(t / 100000).toFixed(1)}k` : brl(t).replace(",00", "")}
+              {fmtEixo(t)}
             </text>
           </g>
         ))}
@@ -71,15 +78,17 @@ export function Barras({ rotulos, series, empilhar = [], linha }: {
                   const v = Math.max(0, s.valores[i]);
                   const el = (
                     <rect key={s.nome} x={x0 + gi * bw + 1} width={bw - 2} y={y(base + v)} height={y(base) - y(base + v)}
-                      fill={s.cor} rx="2"><title>{`${s.nome} · ${r}: ${brl(s.valores[i])}`}</title></rect>
+                      fill={s.cor} rx="2"><title>{`${s.nome} · ${rot(r)}: ${fmt(s.valores[i])}`}</title></rect>
                   );
                   base += v;
                   return el;
                 });
               })}
-              <text x={PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--muted)">
-                {nomeMes(r)}
-              </text>
+              {i % passo === 0 && (
+                <text x={PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--muted)">
+                  {rot(r)}
+                </text>
+              )}
             </g>
           );
         })}
@@ -89,7 +98,7 @@ export function Barras({ rotulos, series, empilhar = [], linha }: {
         )}
         {linha && valsLinha.map((v, i) => (
           <circle key={i} cx={PAD_L + i * larg + larg / 2} cy={y(v)} r="3" fill={linha.cor}>
-            <title>{`${linha.nome} · ${rotulos[i]}: ${brl(v)}`}</title>
+            <title>{`${linha.nome} · ${rot(rotulos[i])}: ${fmt(v)}`}</title>
           </circle>
         ))}
       </svg>

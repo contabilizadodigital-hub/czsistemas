@@ -10,6 +10,8 @@ import { exigirLogin } from "@/lib/auth";
 import { pode, podeAbrir, type Usuario } from "@/lib/usuarios";
 import { Aviso } from "@/components/ui";
 import { carteiraPorRegime, concentracao, equilibrio, inadimplenciaPorIdade, movimento, rentabilidade } from "@/lib/analise";
+import { lerCache } from "@/lib/crescimento";
+import { diagnosticoFinanceiro } from "@/lib/diagnostico";
 import { PainelAtrasos, PainelConcentracao, PainelEquilibrio, PainelRegime } from "@/components/analise";
 
 /** "há 4 min", "há 2 h", "em 01/12". */
@@ -67,6 +69,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const ultimaSync = (db.prepare(`SELECT MAX(ultima_sync) u FROM sistemas WHERE area = 'escritorio'`).get() as { u: string | null }).u;
   const atrasos = inadimplenciaPorIdade(db);
   const cfg = todasConfig(db);
+  const cresc = lerCache(db, "30d");
   const rent = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct });
   // "Precisa de atenção": o que pede ação hoje, do mais urgente ao menos
   const atencao: { chave: string; href: string; nome: string; motivo: string; valor: string; tom?: "neg" }[] = [
@@ -78,6 +81,9 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       motivo: `${l.semReajuste!.meses} meses sem reajuste`, valor: l.sugerido ? `+${brl(l.sugerido - l.mensal)}` : "—" })),
     ...rent.linhas.filter((l) => l.abaixoDaMeta).slice(0, 5).map((l) => ({ chave: `h${l.id}`, href: "/rentabilidade", nome: l.nome,
       motivo: "hora abaixo da meta", valor: `${brl(l.porHora!)}/h` })),
+    // diagnóstico (financeiro da Central + redes/site do Painel de crescimento): só o que está "para agir"
+    ...[diagnosticoFinanceiro(db), ...(cresc?.dados.diagnostico ?? [])].flatMap((a) => a.itens.filter((i) => i.status === "ruim" && a.area !== "Dados")
+      .map((i, k) => ({ chave: `g${a.area}${k}`, href: "/crescimento?aba=diagnostico", nome: `${a.area} · ${i.nome}`, motivo: i.acao, valor: i.valor }))),
     ...(errosInteg ? [{ chave: "integ", href: "/integracoes", nome: "Integrações", motivo: `${errosInteg} evento(s) com erro nas últimas 24h`, valor: "ver", tom: "neg" as const }] : []),
   ];
 
