@@ -10,6 +10,7 @@ Estes arquivos ligam os dois à Central sem mudar nenhuma tabela existente:
 | `api/central-config.php` | **Gerado pela Central**, com o token e o segredo. Não vai para o repositório. |
 | `.htaccess` | Seu arquivo + 4 linhas no topo para o token chegar ao PHP (a HostGator/LiteSpeed remove o cabeçalho `Authorization`). |
 | `admin.html` | Seu arquivo + botão **Entrar pela Central do Escritório** no login e o **Sair** com saída única. Nada mais mudou. |
+| `painel/` | **Painel de crescimento** (Instagram, TikTok, Google, Meta Ads, WhatsApp, diagnóstico e projeção). É o que a aba **Painel de crescimento** do admin abre (`/painel/`). Tem login próprio e o próprio `config.php` (não vai no zip). Instalação completa em `painel/LEIA-ME.md`. |
 
 ## Passo a passo
 
@@ -24,6 +25,7 @@ Estes arquivos ligam os dois à Central sem mudar nenhuma tabela existente:
    - substitua o `.htaccess` e o `admin.html` pelas versões desta pasta. Se você mudou algum dos dois depois de me enviar, aplique só as diferenças: as linhas marcadas "CENTRAL DO ESCRITÓRIO" no `.htaccess`, e no `admin.html` o link `lg-central`, o bloco "Central do Escritório: mostra o botão" e a função `doLogout`.
 4. Volte em **Integrações** e clique em **Sincronizar agora** no Portal e no Minhas Finanças. Daí em diante a Central sincroniza sozinha a cada 15 minutos.
 5. Em **Usuários e acessos**, libere o **Portal** para quem pode entrar no painel administrativo do site.
+6. **Painel de crescimento:** envie a pasta `painel` inteira para o `public_html` (fica `public_html/painel/`). Depois siga o `painel/LEIA-ME.md`: copiar `config.example.php` para `config.php`, preencher banco e chave do Windsor, criar a senha e agendar o cron.
 
 ## O que vem para a Central
 

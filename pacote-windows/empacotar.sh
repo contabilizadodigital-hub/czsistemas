@@ -54,10 +54,11 @@ echo "==> Central do Escritório.exe"
   && x86_64-w64-mingw32-gcc -O2 -municode -mconsole -o "$PKG/Central do Escritorio.exe" lancador.c "$CACHE/recursos.o" -s )
 cp pacote-windows/LEIA-ME.txt "$PKG/LEIA-ME.txt"
 mkdir -p "$PKG/subir-no-site"
-cp -r site/api site/.htaccess site/admin.html site/LEIA-ME.md "$PKG/subir-no-site/"
+cp -r site/api site/painel site/.htaccess site/admin.html site/LEIA-ME.md "$PKG/subir-no-site/"
+rm -f "$PKG/subir-no-site/painel/config.php" "$PKG/subir-no-site/api/central-config.php"
 rm -f "$PKG/subir-no-site/api/central-config.php"
 
 echo "==> zips"
 ( cd "$SAIDA" && zip -qr -9 "Central-do-Escritorio-Windows.zip" "Central do Escritorio" )
-( cd site && zip -qr -9 "$SAIDA/subir-no-site.zip" api/central.php api/central-guard.php api/central-config.exemplo.php .htaccess admin.html LEIA-ME.md )
+( cd site && zip -qr -9 "$SAIDA/subir-no-site.zip" api/central.php api/central-guard.php api/central-config.exemplo.php .htaccess admin.html LEIA-ME.md painel -x painel/config.php )
 ls -lh "$SAIDA"/*.zip

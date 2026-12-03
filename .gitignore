@@ -9,3 +9,4 @@ next-env.d.ts
 site/api/central-config.php
 *.tsbuildinfo
 entregas/
+site/painel/config.php

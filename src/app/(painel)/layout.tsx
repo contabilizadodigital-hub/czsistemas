@@ -22,6 +22,13 @@ async function sair() {
   redirect("/login?saiu=1");
 }
 
+/** Painel de crescimento do site (public_html/painel/): mesmo domínio do Portal. */
+function urlPainelCrescimento(sis: { slug: string; app_url: string | null }[]): string | null {
+  const portal = sis.find((s) => s.slug === "portal");
+  if (!portal?.app_url) return null;
+  try { return new URL("/painel/", portal.app_url).toString(); } catch { return null; }
+}
+
 export default async function Painel({ children }: { children: React.ReactNode }) {
   const u = await exigirLogin();
   const todos = (getDb().prepare(`SELECT slug, nome, cor, app_url, sso, sso_endpoint, area FROM sistemas ORDER BY id`)
@@ -31,6 +38,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
   const sistemas = todos.filter((s) => s.area === "escritorio" && s.app_url).map((s) => ({ ...s, link: linkAbrir(s)! }));
   const zap = todos.find((s) => s.area === "zapflow");
   const abrirZap = zap?.app_url ? linkAbrir(zap) : null;
+  const painelCrescimento = urlPainelCrescimento(todos);
   const db = getDb();
   const cor = CORES_DESTAQUE[lerConfig(db, "cor_destaque")] ?? CORES_DESTAQUE.roxo;
   const nome = lerConfig(db, "escritorio_nome");
@@ -61,6 +69,9 @@ export default async function Painel({ children }: { children: React.ReactNode }
         {(pode(u, "cadastros.ver") || pode(u, "integracoes")) && <div className="sb-section">Gestão</div>}
         {pode(u, "cadastros.ver") && <ItemMenu href="/clientes" icone="clientes" rotulo="Clientes" />}
         {pode(u, "integracoes") && <ItemMenu href="/configuracoes" icone="config" rotulo="Configurações" />}
+        {painelCrescimento && pode(u, "financeiro.ver") && (
+          <a className="sb-item" href={painelCrescimento} target="_blank" rel="noopener noreferrer"><Icone n="projecao" /><span>Painel de crescimento ↗</span></a>
+        )}
         <div className="sb-bottom">
           {zap && <>
             <div className="sb-section" style={{ marginTop: 0 }}>ZapFlow</div>
