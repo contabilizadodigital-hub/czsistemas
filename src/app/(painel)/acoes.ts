@@ -160,10 +160,18 @@ export async function novoCliente(f: FormData) {
 
 export async function novaAssinatura(f: FormData) {
   await exigirPermissao("cadastros.editar");
-  getDb().prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+  getDb().prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio, descricao_nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(int(f, "cliente_id"), int(f, "sistema_id"), txt(f, "plano"), paraCentavos(txt(f, "valor")),
-         txt(f, "ciclo") ?? "mensal", int(f, "dia_vencimento") ?? 10, txt(f, "inicio") ?? hoje());
+         txt(f, "ciclo") ?? "mensal", int(f, "dia_vencimento") ?? 10, txt(f, "inicio") ?? hoje(), (txt(f, "descricao_nota") ?? "").slice(0, 1000) || null);
   await ok(`/clientes?id=${int(f, "cliente_id")}`, "Assinatura adicionada.");
+}
+
+/** Descrição do serviço na nota fiscal desta assinatura (vazio = usa a do cliente ou a padrão). */
+export async function salvarDescricaoAssinatura(f: FormData) {
+  await exigirPermissao("cadastros.editar");
+  getDb().prepare(`UPDATE assinaturas SET descricao_nota = ? WHERE id = ? AND cliente_id = ?`)
+    .run((txt(f, "descricao_nota") ?? "").slice(0, 1000) || null, int(f, "id"), int(f, "cliente_id"));
+  await ok(`/clientes?id=${int(f, "cliente_id")}`, "Descrição da nota salva.");
 }
 
 export async function statusAssinatura(f: FormData) {
@@ -353,10 +361,10 @@ export async function salvarCliente(f: FormData) {
   const e = enderecoDoForm(f);
   const tel = (txt(f, "telefone") ?? "").replace(/[^\d+()\s-]/g, "").slice(0, 25) || null;
   getDb().prepare(`UPDATE clientes SET nome = ?, documento = ?, email = ?, telefone = ?, regime = ?, horas_mes = ?, ativo = ?, anotacoes = ?,
-      cep = ?, logradouro = ?, numero = ?, complemento = ?, bairro = ?, municipio = ?, uf = ?, municipio_ibge = ? WHERE id = ?`).run(
+      cep = ?, logradouro = ?, numero = ?, complemento = ?, bairro = ?, municipio = ?, uf = ?, municipio_ibge = ?, descricao_nota = ? WHERE id = ?`).run(
     nome.slice(0, 120), doc, txt(f, "email"), tel, regimeDoForm(f), h.horas,
     txt(f, "ativo") === "1" ? 1 : 0, (txt(f, "anotacoes") ?? "").slice(0, 4000) || null,
-    e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.municipio, e.uf, e.municipio_ibge, id);
+    e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.municipio, e.uf, e.municipio_ibge, (txt(f, "descricao_nota") ?? "").slice(0, 1000) || null, id);
   await ok(`/clientes?id=${id}`, "Cadastro atualizado.");
 }
 
