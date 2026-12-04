@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start -p 3000",
     "seed": "node --experimental-strip-types scripts/seed-demo.ts",
+    "migracao": "node --experimental-strip-types --no-warnings scripts/migracao.ts",
     "portal-mock": "node scripts/portal-mock.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "zapflow:install": "npm --prefix zapflow ci",
