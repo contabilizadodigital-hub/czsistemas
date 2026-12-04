@@ -6,7 +6,8 @@ import { getDb } from "@/lib/db";
 import { pode } from "@/lib/usuarios";
 import { brl } from "@/lib/util";
 import { Aviso, Kpi } from "@/components/ui";
-import { salvarHoras, salvarMetas } from "../acoes";
+import { salvarHorasCliente, salvarMetas } from "../acoes";
+import { CampoHoras } from "@/components/cadastro";
 
 /**
  * Rentabilidade por cliente para quem trabalha sozinho: o custo de cada cliente é o seu tempo.
@@ -18,19 +19,20 @@ export default async function Rentabilidade({ searchParams }: { searchParams: Pr
   const { msg } = await searchParams;
   const db = getDb();
   const cfg = todasConfig(db);
-  const r = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct });
+  const r = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct, horasPadrao: cfg.horas_padrao_regime });
   const semHoras = r.linhas.filter((l) => !l.horas).length;
+  const estimadas = r.linhas.filter((l) => l.horasEstimadas).length;
   const abaixo = r.linhas.filter((l) => l.abaixoDaMeta).length;
 
   return (
     <>
       <h1>Rentabilidade por cliente</h1>
-      <p className="sub">Quanto rende a sua hora em cada cliente e quem está sem reajuste. Informe as horas que cada cliente toma por mês (uma estimativa basta).</p>
+      <p className="sub">Quanto rende a sua hora em cada cliente e quem está sem reajuste. Informe as horas que cada cliente toma por mês (salva ao sair do campo). Sem horas próprias, vale a estimativa do regime de Configurações › Financeiro.</p>
       <Aviso msg={msg} />
 
       <div className="grid kpis">
         <Kpi rot="Honorários por mês" val={brl(r.total)} det={`${r.linhas.length} clientes`} />
-        <Kpi rot="Horas por mês (informadas)" val={r.horasTotal ? `${r.horasTotal.toLocaleString("pt-BR")} h` : "—"} det={semHoras ? `${semHoras} cliente(s) sem horas` : "todos informados"} />
+        <Kpi rot="Horas por mês" val={r.horasTotal ? `${r.horasTotal.toLocaleString("pt-BR")} h` : "—"} det={[semHoras ? `${semHoras} sem horas` : "", estimadas ? `${estimadas} estimada(s) pelo regime` : ""].filter(Boolean).join(" · ") || "todos informados"} />
         <Kpi rot="Sua hora, em média" val={r.porHoraMedio ? brl(r.porHoraMedio) : "—"}
              det={cfg.valor_hora_meta ? `meta ${brl(cfg.valor_hora_meta * 100)}/h` : "defina uma meta abaixo"}
              tom={r.porHoraMedio && cfg.valor_hora_meta ? (r.porHoraMedio >= cfg.valor_hora_meta * 100 ? "pos" : "neg") : undefined} />
@@ -43,7 +45,7 @@ export default async function Rentabilidade({ searchParams }: { searchParams: Pr
         <div className="tabela"><table>
           <thead><tr>
             <th>Cliente</th><th>Regime</th><th className="num">Honorário/mês</th><th className="num">Parte</th>
-            <th className="num">Horas/mês</th><th className="num">Sua hora</th><th>Reajuste</th>
+            <th className="num" title="Digite e saia do campo (ou Enter) para salvar. Vazio = usa a estimativa do regime.">Horas/mês</th><th className="num">Sua hora</th><th>Reajuste</th>
           </tr></thead>
           <tbody>
             {r.linhas.length === 0 && <tr><td colSpan={7} className="muted">Nenhum cliente com honorário ativo. Sincronize o site em Configurações.</td></tr>}
@@ -55,13 +57,10 @@ export default async function Rentabilidade({ searchParams }: { searchParams: Pr
                 <td className="num">{brl(l.mensal)}</td>
                 <td className="num">{Math.round(l.parte * 100)}%</td>
                 <td className="num">
-                  {editar ? (
-                    <form action={salvarHoras} className="acoes" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
-                      <input type="hidden" name="id" value={l.id} />
-                      <input name="horas" defaultValue={l.horas ?? ""} inputMode="decimal" placeholder="h" aria-label={`Horas por mês de ${l.nome}`} style={{ width: 64, textAlign: "right" }} />
-                      <button className="mini sec" type="submit">OK</button>
-                    </form>
-                  ) : (l.horas ?? "—")}
+                  {editar
+                    ? <CampoHoras id={l.id} valor={l.horasProprias} estimado={l.horasPadrao} nome={l.nome} salvar={salvarHorasCliente} />
+                    : (l.horas ?? "—")}
+                  {l.horasEstimadas && <div className="muted" style={{ fontSize: 11 }}>estimado pelo regime</div>}
                 </td>
                 <td className={`num ${l.abaixoDaMeta ? "neg" : ""}`}>
                   {l.porHora ? brl(l.porHora) : <span className="muted">—</span>}

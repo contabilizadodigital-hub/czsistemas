@@ -138,17 +138,20 @@ function mesesSemReajuste(db: DB, assinaturaIds: number[]): { meses: number; des
   return { meses: diferencaMeses(desde, hoje().slice(0, 7)), desde };
 }
 
-export function rentabilidade(db: DB, opts: { valorHoraMeta: number; indicePct: number }) {
+export function rentabilidade(db: DB, opts: { valorHoraMeta: number; indicePct: number; horasPadrao?: Record<string, number> }) {
   const cs = carteira(db);
   const total = cs.reduce((t, c) => t + c.mensal, 0);
   const linhas = cs.map((c) => {
-    const horas = c.horas_mes && c.horas_mes > 0 ? c.horas_mes : null;
+    const proprias = c.horas_mes && c.horas_mes > 0 ? c.horas_mes : null;
+    const padrao = c.regime ? opts.horasPadrao?.[c.regime] ?? 0 : 0;
+    const horas = proprias ?? (padrao > 0 ? padrao : null);
     const porHora = horas ? Math.round(c.mensal / horas) : null;
     const semReajuste = mesesSemReajuste(db, c.assinaturas.map((a) => a.id));
     const meta = opts.valorHoraMeta > 0 && horas ? Math.round(opts.valorHoraMeta * 100 * horas) : null;
     return {
       id: c.id, nome: c.nome, regime: c.regime ? REGIMES[c.regime] ?? c.regime : null,
       mensal: c.mensal, parte: total ? c.mensal / total : 0, horas, porHora,
+      horasProprias: proprias, horasEstimadas: !proprias && horas !== null, horasPadrao: padrao > 0 ? padrao : null,
       abaixoDaMeta: meta !== null && c.mensal < meta, honorarioMeta: meta,
       mesesDeCasa: c.inicio ? diferencaMeses(c.inicio, hoje()) : null,
       semReajuste,
