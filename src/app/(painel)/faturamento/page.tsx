@@ -5,9 +5,16 @@ import { pode } from "@/lib/usuarios";
 import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, SeletorMes, Tag, statusFatura } from "@/components/ui";
+import { BotaoEmitir, EmitirLote, ListaErros, MarcarNotas, MenuNota } from "@/components/nfse";
+import { telefoneWhatsApp } from "@/lib/cobranca";
+import {
+  errosDaNota, filaParaEmitir, lerFiscal, mensagemEnvio, NOME_STATUS, notasPorFatura, ondeCorrigir, TEXTO_PRAZO_CANCELAMENTO, type Nota,
+} from "@/lib/nfse/servico";
 import { gerarFaturas, novaFatura, statusFatura as acaoStatus } from "../acoes";
 
-type SP = Promise<{ competencia?: string; sistema?: string; status?: string; msg?: string }>;
+type SP = Promise<{ competencia?: string; sistema?: string; status?: string; nota?: string; msg?: string }>;
+
+const TOM_NOTA: Record<string, string> = { emitida: "ok", cancelada: "info", rejeitada: "bad", erro: "bad", emitindo: "warn", cancelando: "warn", preparada: "info" };
 
 export default async function Faturamento({ searchParams }: { searchParams: SP }) {
   const u = await exigirLogin("financeiro.ver");
@@ -25,16 +32,29 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
   if (sp.status === "atrasada") { filtros.push("f.status = 'pendente' AND f.vencimento < ?"); args.push(d); }
   else if (sp.status) { filtros.push("f.status = ?"); args.push(sp.status); }
 
-  const faturas = db.prepare(`
-    SELECT f.*, c.nome AS cliente, s.nome AS sistema, s.cor FROM faturas f
+  const todas = db.prepare(`
+    SELECT f.*, c.nome AS cliente, c.telefone, c.email, s.nome AS sistema, s.cor FROM faturas f
     JOIN clientes c ON c.id = f.cliente_id JOIN sistemas s ON s.id = f.sistema_id
     WHERE ${filtros.join(" AND ")} ORDER BY f.vencimento, c.nome`).all(...args) as Record<string, any>[];
+
+  // NFS-e: coluna "Nota" aparece quando o CNPJ do escritório está em Configurações › Fiscal
+  const fiscal = lerFiscal(db);
+  const nfse = Boolean(fiscal.cnpj);
+  const notas = nfse ? notasPorFatura(db, todas.map((f) => f.id)) : new Map<number, Nota>();
+  const notaViva = (id: number) => { const n = notas.get(id); return n && n.status !== "cancelada" ? n : null; };
+  const comProblema = (id: number) => ["rejeitada", "erro"].includes(notas.get(id)?.status ?? "");
+  const faturas = sp.nota === "sem" ? todas.filter((f) => f.status !== "cancelada" && !notaViva(f.id))
+    : sp.nota === "problema" ? todas.filter((f) => comProblema(f.id)) : todas;
+  const problemasGerais = nfse ? db.prepare(`SELECT n.fatura_id, f.competencia, c.nome AS cliente, n.status FROM nfse_notas n
+      JOIN faturas f ON f.id = n.fatura_id JOIN clientes c ON c.id = f.cliente_id
+      WHERE n.ambiente = ? AND n.status IN ('rejeitada','erro') ORDER BY f.competencia`).all(fiscal.ambiente) as { fatura_id: number; competencia: string; cliente: string; status: string }[] : [];
+  const fila = nfse ? filaParaEmitir(db) : [];
 
   const tot = (fn: (f: Record<string, any>) => boolean) => faturas.filter(fn).reduce((t, f) => t + f.valor_centavos, 0);
   const ativas = (f: Record<string, any>) => f.status !== "cancelada";
   const voltar = `/faturamento?competencia=${comp}${sp.sistema ? `&sistema=${sp.sistema}` : ""}${sp.status ? `&status=${sp.status}` : ""}`;
   const qs = (extra: Record<string, string | undefined>) => {
-    const p = new URLSearchParams({ competencia: comp, ...(sp.sistema ? { sistema: sp.sistema } : {}), ...(sp.status ? { status: sp.status } : {}) });
+    const p = new URLSearchParams({ competencia: comp, ...(sp.sistema ? { sistema: sp.sistema } : {}), ...(sp.status ? { status: sp.status } : {}), ...(sp.nota ? { nota: sp.nota } : {}) });
     for (const [k, v] of Object.entries(extra)) v ? p.set(k, v) : p.delete(k);
     return `/faturamento?${p}`;
   };
@@ -59,6 +79,39 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
         <Kpi rot="Em atraso" val={brl(tot((f) => f.status === "pendente" && f.vencimento < d))} tom="neg" />
       </div>
 
+      {nfse && editar && (fila.length > 0 || problemasGerais.length > 0) && (
+        <div className="card" id="fila" style={{ marginBottom: 16 }}>
+          <div className="barra"><h2 style={{ margin: 0 }}>Notas para emitir</h2>
+            {fiscal.ambiente === "2" && <span className="tag warn">Ambiente de testes</span>}</div>
+          {fila.length > 0 && (
+            <>
+              <p className="muted" style={{ marginTop: 0 }}>
+                {fila.length} fatura(s) {fiscal.emissao_auto === "ao_baixar" ? "paga(s)" : "gerada(s)"} sem nota. Marque e confirme em lote; nada é emitido sem você.
+              </p>
+              <div className="tabela"><table>
+                <thead><tr><th><MarcarNotas form="notas" /></th><th>Cliente</th><th>Competência</th><th className="num">Valor</th></tr></thead>
+                <tbody>{fila.map((x) => (
+                  <tr key={x.id}>
+                    <td><input type="checkbox" name="nota_ids" value={x.id} form="notas" aria-label={`Selecionar ${x.cliente}`} /></td>
+                    <td><Link href={`/clientes?id=${x.cliente_id}`}>{x.cliente}</Link></td><td>{nomeMes(x.competencia)}</td><td className="num">{brl(x.valor_centavos)}</td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            </>
+          )}
+          {problemasGerais.length > 0 && (
+            <p style={{ margin: "10px 0 0" }}>
+              <span className="tag bad">{problemasGerais.length} com problema</span>{" "}
+              {problemasGerais.slice(0, 6).map((p, i) => (
+                <span key={p.fatura_id}>{i > 0 && ", "}<Link href={`/faturamento?competencia=${p.competencia}&nota=problema`}>{p.cliente} ({nomeMes(p.competencia)})</Link></span>
+              ))}
+            </p>
+          )}
+          <div className="acoes" style={{ marginTop: 10 }}><EmitirLote form="notas" /></div>
+        </div>
+      )}
+      {nfse && editar && <form id="notas" />}
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
           <div className="abas" style={{ margin: 0 }}>
@@ -74,11 +127,18 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
               <Link key={k} className={(sp.status ?? "") === k ? "ativa" : ""} href={qs({ status: k || undefined })}>{r}</Link>
             ))}
           </div>
+          {nfse && (
+            <div className="abas" style={{ margin: 0 }}>
+              {[["", "Todas as notas"], ["sem", "Sem nota"], ["problema", "Com problema"]].map(([k, r]) => (
+                <Link key={k} className={(sp.nota ?? "") === k ? "ativa" : ""} href={qs({ nota: k || undefined })}>{r}</Link>
+              ))}
+            </div>
+          )}
         </div>
         <div className="tabela"><table>
-          <thead><tr><th>Cliente</th><th>Sistema</th><th>Descrição</th><th>Vencimento</th><th>Status</th><th className="num">Valor</th><th></th></tr></thead>
+          <thead><tr><th>Cliente</th><th>Sistema</th><th>Descrição</th><th>Vencimento</th><th>Status</th><th className="num">Valor</th>{nfse && <th><span className="nota-cel">{editar && <MarcarNotas form="notas" />}Nota</span></th>}<th></th></tr></thead>
           <tbody>
-            {faturas.length === 0 && <tr><td colSpan={7} className="muted">Nenhuma fatura. Use “Gerar faturas do mês” abaixo para criar as cobranças das assinaturas.</td></tr>}
+            {faturas.length === 0 && <tr><td colSpan={nfse ? 8 : 7} className="muted">Nenhuma fatura. Use “Gerar faturas do mês” abaixo para criar as cobranças das assinaturas.</td></tr>}
             {faturas.map((f) => {
               const st = statusFatura(f.status, f.vencimento, d);
               return (
@@ -89,6 +149,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
                   <td>{dataBR(f.vencimento)}</td>
                   <td><Tag s={st} />{f.pago_em && <div className="muted">{dataBR(f.pago_em)}{f.forma_pagamento ? ` · ${f.forma_pagamento}` : ""}</div>}</td>
                   <td className="num">{brl(f.valor_centavos)}</td>
+                  {nfse && <td><CelulaNota f={f} n={notas.get(f.id) ?? null} editar={editar} modelo={fiscal.modelo_envio} /></td>}
                   <td>
 {editar && (<>
                     <div className="acoes">
@@ -109,6 +170,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
             })}
           </tbody>
         </table></div>
+        {nfse && editar && fila.length === 0 && problemasGerais.length === 0 && <div className="acoes" style={{ marginTop: 10 }}><EmitirLote form="notas" /></div>}
       </div>
 
 {editar && (<>
@@ -135,5 +197,31 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
       </div>
 </>)}
     </>
+  );
+}
+
+/** Coluna "Nota": situação, número, ações e o motivo da rejeição em português. */
+function CelulaNota({ f, n, editar, modelo }: { f: Record<string, any>; n: Nota | null; editar: boolean; modelo: string }) {
+  const viva = n && n.status !== "cancelada" ? n : null;
+  const podeMarcar = editar && f.status !== "cancelada" && (!viva || ["rejeitada", "erro"].includes(viva.status));
+  const erros = n && ["rejeitada", "erro"].includes(n.status) ? errosDaNota(n).map(ondeCorrigir) : [];
+  return (
+    <div>
+      <div className="nota-cel">
+        {podeMarcar && <input type="checkbox" name="nota_ids" value={f.id} form="notas" aria-label={`Selecionar nota de ${f.cliente}`} />}
+        {n ? <span className={`tag ${TOM_NOTA[n.status] ?? "info"}`}>{NOME_STATUS[n.status]}</span> : <span className="muted">—</span>}
+        {n?.numero_nfse && n.status !== "rejeitada" && <span className="muted">nº {n.numero_nfse}</span>}
+        {n && ["emitida", "cancelada"].includes(n.status) && (
+          <MenuNota
+            nota={{ id: n.id, chave: n.chave_acesso, numero: n.numero_nfse, status: n.status }}
+            mensagem={mensagemEnvio(modelo, { cliente_nome: f.cliente, numero_nfse: n.numero_nfse, numero_dps: n.numero_dps, competencia: f.competencia, valor_centavos: n.valor_centavos, chave_acesso: n.chave_acesso })}
+            whatsapp={telefoneWhatsApp(f.telefone)} email={f.email} prazo={TEXTO_PRAZO_CANCELAMENTO}
+          />
+        )}
+        {editar && f.status !== "cancelada" && !viva && <BotaoEmitir faturaId={f.id} classe={f.status === "paga" ? "mini" : "mini sec"} />}
+        {editar && viva && ["rejeitada", "erro"].includes(viva.status) && <BotaoEmitir faturaId={f.id} rotulo="Tentar novamente" classe="mini sec" />}
+      </div>
+      {erros.length > 0 && <ListaErros erros={erros} clienteId={f.cliente_id} />}
+    </div>
   );
 }

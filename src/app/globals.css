@@ -180,3 +180,19 @@ details.mais-whats > summary::-webkit-details-marker { display: none; }
 /* blocos de campos dentro de um formulário maior (ex.: Novo cliente, edição em lote) */
 form div.linha { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 form div.linha > label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 600; color: var(--muted); }
+
+/* NFS-e: modal, faixa de testes, menu da nota */
+dialog.modal { background: var(--surface); color: var(--text); border: 1px solid var(--border-2); border-radius: 14px; padding: 18px 20px; width: calc(100% - 32px); }
+dialog.modal::backdrop { background: rgba(0,0,0,.6); }
+.faixa-testes { background: repeating-linear-gradient(135deg, var(--warn-weak), var(--warn-weak) 10px, transparent 10px, transparent 20px); border: 1px solid var(--warn); color: var(--warn); font-weight: 700; text-align: center; padding: 8px; border-radius: 10px; margin-bottom: 12px; font-size: 13px; letter-spacing: .02em; }
+.previa-nota { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
+.previa-nota dt { color: var(--muted); }
+.previa-nota dd { margin: 0; }
+.erros-nota { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.erros-nota li { margin-bottom: 4px; }
+.menu-nota { position: relative; display: inline-block; }
+.menu-nota > summary { list-style: none; cursor: pointer; }
+.menu-nota > summary::-webkit-details-marker { display: none; }
+.menu-nota-itens { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 230px; display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--surface); border: 1px solid var(--border-2); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.menu-nota-itens a, .menu-nota-itens button { text-align: left; font-size: 13px; padding: 6px 8px; }
+.nota-cel { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
