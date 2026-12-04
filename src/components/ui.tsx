@@ -127,7 +127,7 @@ export function AcaoStatus({ action, id, status, rotulo, voltar, classe = "mini"
   action: (f: FormData) => Promise<void>; id: number; status: string; rotulo: string;
   voltar?: string; classe?: string; extra?: Record<string, string | number>; children?: React.ReactNode;
   /** ações que cancelam ou desfazem: pede confirmação numa janela antes de enviar */
-  confirmar?: { titulo: string; texto: React.ReactNode; botao?: string };
+  confirmar?: { titulo: string; texto: React.ReactNode; botao?: string; perigo?: boolean };
 }) {
   return (
     <form action={action} className="acoes">
@@ -137,7 +137,7 @@ export function AcaoStatus({ action, id, status, rotulo, voltar, classe = "mini"
       {extra && Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {children}
       {confirmar
-        ? <BotaoConfirmar rotulo={rotulo} classe={classe} titulo={confirmar.titulo} texto={confirmar.texto} confirmar={confirmar.botao} />
+        ? <BotaoConfirmar rotulo={rotulo} classe={classe} titulo={confirmar.titulo} texto={confirmar.texto} confirmar={confirmar.botao} perigo={confirmar.perigo ?? true} />
         : <button className={classe} type="submit">{rotulo}</button>}
     </form>
   );
