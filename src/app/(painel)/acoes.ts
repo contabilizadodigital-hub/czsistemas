@@ -290,3 +290,20 @@ export async function mostrarIgnorados() {
   const n = voltarIgnorados(getDb());
   await ok("/fechados", `${n} lead(s) voltaram para a lista.`);
 }
+
+/* ---------------- Ficha do cliente ---------------- */
+
+export async function salvarCliente(f: FormData) {
+  await exigirPermissao("cadastros.editar");
+  const id = int(f, "id");
+  const regime = txt(f, "regime");
+  const horas = (txt(f, "horas_mes") ?? "").replace(",", ".");
+  const nome = txt(f, "nome");
+  if (!nome) { await ok(`/clientes?id=${id}`, "Erro: informe o nome."); return; }
+  getDb().prepare(`UPDATE clientes SET nome = ?, documento = ?, email = ?, telefone = ?, regime = ?, horas_mes = ?, ativo = ?, anotacoes = ? WHERE id = ?`).run(
+    nome.slice(0, 120), txt(f, "documento")?.replace(/\D/g, "") || null, txt(f, "email"), txt(f, "telefone"),
+    regime && ["mei", "sn", "lp", "lr", "pf"].includes(regime) ? regime : null,
+    horas && Number.isFinite(Number(horas)) ? Math.min(744, Math.max(0, Number(horas))) || null : null,
+    txt(f, "ativo") === "1" ? 1 : 0, (txt(f, "anotacoes") ?? "").slice(0, 4000) || null, id);
+  await ok(`/clientes?id=${id}`, "Cadastro atualizado.");
+}

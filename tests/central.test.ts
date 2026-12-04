@@ -525,3 +525,53 @@ test("origem dos clientes: agrupa por canal, soma receita das assinaturas e gast
   assert.match(l, /Meta Ads.*nenhum cliente fechado/);
   assert.match(l, /1 lead\(s\) fechado\(s\) ainda sem assinatura/);
 });
+
+import { contatoNoZapflow, linhaDoTempo, obrigacoesDoCliente, resumoFinanceiro } from "../src/lib/ficha.ts";
+
+test("ficha do cliente: financeiro, obrigações, linha do tempo e contato no ZapFlow", async () => {
+  const db = novo();
+  const c = Number(db.prepare("INSERT INTO clientes (nome, documento, telefone, criado_em) VALUES ('Padaria', '12345678000190', '(11) 98765-4321', '2026-01-02 10:00:00')").run().lastInsertRowid);
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio) VALUES (?, 2, 'Simples', 45000, 'mensal', '2026-01-05')").run(c);
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio) VALUES (?, 2, 'IRPF', 120000, 'anual', '2026-03-01')").run(c);
+  const fat = db.prepare("INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento, status, pago_em, forma_pagamento) VALUES (?, 2, ?, ?, ?, ?, ?, ?, ?)");
+  fat.run(c, "Honorários out", "2026-10", 45000, "2026-10-10", "paga", "2026-10-09", "pix");
+  fat.run(c, "Honorários nov", "2026-11", 45000, "2026-11-10", "paga", "2026-11-15", "pix");
+  const atrasada = Number(fat.run(c, "Honorários dez", "2026-12", 45000, "2026-12-01", "pendente", null, null).lastInsertRowid);
+  registrarContato(db, atrasada, { id: 1, nome: "Ana" }, "whatsapp", "vai pagar sexta");
+
+  const r = resumoFinanceiro(db, c, "2026-12-10");
+  assert.equal(r.mensal, 45000 + 10000);
+  assert.deepEqual([r.atraso, r.faturasAtrasadas, r.atrasoDesde], [45000, 1, "2026-12-01"]);
+  assert.deepEqual([r.pago12m, r.pagas12m, r.pontualidade], [90000, 2, 50]);
+  assert.equal(r.clienteDesde, "2026-01-05");
+
+  definirObrigacoesDoCliente(db, c, sugeridosPara(db, "sn"));
+  gerarTarefasDoMes(db, "2026-12");
+  const o = obrigacoesDoCliente(db, c);
+  assert.ok(o.tipos.includes("PGDAS-D"));
+  assert.ok(o.abertas.length > 0);
+  mudarStatus(db, o.abertas[0].id, "concluida", "Bia");
+
+  const t = linhaDoTempo(db, c);
+  const textos = t.map((e) => e.texto).join(" | ");
+  assert.match(textos, /Pagou Honorários nov: R\$\s?450,00 via pix \(após o vencimento\)/);
+  assert.match(textos, /Cobrança de Honorários dez por whatsapp \(Ana\): vai pagar sexta/);
+  assert.match(textos, /concluída por Bia/);
+  assert.match(textos, /Início da assinatura Simples/);
+  assert.ok(t.every((e, i) => i === 0 || t[i - 1].quando >= e.quando));
+
+  // ZapFlow: sem conexão não consulta; com conexão procura por lead, CPF/CNPJ e telefone
+  assert.deepEqual(await contatoNoZapflow(db, { id: c, documento: "12345678000190", telefone: null }), { contato: null, erro: null, conectado: false });
+  db.prepare("UPDATE sistemas SET api_url = 'http://zap/api', api_token = 't' WHERE slug = 'zapflow'").run();
+  db.prepare("INSERT INTO leads_zapflow (contato_id, situacao, cliente_id) VALUES ('ct_9', 'cadastrado', ?)").run(c);
+  let url = "";
+  const z = await contatoNoZapflow(db, { id: c, documento: "12345678000190", telefone: "(11) 98765-4321" }, async (u: string) => {
+    url = u; return new Response(JSON.stringify({ data: { id: "ct_9", etapa_nome: "Fechado" } }));
+  });
+  assert.equal(url, "http://zap/api/central/contato?id=ct_9&doc=12345678000190&tel=%2811%29+98765-4321");
+  assert.equal(z.contato?.etapa_nome, "Fechado");
+  const nada = await contatoNoZapflow(db, { id: c, documento: null, telefone: null }, async () => new Response("{}", { status: 404 }));
+  assert.equal(nada.contato, null);
+  const fora = await contatoNoZapflow(db, { id: c, documento: null, telefone: null }, async () => { throw new Error("ECONNREFUSED"); });
+  assert.match(fora.erro ?? "", /ECONNREFUSED/);
+});

@@ -83,6 +83,8 @@ O ZapFlow também responde `GET {url_base}/central/fechados`: os leads na etapa 
 
 E `GET {url_base}/central/origens?de=AAAA-MM-DD`: `{ data: { leads: [...], gastos: [...] } }`, com a origem de cada lead criado a partir da data (`canal`, `fonte`, `meio`, `campanha`, `etapa`, `criado_em`, `fechado_em`, `valor_centavos`) e o gasto com anúncios por canal (das métricas de campanha do Rastreamento). A Central usa na tela **Origem dos clientes**. Também só leitura, fora da sincronização.
 
+E `GET {url_base}/central/contato?id=&doc=&tel=`: `{ data: { id, nome, telefone, etapa, etapa_nome, canal, campanha, criado_em, ultima_mensagem_em, mensagens, recebidas, ultima_mensagem, agenda, propostas } }` (404 se não achar). Procura pelo id do contato (lead que originou o cliente), depois pelo CPF/CNPJ e por fim pelos 8 últimos dígitos do telefone. A Central usa na **ficha do cliente**. Só leitura.
+
 Para testar sem o Portal real: `npm run portal-mock` e use `http://localhost:4010` / token `teste`.
 
 ---
