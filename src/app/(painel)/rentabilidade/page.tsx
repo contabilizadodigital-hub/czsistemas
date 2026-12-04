@@ -79,7 +79,7 @@ export default async function Rentabilidade({ searchParams }: { searchParams: Pr
         </table></div>
         <p className="muted" style={{ margin: "10px 0 0", fontSize: 12 }}>
           “Sem reajuste” olha o histórico das mensalidades: conta os meses desde a última vez que o valor mudou.
-          O reajuste em si é feito no admin do site (a mensalidade nova entra aqui na próxima sincronização).
+          Para avisar e aplicar o reajuste, use a tela <Link href="/reajustes">Reajuste anual</Link>.
         </p>
       </div>
 

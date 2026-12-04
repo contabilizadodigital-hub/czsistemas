@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { listaReajustes } from "@/lib/reajuste";
 import { getDb } from "@/lib/db";
 import { historico, projetar, resumoDoMes, saldoRealizado, type Sistema } from "@/lib/financeiro";
 import { lerConfig, todasConfig } from "@/lib/config";
@@ -77,8 +78,9 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       motivo: `${c.dias} ${c.dias === 1 ? "dia" : "dias"} em atraso · ${c.faturas} fatura(s)`, valor: brl(c.valor), tom: "neg" as const })),
     ...contas.filter((c) => c.vencimento < d).map((c) => ({ chave: `d${c.id}`, href: "/despesas", nome: String(c.descricao),
       motivo: `conta vencida em ${dataBR(c.vencimento)}`, valor: brl(c.valor_centavos), tom: "neg" as const })),
-    ...rent.linhas.filter((l) => l.reajustar).slice(0, 5).map((l) => ({ chave: `r${l.id}`, href: "/rentabilidade", nome: l.nome,
-      motivo: `${l.semReajuste!.meses} meses sem reajuste`, valor: l.sugerido ? `+${brl(l.sugerido - l.mensal)}` : "—" })),
+    ...listaReajustes(db, d, cfg.indice_reajuste_pct).filter((l) => l.situacao === "reajustar").slice(0, 5).map((l) => ({ chave: `r${l.assinatura_id}`,
+      href: `/reajustes?a=${l.assinatura_id}`, nome: l.cliente,
+      motivo: `${l.meses} meses sem reajuste${l.avisadoEm ? " · já avisado" : ""}`, valor: l.sugerido !== l.valor ? `+${brl(l.sugerido - l.valor)}` : "—" })),
     ...rent.linhas.filter((l) => l.abaixoDaMeta).slice(0, 5).map((l) => ({ chave: `h${l.id}`, href: "/rentabilidade", nome: l.nome,
       motivo: "hora abaixo da meta", valor: `${brl(l.porHora!)}/h` })),
     // diagnóstico (financeiro da Central + redes/site do Painel de crescimento): só o que está "para agir"
