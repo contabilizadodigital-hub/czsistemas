@@ -10,3 +10,9 @@ site/api/central-config.php
 *.tsbuildinfo
 entregas/
 site/painel/config.php
+
+# NFS-e: chave que cifra o certificado e qualquer certificado solto
+data/.chave-nfse
+.chave-nfse
+*.pfx
+*.p12
