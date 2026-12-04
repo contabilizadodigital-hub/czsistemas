@@ -208,6 +208,6 @@ dialog.modal::backdrop { background: rgba(0,0,0,.6); }
 .menu-usuario .menu-mais-itens a:hover { background: var(--surface-2); }
 .u-cab { display: flex; flex-direction: column; padding: 4px 8px 6px; }
 .u-cab small { color: var(--muted); font-size: 12px; }
-.t-right .menu-usuario .u-sair { background: transparent; color: var(--text); border: 1px solid var(--border-2); width: 100%; text-align: left; font-size: 13px; padding: 6px 8px; }
-.t-right .menu-usuario .u-sair:hover { background: var(--surface-2); }
+.menu-usuario .u-sair { background: transparent; color: var(--text); border: 1px solid var(--border-2); width: 100%; text-align: left; font-size: 13px; padding: 6px 8px; }
+.menu-usuario .u-sair:hover { background: var(--surface-2); }
 @media (max-width: 700px) { .menu-usuario .u-nome { display: none; } }
