@@ -1,0 +1,155 @@
+import Link from "next/link";
+import { exigirLogin } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { alvoDe, candidatos, confianca, contagem, lancamentos, ultimasImportacoes } from "@/lib/conciliacao";
+import { pode } from "@/lib/usuarios";
+import { brl, dataBR } from "@/lib/util";
+import { Aviso, Kpi } from "@/components/ui";
+import { EscolhaAlvo, MarcarSugestoes } from "@/components/conciliacao";
+import { acaoConciliacao, importarArquivoExtrato } from "../acoes-conciliacao";
+
+type SP = Promise<{ aba?: string; tipo?: string; msg?: string }>;
+const ABAS: [string, string][] = [["pendente", "A conciliar"], ["conciliado", "Conciliados"], ["ignorado", "Ignorados"]];
+const TIPOS: [string, string][] = [["", "Entradas e saídas"], ["entradas", "Só entradas"], ["saidas", "Só saídas"]];
+const CONF: Record<string, [string, string]> = { alta: ["ok", "alta"], media: ["warn", "média"], baixa: ["bad", "baixa"] };
+
+const Valor = ({ v }: { v: number }) => <span className={v > 0 ? "pos" : "neg"}>{v > 0 ? "+" : "−"} {brl(Math.abs(v))}</span>;
+
+/**
+ * Conciliação bancária: importa o extrato do banco e sugere qual fatura ou despesa cada lançamento paga.
+ * Nada é baixado sozinho: você marca, confere a escolha de cada linha e clica em "Dar baixa nas marcadas".
+ */
+export default async function Conciliacao({ searchParams }: { searchParams: SP }) {
+  const u = await exigirLogin("financeiro.ver");
+  const editar = pode(u, "financeiro.editar");
+  const sp = await searchParams;
+  const aba = (ABAS.find(([k]) => k === sp.aba)?.[0] ?? "pendente") as "pendente" | "conciliado" | "ignorado";
+  const tipo = sp.tipo ?? "";
+  const db = getDb();
+  const cont = contagem(db);
+  const lista = lancamentos(db, aba).filter((l) => !tipo || (tipo === "entradas" ? l.valor_centavos > 0 : l.valor_centavos < 0));
+  const comSugestao = aba === "pendente" ? lista.map((l) => {
+    const c = candidatos(db, l);
+    return { l, c, conf: confianca(c) };
+  }) : [];
+  const altas = comSugestao.filter((x) => x.conf === "alta").length;
+  const imps = ultimasImportacoes(db);
+  const qs = (k: Record<string, string>) => {
+    const p = new URLSearchParams({ ...(aba !== "pendente" ? { aba } : {}), ...(tipo ? { tipo } : {}), ...k });
+    for (const [a, b] of [...p.entries()]) if (!b) p.delete(a);
+    const s = p.toString();
+    return `/conciliacao${s ? `?${s}` : ""}`;
+  };
+
+  return (
+    <>
+      <h1>Conciliação bancária</h1>
+      <p className="sub">
+        Importe o extrato do banco (OFX ou CSV) e a Central sugere qual fatura de cliente ou despesa cada lançamento paga, pelo valor,
+        pela data e pelo nome ou CPF/CNPJ que aparece no extrato. Nada é baixado sozinho: você confere e confirma.
+      </p>
+      <Aviso msg={sp.msg} />
+
+      <div className="grid kpis">
+        <Kpi rot="A conciliar" val={String(cont.pendente.n)} det={`${brl(cont.pendente.entradas)} em entradas · ${brl(cont.pendente.saidas)} em saídas`} />
+        <Kpi rot="Com sugestão de alta confiança" val={String(altas)} det="nome ou documento batem com a fatura" tom="pos" />
+        <Kpi rot="Conciliados" val={String(cont.conciliado.n)} det={`${brl(cont.conciliado.entradas)} recebidos`} />
+        <Kpi rot="Ignorados" val={String(cont.ignorado.n)} det="tarifas, transferências entre contas…" />
+      </div>
+
+      {editar && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h2>Importar extrato</h2>
+          <form action={importarArquivoExtrato} className="barra" style={{ justifyContent: "flex-start", marginBottom: 8 }}>
+            <input type="file" name="arquivo" accept=".ofx,.qfx,.csv,.txt" required />
+            <button>Importar</button>
+          </form>
+          <p className="muted" style={{ margin: 0 }}>
+            No internet banking, exporte o extrato em <b>OFX</b> (também chamado “Money” ou “Quicken”), o mais completo; ou em <b>CSV</b> com as colunas
+            Data, Descrição/Histórico e Valor (ou Crédito e Débito). Pode importar o mesmo período de novo: o que já foi importado é pulado.
+          </p>
+          {imps.length > 0 && (
+            <p className="muted" style={{ margin: "8px 0 0" }}>
+              Últimas importações: {imps.map((i) => `${dataBR(i.criado_em)} ${i.arquivo ?? ""} (${i.novos} de ${i.lidos} novos${i.usuario_nome ? `, ${i.usuario_nome}` : ""})`).join(" · ")}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="abas">
+        {ABAS.map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={`/conciliacao?${new URLSearchParams({ ...(k !== "pendente" ? { aba: k } : {}), ...(tipo ? { tipo } : {}) })}`}>{r} ({cont[k as keyof typeof cont].n})</Link>)}
+      </div>
+      <div className="barra">
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {TIPOS.map(([k, r]) => <Link key={k} className={`btn ${tipo === k ? "" : "sec"}`} style={{ padding: "5px 11px", fontSize: 11 }} href={qs({ tipo: k })}>{r}</Link>)}
+        </div>
+      </div>
+
+      <form action={acaoConciliacao}>
+        <input type="hidden" name="aba" value={aba} />
+        <div className="card">
+          {lista.length === 0 ? <p className="muted" style={{ margin: 0 }}>{aba === "pendente" ? "Nada a conciliar. Importe um extrato acima." : "Nenhum lançamento aqui."}</p> : aba === "pendente" ? (<>
+            {editar && (
+              <div className="barra">
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><MarcarSugestoes total={altas} /></div>
+                <button>Dar baixa nas marcadas</button>
+              </div>
+            )}
+            <div className="tabela"><table>
+              <thead><tr>{editar && <th></th>}<th>Data</th><th>No extrato</th><th className="num">Valor</th><th>É o pagamento de</th><th>Confiança</th>{editar && <th></th>}</tr></thead>
+              <tbody>
+                {comSugestao.map(({ l, c, conf }) => (
+                  <tr key={l.id}>
+                    {editar && <td><input type="checkbox" name="marcar" value={l.id} id={`marcar_${l.id}`} data-alta={conf === "alta" ? "1" : "0"} disabled={!c.length} aria-label="Marcar" /></td>}
+                    <td>{dataBR(l.data)}</td>
+                    <td style={{ maxWidth: 320 }}>{l.descricao}</td>
+                    <td className="num"><Valor v={l.valor_centavos} /></td>
+                    <td>
+                      {c.length === 0 ? (
+                        <span className="muted">
+                          Nenhuma {l.valor_centavos > 0 ? "fatura" : "despesa"} em aberto com este valor.{" "}
+                          {l.valor_centavos > 0 ? <Link href="/faturamento">Faturamento</Link> : <Link href="/despesas">Lançar despesa</Link>}
+                        </span>
+                      ) : editar ? (
+                        <EscolhaAlvo id={l.id} padrao={`${c[0].tipo}:${c[0].id}`}>
+                          {c.map((x) => (
+                            <option key={`${x.tipo}:${x.id}`} value={`${x.tipo}:${x.id}`}>
+                              venc. {dataBR(x.vencimento)} · {x.titulo} — {x.detalhe}{x.jaPaga ? " · já baixada" : ""}
+                            </option>
+                          ))}
+                          <option value="">— nenhuma destas —</option>
+                        </EscolhaAlvo>
+                      ) : <span>{c[0].titulo} — {c[0].detalhe}</span>}
+                      {c[0]?.jaPaga && <div className="muted">já estava baixada à mão: só liga ao extrato, sem mudar nada</div>}
+                    </td>
+                    <td>{conf ? <span className={`tag ${CONF[conf][0]}`}>{CONF[conf][1]}</span> : "—"}{c.length > 1 && <div className="muted">{c.length} opções</div>}</td>
+                    {editar && <td><button className="mini sec" name="ignorar" value={l.id}>Ignorar</button></td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+            {editar && <div className="barra" style={{ marginTop: 12, marginBottom: 0 }}><span className="muted">A baixa usa a data do extrato como data de pagamento. Pode ser desfeita na aba Conciliados.</span><button>Dar baixa nas marcadas</button></div>}
+          </>) : (
+            <div className="tabela"><table>
+              <thead><tr><th>Data</th><th>No extrato</th><th className="num">Valor</th><th>{aba === "conciliado" ? "Pagou" : ""}</th><th>Quem</th>{editar && <th></th>}</tr></thead>
+              <tbody>
+                {lista.map((l) => (
+                  <tr key={l.id}>
+                    <td>{dataBR(l.data)}</td>
+                    <td style={{ maxWidth: 320 }}>{l.descricao}</td>
+                    <td className="num"><Valor v={l.valor_centavos} /></td>
+                    <td>{aba === "conciliado" ? <>{alvoDe(db, l)}{!l.baixou && <div className="muted">já estava baixada; só ligada ao extrato</div>}</> : ""}</td>
+                    <td className="muted">{l.usuario_nome ?? "—"}{l.conciliado_em ? ` · ${dataBR(l.conciliado_em)}` : ""}</td>
+                    {editar && <td>{aba === "conciliado"
+                      ? <button className="mini sec" name="desfazer" value={l.id}>Desfazer</button>
+                      : <button className="mini sec" name="restaurar" value={l.id}>Voltar para a conciliar</button>}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          )}
+        </div>
+      </form>
+    </>
+  );
+}

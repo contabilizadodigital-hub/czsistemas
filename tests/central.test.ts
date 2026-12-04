@@ -575,3 +575,71 @@ test("ficha do cliente: financeiro, obrigações, linha do tempo e contato no Za
   const fora = await contatoNoZapflow(db, { id: c, documento: null, telefone: null }, async () => { throw new Error("ECONNREFUSED"); });
   assert.match(fora.erro ?? "", /ECONNREFUSED/);
 });
+
+import { candidatos, conciliar, confianca, desfazer, ignorar, importarExtrato, lancamentos, lerCSV, lerOFX } from "../src/lib/conciliacao.ts";
+
+const OFX = `OFXHEADER:100
+DATA:OFXSGML
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><BANKID>0260<ACCTID>12345-6</BANKACCTFROM>
+<BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261205120000[-3:BRT]<TRNAMT>450.00<FITID>A1<MEMO>PIX RECEBIDO PADARIA PAO BOM LTDA 12345678000190
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261206<TRNAMT>-89.90<FITID>A2<NAME>CONTA LUZ<MEMO>DEBITO AUTOMATICO ENEL
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261206<TRNAMT>-12,50<FITID>A3<MEMO>TARIFA PACOTE
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+
+test("conciliação: lê OFX e CSV de banco", () => {
+  const o = lerOFX(OFX);
+  assert.equal(o.conta, "12345-6");
+  assert.deepEqual(o.linhas.map((l) => [l.data, l.valor_centavos, l.id]), [["2026-12-05", 45000, "A1"], ["2026-12-06", -8990, "A2"], ["2026-12-06", -1250, "A3"]]);
+  assert.equal(o.linhas[1].descricao, "CONTA LUZ · DEBITO AUTOMATICO ENEL");
+
+  const csv = lerCSV(`Extrato conta corrente\nData;Histórico;Valor;Saldo\n01/12/2026;Saldo anterior;;1.000,00\n02/12/2026;"PIX RECEBIDO; MARIA";1.234,56;2.234,56\n03/12/2026;PAGTO BOLETO;-300,00;1.934,56\n`);
+  assert.deepEqual(csv.map((l) => [l.data, l.valor_centavos, l.descricao]), [["2026-12-02", 123456, "PIX RECEBIDO; MARIA"], ["2026-12-03", -30000, "PAGTO BOLETO"]]);
+  const cd = lerCSV(`Data,Descrição,Crédito,Débito\n2026-12-02,TED JOAO,"500,00",\n2026-12-03,ALUGUEL,,"1.500,00"\n`);
+  assert.deepEqual(cd.map((l) => l.valor_centavos), [50000, -150000]);
+  assert.throws(() => lerCSV("a;b\n1;2"), /colunas de data e valor/);
+});
+
+test("conciliação: sugere, dá baixa só no clique, não duplica e desfaz", () => {
+  const db = novo();
+  const cli = (nome: string, doc: string) => Number(db.prepare("INSERT INTO clientes (nome, documento) VALUES (?, ?)").run(nome, doc).lastInsertRowid);
+  const pao = cli("Padaria Pão Bom", "12345678000190"), outra = cli("Oficina Torque", "99888777000166");
+  const fat = db.prepare("INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento) VALUES (?, 2, 'Honorários dez', '2026-12', 45000, '2026-12-05')");
+  const fPao = Number(fat.run(pao).lastInsertRowid), fOutra = Number(fat.run(outra).lastInsertRowid);
+  const luz = Number(db.prepare("INSERT INTO despesas (categoria, descricao, fornecedor, competencia, valor_centavos, vencimento) VALUES ('Infra', 'Energia', 'Enel', '2026-12', 8990, '2026-12-06')").run().lastInsertRowid);
+
+  const r = importarExtrato(db, "extrato.ofx", OFX, "Ana");
+  assert.deepEqual([r.formato, r.lidos, r.novos], ["ofx", 3, 3]);
+  assert.equal(importarExtrato(db, "extrato.ofx", OFX, "Ana").novos, 0, "reimportar não duplica");
+
+  // importar NÃO baixa nada
+  assert.equal((db.prepare("SELECT status FROM faturas WHERE id = ?").get(fPao) as { status: string }).status, "pendente");
+  const [pix, conta, tarifa] = lancamentos(db, "pendente").sort((a, b) => a.id - b.id);
+  assert.equal(pix.valor_centavos, 45000);
+
+  const c = candidatos(db, pix);
+  assert.deepEqual(c.map((x) => x.id), [fPao, fOutra], "o CNPJ no extrato põe a Padaria em primeiro");
+  assert.equal(confianca(c), "alta");
+  const cl = candidatos(db, conta);
+  assert.deepEqual(cl.map((x) => [x.tipo, x.id]), [["despesa", luz]]);
+  assert.deepEqual(candidatos(db, tarifa), []);
+
+  assert.deepEqual(conciliar(db, pix.id, { tipo: "fatura", id: fPao }, "Ana"), { baixou: true });
+  assert.deepEqual({ ...db.prepare("SELECT status, pago_em, forma_pagamento FROM faturas WHERE id = ?").get(fPao) }, { status: "paga", pago_em: "2026-12-05", forma_pagamento: "pix" });
+  assert.throws(() => conciliar(db, pix.id, { tipo: "fatura", id: fOutra }, "Ana"), /já foi conciliado/);
+  assert.throws(() => conciliar(db, conta.id, { tipo: "fatura", id: fOutra }, "Ana"), /Saída/);
+  conciliar(db, conta.id, { tipo: "despesa", id: luz }, "Ana");
+  assert.equal((db.prepare("SELECT status FROM despesas WHERE id = ?").get(luz) as { status: string }).status, "paga");
+  ignorar(db, tarifa.id, "Ana");
+  assert.equal(lancamentos(db, "pendente").length, 0);
+
+  // fatura baixada à mão antes: só liga, e desfazer não mexe nela
+  desfazer(db, pix.id);
+  assert.equal((db.prepare("SELECT status FROM faturas WHERE id = ?").get(fPao) as { status: string }).status, "pendente");
+  db.prepare("UPDATE faturas SET status = 'paga', pago_em = '2026-12-04' WHERE id = ?").run(fPao);
+  const c2 = candidatos(db, pix);
+  assert.ok(c2[0].jaPaga && c2[0].id === fPao);
+  assert.deepEqual(conciliar(db, pix.id, { tipo: "fatura", id: fPao }, "Ana"), { baixou: false });
+  desfazer(db, pix.id);
+  assert.equal((db.prepare("SELECT pago_em FROM faturas WHERE id = ?").get(fPao) as { pago_em: string }).pago_em, "2026-12-04");
+});
