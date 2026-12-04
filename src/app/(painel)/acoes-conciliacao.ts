@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { conciliar, desfazer, ignorar, importarExtrato } from "@/lib/conciliacao";
+import { conciliar, desfazer, ignorar, importarExtrato, lancarComoDespesa } from "@/lib/conciliacao";
 
 function voltar(caminho: string, msg: string): never {
   revalidatePath("/", "layout");
@@ -57,4 +57,18 @@ export async function acaoConciliacao(f: FormData) {
   }
   if (!ok && !erros.length) voltar(destino, "Marque ao menos um lançamento.");
   voltar(destino, `${ok} lançamento(s) conciliado(s), ${baixas} baixa(s) dada(s).${erros.length ? ` Não conciliados: ${erros.join("; ")}.` : ""}`);
+}
+
+/** "Lançar como despesa": cria a despesa já paga com a data e o valor do extrato e concilia o lançamento. */
+export async function lancarDespesaExtrato(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const t = (k: string) => String(f.get(k) ?? "").trim();
+  const tipo = t("tipo");
+  const destino = `/conciliacao${tipo ? `?tipo=${tipo}` : ""}`;
+  try {
+    lancarComoDespesa(getDb(), Number(t("id")), {
+      categoria: t("categoria"), descricao: t("descricao"), fornecedor: t("fornecedor") || null, sistemaId: t("sistema_id") ? Number(t("sistema_id")) : null,
+    }, u.nome);
+  } catch (e) { voltar(destino, `Não foi possível lançar: ${(e as Error).message}`); }
+  voltar(destino, "Despesa lançada (já paga, com a data do extrato) e conciliada.");
 }

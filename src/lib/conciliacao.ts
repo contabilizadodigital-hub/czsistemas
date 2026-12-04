@@ -310,12 +310,15 @@ export function ignorar(db: DB, lancamentoId: number, usuario: string | null) {
   db.prepare(`UPDATE extrato_lancamentos SET situacao = 'ignorado', usuario_nome = ?, conciliado_em = datetime('now') WHERE id = ? AND situacao = 'pendente'`).run(usuario, lancamentoId);
 }
 
-/** Volta o lançamento para pendente; se a baixa foi dada por ele, a fatura/despesa volta a ficar em aberto. */
+/** Volta o lançamento para pendente; se a baixa foi dada por ele, a fatura/despesa volta a ficar em aberto; se a despesa foi criada por ele, ela é apagada. */
 export function desfazer(db: DB, lancamentoId: number) {
   transacao(db, () => {
     const l = db.prepare(`SELECT * FROM extrato_lancamentos WHERE id = ?`).get(lancamentoId) as Lancamento | undefined;
     if (!l) return;
-    if (l.situacao === "conciliado" && l.baixou) {
+    if (l.situacao === "conciliado" && l.baixou === 2 && l.despesa_id) {
+      db.prepare(`UPDATE extrato_lancamentos SET despesa_id = NULL WHERE id = ?`).run(lancamentoId);
+      db.prepare(`DELETE FROM despesas WHERE id = ?`).run(l.despesa_id);
+    } else if (l.situacao === "conciliado" && l.baixou) {
       if (l.fatura_id) db.prepare(`UPDATE faturas SET status = 'pendente', pago_em = NULL WHERE id = ? AND status = 'paga' AND pago_em = ?`).run(l.fatura_id, l.data);
       if (l.despesa_id) db.prepare(`UPDATE despesas SET status = 'a_pagar', pago_em = NULL WHERE id = ? AND status = 'paga' AND pago_em = ?`).run(l.despesa_id, l.data);
     }
@@ -334,4 +337,43 @@ export function alvoDe(db: DB, l: Lancamento): string {
     return d ? `Despesa: ${d.fornecedor ? `${d.fornecedor} — ` : ""}${d.descricao}` : "Despesa removida";
   }
   return "—";
+}
+
+/* ------------------------------------------------------------------ saída sem conta cadastrada -> nova despesa */
+
+const PREFIXOS = /^(pagto|pagamento|pgto|pag|debito automatico|deb\.? aut\.?|compra( com)? cartao( debito| credito)?|compra|pix enviado|pix|ted enviada|ted|doc|boleto|tarifa|transferencia enviada|transf\.?)\b[\s:*-]*/i;
+
+/** Sugestão para o formulário "Lançar como despesa" (a pessoa confere e altera antes de salvar). */
+export function sugestaoDespesa(l: { descricao: string }, categorias: string[]) {
+  const d = semAcento(l.descricao);
+  let fornecedor = l.descricao.split(" · ")[0].trim();
+  for (let i = 0; i < 3; i++) fornecedor = fornecedor.replace(PREFIXOS, "").trim();
+  fornecedor = fornecedor.replace(/\s+\d[\d./-]{6,}\s*$/, "").trim(); // tira CPF/CNPJ/número no fim
+  const achar = (re: RegExp) => categorias.find((c) => re.test(semAcento(c)));
+  const categoria =
+    (/tarifa|iof|juros|anuidade|manutencao conta|cesta|pacote/.test(d) && achar(/banc|tarifa/)) ||
+    (/\b(das|darf|gps|fgts|iss|simples nacional|receita federal)\b/.test(d) && achar(/impost|tribut/)) ||
+    (/google|meta|facebook|instagram|ads\b/.test(d) && achar(/marketing|anunc/)) ||
+    (/aws|amazon web|hostinger|digitalocean|vercel|supabase|locaweb|registro\.br|cloudflare/.test(d) && achar(/infra/)) ||
+    (/salario|folha|pro.?labore|ferias|13/.test(d) && achar(/pessoal/)) ||
+    achar(/^outros/) || categorias[0] || "Outros";
+  return { fornecedor: /^tarifa|^iof/i.test(semAcento(l.descricao)) ? "" : fornecedor.slice(0, 80), descricao: l.descricao.slice(0, 120), categoria };
+}
+
+/** Cria a despesa já paga (data e valor do extrato) e concilia o lançamento com ela. Só no clique. */
+export function lancarComoDespesa(db: DB, lancamentoId: number, d: { categoria: string; descricao: string; fornecedor: string | null; sistemaId: number | null }, usuario: string | null) {
+  return transacao(db, () => {
+    const l = db.prepare(`SELECT * FROM extrato_lancamentos WHERE id = ?`).get(lancamentoId) as Lancamento | undefined;
+    if (!l) throw new Error("Lançamento não encontrado.");
+    if (l.situacao === "conciliado") throw new Error("Este lançamento já foi conciliado.");
+    if (l.valor_centavos >= 0) throw new Error("Só saídas do extrato viram despesa.");
+    if (!d.descricao.trim()) throw new Error("Informe a descrição.");
+    const id = Number(db.prepare(`INSERT INTO despesas (sistema_id, categoria, descricao, fornecedor, competencia, valor_centavos, vencimento, status, pago_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'paga', ?)`).run(d.sistemaId, d.categoria || "Outros", d.descricao.trim().slice(0, 200), d.fornecedor?.trim() || null,
+      l.data.slice(0, 7), -l.valor_centavos, l.data, l.data).lastInsertRowid);
+    // baixou = 2: a despesa nasceu do extrato (desfazer apaga a despesa em vez de reabrir)
+    db.prepare(`UPDATE extrato_lancamentos SET situacao = 'conciliado', despesa_id = ?, baixou = 2, usuario_nome = ?, conciliado_em = datetime('now') WHERE id = ?`)
+      .run(id, usuario, lancamentoId);
+    return id;
+  });
 }
