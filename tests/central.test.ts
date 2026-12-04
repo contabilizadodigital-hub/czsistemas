@@ -484,3 +484,44 @@ test("fechados no ZapFlow: lista, cadastra cliente + assinatura só no clique e 
   assert.equal(depois.leads.length, 0);
   assert.equal(depois.ocultos, 3);
 });
+
+import { buscarOrigens, leituras, montarRelatorio } from "../src/lib/origem.ts";
+
+test("origem dos clientes: agrupa por canal, soma receita das assinaturas e gasto", async () => {
+  const db = novo();
+  db.prepare("UPDATE sistemas SET api_url = 'http://zap/api', api_token = 't' WHERE slug = 'zapflow'").run();
+  const lead = (id: string, canal: string, etapa: string, extra: Record<string, unknown> = {}) =>
+    ({ id, canal, fonte: null, meio: null, campanha: null, etapa, criado_em: "2026-10-01", fechado_em: null, valor_centavos: 0, ...extra });
+  const dados = {
+    leads: [
+      lead("g1", "google_ads", "fechado", { campanha: "contador-sp", fechado_em: "2026-10-11" }),
+      lead("g2", "google_ads", "proposta", { campanha: "contador-sp" }),
+      lead("g3", "google_ads", "perdido"),
+      lead("i1", "referral", "fechado", { valor_centavos: 50000, fechado_em: "2026-10-05" }),
+      lead("m1", "meta_ads", "novo"),
+      lead("d1", "direct", "novo"),
+    ],
+    gastos: [{ canal: "google_ads", gasto_centavos: 120000 }, { canal: "meta_ads", gasto_centavos: 30000 }],
+  };
+  let url = "";
+  const r0 = await buscarOrigens(db, "2026-06-04", async (u: string) => { url = u; return new Response(JSON.stringify({ data: dados })); });
+  assert.equal(url, "http://zap/api/central/origens?de=2026-06-04");
+
+  // g1 virou cliente aqui com assinatura anual de 6.000 (500/mês)
+  const c = Number(db.prepare("INSERT INTO clientes (nome) VALUES ('Cliente Google')").run().lastInsertRowid);
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio) VALUES (?, 2, 'P', 600000, 'anual', '2026-10-15')").run(c);
+  db.prepare("INSERT INTO leads_zapflow (contato_id, situacao, cliente_id) VALUES ('g1', 'cadastrado', ?)").run(c);
+
+  const r = montarRelatorio(db, r0);
+  const g = r.canais.find((x) => x.canal === "google_ads")!;
+  assert.deepEqual([g.leads, g.avancaram, g.fechados, g.perdidos, g.cadastrados, g.receitaMensal, g.gasto, g.diasAteFechar], [3, 2, 1, 1, 1, 50000, 120000, 10]);
+  const i = r.canais.find((x) => x.canal === "referral")!;
+  assert.deepEqual([i.fechados, i.receitaMensal, i.receitaEstimada], [1, 0, 50000]);
+  assert.equal(r.canais[0].canal, "google_ads");
+  assert.equal(r.total.leads, 6);
+  assert.equal(r.campanhas[0].campanha, "contador-sp");
+  const l = leituras(r).join(" | ");
+  assert.match(l, /Google Ads é o canal que mais trouxe receita/);
+  assert.match(l, /Meta Ads.*nenhum cliente fechado/);
+  assert.match(l, /1 lead\(s\) fechado\(s\) ainda sem assinatura/);
+});

@@ -81,6 +81,8 @@ O **ZapFlow** já implementa essas rotas (`zapflow/server/central-bridge.mjs`): 
 
 O ZapFlow também responde `GET {url_base}/central/fechados`: os leads na etapa **Fechado** do funil comercial (`id`, `nome`, `telefone`, `email`, `documento`, `cidade`, `observacao`, `valor_centavos` da proposta aceita ou do negócio, `proposta`, `fechado_em`). A Central só lê essa lista na tela **Fechados no ZapFlow**; o cadastro do cliente e da assinatura é feito à mão, no clique. Essa rota não entra na sincronização.
 
+E `GET {url_base}/central/origens?de=AAAA-MM-DD`: `{ data: { leads: [...], gastos: [...] } }`, com a origem de cada lead criado a partir da data (`canal`, `fonte`, `meio`, `campanha`, `etapa`, `criado_em`, `fechado_em`, `valor_centavos`) e o gasto com anúncios por canal (das métricas de campanha do Rastreamento). A Central usa na tela **Origem dos clientes**. Também só leitura, fora da sincronização.
+
 Para testar sem o Portal real: `npm run portal-mock` e use `http://localhost:4010` / token `teste`.
 
 ---
