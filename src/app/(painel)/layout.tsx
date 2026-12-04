@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Icone } from "@/components/icones";
 import { ItemMenu } from "@/components/menu";
+import { MenuUsuario } from "@/components/acoes";
 import { encerrarSessao, exigirLogin, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { CORES_DESTAQUE, lerConfig } from "@/lib/config";
@@ -54,7 +55,10 @@ export default async function Painel({ children }: { children: React.ReactNode }
               <span className="dot" style={{ background: s.cor }} />{s.nome.split(" (")[0]} ↗
             </a>
           ))}
-          <form action={sair}><button type="submit" className="t-sair">Sair</button></form>
+          <MenuUsuario nome={u.nome} papel={PAPEIS[u.papel].nome} sair={sair} links={[
+            { href: "/conta", rotulo: "Minha conta" },
+            ...(pode(u, "usuarios") ? [{ href: "/usuarios", rotulo: "Usuários e acessos" }] : []),
+          ]} />
         </div>
       </header>
       <nav className="side" aria-label="Menu">
