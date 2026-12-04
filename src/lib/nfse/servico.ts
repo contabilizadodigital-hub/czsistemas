@@ -471,16 +471,20 @@ export function filaParaEmitir(db: DB): { id: number; cliente_id: number; client
 }
 
 /** Números para o Dashboard. Só aparece quando a NFS-e está configurada. */
-export function resumoNotas(db: DB): { configurada: boolean; pagasSemNota: number; rejeitadas: number; semResposta: number; ambiente: Ambiente } {
+export function resumoNotas(db: DB): {
+  configurada: boolean; pagasSemNota: number; rejeitadas: number; semResposta: number; ambiente: Ambiente;
+  /** soma (centavos) das faturas pagas sem nota e das notas rejeitadas/sem resposta, para ordenar os alertas por valor */
+  valorSemNota: number; valorProblema: number;
+} {
   const cfg = lerFiscal(db);
   const configurada = soDigitos(cfg.cnpj).length === 14 && !!certificadoGuardado(db);
-  if (!configurada) return { configurada, pagasSemNota: 0, rejeitadas: 0, semResposta: 0, ambiente: cfg.ambiente };
+  if (!configurada) return { configurada, pagasSemNota: 0, rejeitadas: 0, semResposta: 0, ambiente: cfg.ambiente, valorSemNota: 0, valorProblema: 0 };
   const desde = cfg.fila_desde || mesAtual();
-  const pagas = db.prepare(`SELECT COUNT(*) AS n FROM faturas f WHERE ${naArea("escritorio", "f.sistema_id")} AND f.status = 'paga' AND f.competencia >= ?
-    AND NOT EXISTS (SELECT 1 FROM nfse_notas n WHERE n.fatura_id = f.id AND n.ambiente = ? AND n.status <> 'cancelada')`).get(desde, cfg.ambiente) as { n: number };
-  const st = db.prepare(`SELECT status, COUNT(*) AS n FROM nfse_notas WHERE ambiente = ? AND status IN ('rejeitada','erro') GROUP BY status`).all(cfg.ambiente) as { status: string; n: number }[];
+  const pagas = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(f.valor_centavos), 0) AS v FROM faturas f WHERE ${naArea("escritorio", "f.sistema_id")} AND f.status = 'paga' AND f.competencia >= ?
+    AND NOT EXISTS (SELECT 1 FROM nfse_notas n WHERE n.fatura_id = f.id AND n.ambiente = ? AND n.status <> 'cancelada')`).get(desde, cfg.ambiente) as { n: number; v: number };
+  const st = db.prepare(`SELECT status, COUNT(*) AS n, COALESCE(SUM(valor_centavos), 0) AS v FROM nfse_notas WHERE ambiente = ? AND status IN ('rejeitada','erro') GROUP BY status`).all(cfg.ambiente) as { status: string; n: number; v: number }[];
   return {
-    configurada, ambiente: cfg.ambiente, pagasSemNota: pagas.n,
+    configurada, ambiente: cfg.ambiente, pagasSemNota: pagas.n, valorSemNota: pagas.v, valorProblema: st.reduce((t, x) => t + x.v, 0),
     rejeitadas: st.find((s) => s.status === "rejeitada")?.n ?? 0, semResposta: st.find((s) => s.status === "erro")?.n ?? 0,
   };
 }
