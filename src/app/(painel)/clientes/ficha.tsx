@@ -18,7 +18,7 @@ export function formatarDoc(d: string | null) {
   return d;
 }
 
-const ICONE: Record<Evento["tipo"], string> = { cadastro: "●", assinatura: "◆", pagamento: "$", cobranca: "✆", obrigacao: "✓", zapflow: "↗" };
+const ICONE: Record<Evento["tipo"], string> = { cadastro: "●", assinatura: "◆", pagamento: "$", cobranca: "✆", obrigacao: "✓", documento: "▤", zapflow: "↗" };
 const PROPOSTA: Record<string, string> = { draft: "rascunho", sent: "enviada", accepted: "aceita", rejected: "recusada" };
 
 /**

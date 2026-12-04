@@ -31,10 +31,16 @@ export type Configuracoes = {
   pix_cidade: string;
   cobranca_dias_antes: number;    // a lista de cobrança mostra o que vence nos próximos N dias
   cobranca_modelos: ModelosCobranca;
+  documentos_prazo_dia: number;   // até que dia do mês o cliente deve mandar os documentos
+  documentos_modelo: string;      // mensagem de pedido de documentos (tela Documentos)
 };
 
 /** Textos padrão da tela Cobrança (editáveis lá). */
 export type ModelosCobranca = { lembrete: string; hoje: string; atraso: string };
+
+/** Texto padrão do pedido de documentos (editável na tela Documentos). */
+export const MODELO_DOCUMENTOS =
+  "Olá, {nome}! Tudo bem? Para fecharmos a contabilidade de {referencia}, precisamos destes documentos até {prazo}:\n\n{lista}\n\nPode mandar por aqui mesmo. Obrigado!";
 
 export const MODELOS_PADRAO: ModelosCobranca = {
   lembrete: "Olá, {nome}! Tudo bem? Passando para lembrar que a fatura de {descricao}, no valor de {valor}, vence em {vencimento}.{pix}\n\nQualquer dúvida, estou à disposição.",
@@ -75,6 +81,8 @@ export const PADRAO: Configuracoes = {
   pix_cidade: "",
   cobranca_dias_antes: 3,
   cobranca_modelos: MODELOS_PADRAO,
+  documentos_prazo_dia: 5,
+  documentos_modelo: MODELO_DOCUMENTOS,
 };
 
 export function garantirTabela(db: DB) {
