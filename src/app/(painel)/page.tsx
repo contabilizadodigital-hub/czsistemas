@@ -14,6 +14,7 @@ import { Aviso } from "@/components/ui";
 import { carteiraPorRegime, concentracao, equilibrio, inadimplenciaPorIdade, movimento, rentabilidade } from "@/lib/analise";
 import { lerCache } from "@/lib/crescimento";
 import { diagnosticoFinanceiro } from "@/lib/diagnostico";
+import { pendenciasCadastro } from "@/lib/cadastro";
 import { PainelAtrasos, PainelConcentracao, PainelEquilibrio, PainelRegime } from "@/components/analise";
 
 /** "há 4 min", "há 2 h", "em 01/12". */
@@ -72,7 +73,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const atrasos = inadimplenciaPorIdade(db);
   const cfg = todasConfig(db);
   const cresc = lerCache(db, "30d");
-  const rent = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct });
+  const cadastro = pendenciasCadastro(db, cfg.horas_padrao_regime);
+  const rent = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct, horasPadrao: cfg.horas_padrao_regime });
   // "Precisa de atenção": o que pede ação hoje, do mais urgente ao menos
   const atencao: { chave: string; href: string; nome: string; motivo: string; valor: string; tom?: "neg" }[] = [
     ...atrasos.clientes.slice(0, 5).map((c) => ({ chave: `a${c.cliente_id}`, href: `/clientes?id=${c.cliente_id}`, nome: c.nome,
@@ -113,6 +115,21 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         <Kpi rot="Saldo projetado em 6 meses" val={brl(proj.at(-1)!.saldo)} tom={proj.at(-1)!.saldo >= 0 ? "pos" : "neg"}
              det="Cenário base" />
       </div>
+
+      {cadastro.length > 0 && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="barra" style={{ marginBottom: 6 }}>
+            <h2 style={{ margin: 0 }}>Completar cadastro</h2>
+            <Link className="btn mini sec" href="/clientes?falta=regime">Resolver em lote</Link>
+          </div>
+          <p className="muted" style={{ marginTop: 0 }}>Sem esses dados, Obrigações, Cobrança, Rentabilidade e a nota fiscal ficam vazias ou incompletas.</p>
+          <ul className="lista-cadastro">
+            {cadastro.map((i) => (
+              <li key={i.chave}><Link href={i.href}><strong>{i.qtd}</strong> {i.qtd === 1 ? "cliente" : "clientes"} {i.rotulo} →</Link></li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>Precisa de atenção</h2>
