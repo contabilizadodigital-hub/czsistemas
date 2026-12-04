@@ -744,3 +744,72 @@ test("uso individual: com uma pessoa só, sem nomes na linha do tempo", () => {
   db.prepare("UPDATE usuarios SET ativo = 0 WHERE email = 'bia@x'").run();
   assert.equal(temEquipe(db), false, "usuário desativado não conta");
 });
+
+import {
+  adiarReajuste, aplicarReajuste, cancelarAdiamento, desfazerReajuste, listaReajustes, montarAviso, registrarAviso, valorNaCompetencia, valorSugerido,
+} from "../src/lib/reajuste.ts";
+import { MODELO_REAJUSTE } from "../src/lib/config.ts";
+
+test("reajuste anual: lista, aviso, aplicar a partir de um mês, adiar e desfazer", () => {
+  const db = novo();
+  assert.equal(valorSugerido(45000, 4.5), 47000); // 470,25 -> 470,00
+  assert.equal(valorSugerido(45000, 0), 45000);
+  assert.equal(valorSugerido(1990, 4.5), 2080, "abaixo de R$ 100 fica nos centavos");
+  assert.match(montarAviso(MODELO_REAJUSTE, { cliente: "A", documento: null, plano: "P", valor: 1990 }, 2500, "2027-01", "IPCA", 4.5), /\(25,63%\)/, "valor diferente do índice: mostra o aumento de fato");
+
+  const cli = Number(db.prepare("INSERT INTO clientes (nome, documento, telefone) VALUES ('Padaria Pão Bom', '12345678000190', '11987654321')").run().lastInsertRowid);
+  const nova = Number(db.prepare("INSERT INTO clientes (nome) VALUES ('Cliente Novo')").run().lastInsertRowid);
+  const ass = Number(db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, 2, 'Simples', 45000, 'mensal', 10, '2025-06-01')").run(cli).lastInsertRowid);
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio) VALUES (?, 2, 'MEI', 20000, 'mensal', '2026-09-01')").run(nova);
+  const site = Number(db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio, externo_id) VALUES (?, 1, 'Portal', 9900, 'mensal', '2025-01-01', 'ext-1')").run(cli).lastInsertRowid);
+  gerarFaturasDoMes(db, "2026-12");
+  gerarFaturasDoMes(db, "2027-01");
+
+  let l = listaReajustes(db, "2026-12-04", 4.5);
+  const p = l.find((x) => x.assinatura_id === ass)!;
+  assert.deepEqual([p.situacao, p.meses, p.sugerido, p.desde], ["reajustar", 18, 47000, "2025-06"]);
+  assert.equal(l.find((x) => x.plano === "MEI")!.situacao, "em_dia");
+
+  const txt = montarAviso(MODELO_REAJUSTE, p, 47000, "2027-01", "IPCA", 4.5);
+  assert.match(txt, /^Olá, Padaria Pão Bom!/);
+  assert.match(txt, /IPCA acumulado dos últimos 12 meses \(4,5%\)/);
+  assert.match(txt, /A partir de janeiro de 2027, o valor passa de R\$\s?450,00 para R\$\s?470,00/);
+
+  registrarAviso(db, ass, 47000, "Dono");
+  assert.ok(listaReajustes(db, "2026-12-04", 4.5).find((x) => x.assinatura_id === ass)!.avisadoEm);
+
+  // aplicar a partir de fevereiro: dezembro e janeiro (já gerados) ficam; fevereiro em diante sai com o novo
+  assert.throws(() => aplicarReajuste(db, ass, 45000, "2027-02", "IPCA", "Dono"), /igual ao atual/);
+  const r = aplicarReajuste(db, ass, 47000, "2027-02", "IPCA", "Dono");
+  assert.deepEqual([r.alterouValor, r.faturas], [true, 0]);
+  assert.equal(valorNaCompetencia(db, { id: ass, valor_centavos: 47000 }, "2027-01"), 45000);
+  gerarFaturasDoMes(db, "2027-02");
+  const v = (c: string) => (db.prepare("SELECT valor_centavos FROM faturas WHERE assinatura_id = ? AND competencia = ?").get(ass, c) as { valor_centavos: number }).valor_centavos;
+  assert.deepEqual([v("2026-12"), v("2027-01"), v("2027-02")], [45000, 45000, 47000]);
+  assert.equal(listaReajustes(db, "2026-12-04", 4.5).find((x) => x.assinatura_id === ass)!.situacao, "em_dia");
+
+  // desfazer volta o valor e a fatura pendente que já tinha saído com o novo
+  const id = (db.prepare("SELECT id FROM reajustes WHERE situacao = 'aplicado'").get() as { id: number }).id;
+  desfazerReajuste(db, id);
+  assert.equal((db.prepare("SELECT valor_centavos FROM assinaturas WHERE id = ?").get(ass) as { valor_centavos: number }).valor_centavos, 45000);
+  assert.equal(v("2027-02"), 45000);
+
+  // aplicar com faturas futuras já geradas: atualiza as pendentes da competência em diante
+  assert.equal(aplicarReajuste(db, ass, 47000, "2027-01", "IPCA", "Dono").faturas, 2);
+  assert.deepEqual([v("2026-12"), v("2027-01"), v("2027-02")], [45000, 47000, 47000]);
+
+  // assinatura do site: só registra (a sincronização é dona do valor)
+  const rs = aplicarReajuste(db, site, 10500, "2027-01", "IPCA", "Dono");
+  assert.equal(rs.alterouValor, false);
+  assert.equal((db.prepare("SELECT valor_centavos FROM assinaturas WHERE id = ?").get(site) as { valor_centavos: number }).valor_centavos, 9900);
+  assert.equal(listaReajustes(db, "2026-12-04", 4.5).find((x) => x.assinatura_id === site)!.situacao, "em_dia");
+
+  // adiar tira da lista até a data; cancelar volta
+  const outra = Number(db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio) VALUES (?, 2, 'Folha', 30000, 'mensal', '2025-01-01')").run(nova).lastInsertRowid);
+  adiarReajuste(db, outra, "2027-03", "pediu para março", "Dono");
+  l = listaReajustes(db, "2026-12-04", 4.5);
+  assert.deepEqual([l.find((x) => x.assinatura_id === outra)!.situacao, l.find((x) => x.assinatura_id === outra)!.adiadoMotivo], ["adiado", "pediu para março"]);
+  assert.equal(listaReajustes(db, "2027-03-02", 4.5).find((x) => x.assinatura_id === outra)!.situacao, "reajustar", "na data volta");
+  cancelarAdiamento(db, outra);
+  assert.equal(listaReajustes(db, "2026-12-04", 4.5).find((x) => x.assinatura_id === outra)!.situacao, "reajustar");
+});

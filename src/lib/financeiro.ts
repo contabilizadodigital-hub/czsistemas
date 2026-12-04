@@ -1,4 +1,5 @@
 import type { DB } from "./db.ts";
+import { valorNaCompetencia } from "./reajuste.ts";
 import { transacao } from "./db.ts";
 import {
   cobraNoMes, dentroDoPeriodo, hoje, somarMeses, valorMensal, vencimentoNoMes,
@@ -53,7 +54,7 @@ export function gerarFaturasDoMes(db: DB, competencia: string): number {
       if (!cobraNoMes(a, competencia)) continue;
       const r = ins.run(
         a.cliente_id, a.sistema_id, a.id, `${a.sistema_nome} — ${a.plano}`,
-        competencia, a.valor_centavos, vencimentoNoMes(competencia, a.dia_vencimento)
+        competencia, valorNaCompetencia(db, a, competencia), vencimentoNoMes(competencia, a.dia_vencimento)
       );
       criadas += Number(r.changes);
     }

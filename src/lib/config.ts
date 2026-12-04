@@ -33,6 +33,7 @@ export type Configuracoes = {
   cobranca_modelos: ModelosCobranca;
   documentos_prazo_dia: number;   // até que dia do mês o cliente deve mandar os documentos
   documentos_modelo: string;      // mensagem de pedido de documentos (tela Documentos)
+  reajuste_modelo: string;        // aviso de reajuste (tela Reajustes)
 };
 
 /** Textos padrão da tela Cobrança (editáveis lá). */
@@ -41,6 +42,10 @@ export type ModelosCobranca = { lembrete: string; hoje: string; atraso: string }
 /** Texto padrão do pedido de documentos (editável na tela Documentos). */
 export const MODELO_DOCUMENTOS =
   "Olá, {nome}! Tudo bem? Para fecharmos a contabilidade de {referencia}, precisamos destes documentos até {prazo}:\n\n{lista}\n\nPode mandar por aqui mesmo. Obrigado!";
+
+/** Texto padrão do aviso de reajuste (editável na tela Reajustes). */
+export const MODELO_REAJUSTE =
+  "Olá, {nome}! Tudo bem? Passando para avisar que, como previsto no contrato, o honorário de {plano} será reajustado pelo {indice} acumulado dos últimos 12 meses ({percentual}).\n\nA partir de {mes}, o valor passa de {valor_atual} para {valor_novo}.\n\nQualquer dúvida, estou à disposição. Obrigado pela parceria!";
 
 export const MODELOS_PADRAO: ModelosCobranca = {
   lembrete: "Olá, {nome}! Tudo bem? Passando para lembrar que a fatura de {descricao}, no valor de {valor}, vence em {vencimento}.{pix}\n\nQualquer dúvida, estou à disposição.",
@@ -83,6 +88,7 @@ export const PADRAO: Configuracoes = {
   cobranca_modelos: MODELOS_PADRAO,
   documentos_prazo_dia: 5,
   documentos_modelo: MODELO_DOCUMENTOS,
+  reajuste_modelo: MODELO_REAJUSTE,
 };
 
 export function garantirTabela(db: DB) {
