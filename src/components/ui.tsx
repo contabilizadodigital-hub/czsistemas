@@ -1,3 +1,4 @@
+import { BotaoConfirmar } from "./acoes";
 import { brl, nomeMes } from "@/lib/util";
 
 export function Aviso({ msg }: { msg?: string }) {
@@ -122,9 +123,11 @@ export function SeletorMes({ caminho, competencia, extra }: { caminho: string; c
 }
 
 /** Um formulário por ação: o status vai num campo oculto (não depende do botão "submitter"). */
-export function AcaoStatus({ action, id, status, rotulo, voltar, classe = "mini", extra, children }: {
+export function AcaoStatus({ action, id, status, rotulo, voltar, classe = "mini", extra, children, confirmar }: {
   action: (f: FormData) => Promise<void>; id: number; status: string; rotulo: string;
   voltar?: string; classe?: string; extra?: Record<string, string | number>; children?: React.ReactNode;
+  /** ações que cancelam ou desfazem: pede confirmação numa janela antes de enviar */
+  confirmar?: { titulo: string; texto: React.ReactNode; botao?: string };
 }) {
   return (
     <form action={action} className="acoes">
@@ -133,7 +136,9 @@ export function AcaoStatus({ action, id, status, rotulo, voltar, classe = "mini"
       {voltar && <input type="hidden" name="voltar" value={voltar} />}
       {extra && Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {children}
-      <button className={classe} type="submit">{rotulo}</button>
+      {confirmar
+        ? <BotaoConfirmar rotulo={rotulo} classe={classe} titulo={confirmar.titulo} texto={confirmar.texto} confirmar={confirmar.botao} />
+        : <button className={classe} type="submit">{rotulo}</button>}
     </form>
   );
 }
