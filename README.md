@@ -33,6 +33,7 @@ Desenvolvimento só da Central: `npm run dev`. Dados de demonstração: `npm run
 | **Obrigações** | Quadro de obrigações por cliente (DAS, PGDAS-D, folha, FGTS, DCTFWeb, Reinf, PIS/COFINS, ECD, ECF, IRPF…). Você marca quais obrigações cada cliente tem, gera as tarefas do mês com um clique e marca o andamento, com responsável, prazo e observação. Nada é transmitido ou concluído sozinho. Os prazos padrão são uma referência e podem ser ajustados. |
 | **Faturamento** | Faturas de todos os sistemas por mês; gera as cobranças das assinaturas sem duplicar; fatura avulsa; baixa e cancelamento. |
 | **Cobrança** | Lista do que está atrasado, vence hoje ou vence nos próximos dias, com a mensagem pronta e o Pix copia e cola da fatura. Nada é automático: você revisa, abre no WhatsApp, envia e registra o contato; a baixa continua manual. Chave Pix e textos em **Cobrança → Configurações da cobrança**. |
+| **Fechados no ZapFlow** | Lista os leads que estão na etapa “Fechado” do funil do ZapFlow e ainda não são clientes. Você confere os dados, escolhe plano, valor e vencimento e clica para criar o cliente e a assinatura (se já existir cliente com o mesmo CPF/CNPJ, a assinatura vai para ele). Opcional: marcar as obrigações do regime. |
 | **Despesas** | Lançamentos por sistema ou da empresa, por categoria; despesas fixas lançadas mês a mês; contas a pagar vindas do ZapFlow. |
 | **Projeção** | Fluxo de caixa de 1 a 36 meses, cenários pessimista/base/otimista e alerta de caixa negativo. |
 | **Clientes** | Base unificada dos clientes de todos os sistemas, receita por cliente e histórico. |
@@ -87,6 +88,9 @@ Na Central: **Integrações → Site do escritório → Conectar site → Baixar
 | Contratos de cliente recorrentes | Assinaturas (entram na receita recorrente e na projeção) |
 | Contas a receber | Faturas (vendas sem contato vão para "Vendas avulsas (ZapFlow)") |
 | Contas a pagar | Despesas do sistema ZapFlow |
+| Leads na etapa “Fechado” | Tela **Fechados no ZapFlow** (cadastro manual como cliente do escritório) |
+
+No ZapFlow, **Consulta → Nichos → Escritório contábil** traz o playbook do escritório: de onde vêm os leads, o funil (Novo lead → Diagnóstico → Reunião → Proposta enviada → Fechado → Perdido) e o botão **Usar estas etapas no meu funil**. Em Propostas há o modelo **Proposta de Honorários Contábeis**.
 
 O token do ZapFlow só dá leitura às rotas `/api/central/*`. O ZapFlow é open source (licença MIT, em `zapflow/LICENSE`).
 

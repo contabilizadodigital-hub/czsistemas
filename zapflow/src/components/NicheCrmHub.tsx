@@ -7,6 +7,8 @@ type Props = {
   catalog: ApiCatalogItem[];
   onOpenModule: (moduleId: string) => void;
   onFocusNicheApis: (nicheId: string) => void;
+  /** chamado depois de aplicar as etapas de um playbook ao funil (para recarregar os dados) */
+  onStagesApplied?: () => void | Promise<void>;
 };
 
 const MODULE_TAB: Record<string, string> = {
@@ -21,7 +23,35 @@ const MODULE_TAB: Record<string, string> = {
   agents: 'agents',
 };
 
-export function NicheCrmHub({ playbooks, catalog, onOpenModule, onFocusNicheApis }: Props) {
+export function NicheCrmHub({ playbooks, catalog, onOpenModule, onFocusNicheApis, onStagesApplied }: Props) {
+  const [aplicando, setAplicando] = useState(false);
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  /** Só quando a pessoa clica e confirma: troca as etapas do funil comercial pelas do playbook. */
+  const aplicarEtapas = async (p: NichePlaybook) => {
+    if (!p.funnel?.length) return;
+    const lista = p.funnel.map((s) => s.label).join(' → ');
+    if (!window.confirm(`Trocar as etapas do Funil comercial por estas?\n\n${lista}\n\nOs leads continuam onde estão. Etapas atuais que ainda têm leads são mantidas no fim.`)) return;
+    setAplicando(true);
+    setAviso(null);
+    try {
+      const r = await fetch('/api/settings/stages/playbook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: p.id }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || `Erro ${r.status}`);
+      const extra = (j.mantidas || []).length ? ` Mantidas por ainda terem leads: ${j.mantidas.map((m: { label: string }) => m.label).join(', ')}.` : '';
+      setAviso({ ok: true, texto: `Funil atualizado com as etapas de ${p.name}.${extra}` });
+      await onStagesApplied?.();
+    } catch (e) {
+      setAviso({ ok: false, texto: `Não foi possível aplicar: ${(e as Error).message}` });
+    } finally {
+      setAplicando(false);
+    }
+  };
+
   const [activeId, setActiveId] = useState(playbooks[0]?.id || 'loja');
   const active = useMemo(
     () => playbooks.find((p) => p.id === activeId) || playbooks[0],
@@ -121,9 +151,19 @@ export function NicheCrmHub({ playbooks, catalog, onOpenModule, onFocusNicheApis
                 </span>
               ))}
             </div>
-            <button className="btn" type="button" style={{ marginTop: 12 }} onClick={() => onOpenModule('kanban')}>
-              Abrir Funil <ArrowUpRight size={14} />
-            </button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+              <button className="btn" type="button" onClick={() => onOpenModule('kanban')}>
+                Abrir Funil <ArrowUpRight size={14} />
+              </button>
+              {active.funnel?.length ? (
+                <button className="btn" type="button" disabled={aplicando} onClick={() => aplicarEtapas(active)}>
+                  {aplicando ? 'Aplicando…' : 'Usar estas etapas no meu funil'}
+                </button>
+              ) : null}
+            </div>
+            {aviso && (
+              <p style={{ margin: '8px 0 0', fontSize: 12.5, color: aviso.ok ? 'var(--ok, #16a34a)' : 'var(--perigo, #dc2626)' }}>{aviso.texto}</p>
+            )}
           </div>
         </div>
 

@@ -15,10 +15,42 @@ export const CRM_MODULES = [
   { id: 'agents', label: 'Agentes & APIs', blurb: 'Ferramentas conectadas ao CRM' },
 ];
 
-/** @typedef {{ id: string, name: string, color: string, promise: string, tracking: string[], stages: string[], modules: string[], apis: string[], kpis: string[], enrichment: string[] }} NichePlaybook */
+/** @typedef {{ id: string, name: string, color: string, promise: string, tracking: string[], stages: string[], funnel?: {id: string, label: string}[], modules: string[], apis: string[], kpis: string[], enrichment: string[] }} NichePlaybook */
 
 /** @type {NichePlaybook[]} */
 export const NICHE_PLAYBOOKS = [
+  {
+    id: 'contabilidade',
+    name: 'Escritório contábil',
+    color: '#8b5cf6',
+    promise: 'Lead → diagnóstico (porte e regime) → reunião → proposta de honorários → fechado → cliente e assinatura na Central',
+    tracking: [
+      'Google Ads (busca: “contador [cidade]”, “abrir empresa”, “contabilidade para MEI”)',
+      'Google Meu Negócio (ligações e cliques no WhatsApp)',
+      'Indicação de cliente (link com UTM medium=indicacao)',
+      'Conteúdo no Instagram / site com link rastreado para o WhatsApp',
+      'Parcerias (advogados, bancos, sindicatos) com UTM medium=parceiro',
+    ],
+    stages: ['Novo lead', 'Diagnóstico', 'Reunião', 'Proposta enviada', 'Fechado', 'Perdido'],
+    // ids compatíveis com o funil padrão (novo, qualificacao, reuniao, proposta, fechado): aplicar não deixa lead sem etapa
+    funnel: [
+      { id: 'novo', label: 'Novo lead' },
+      { id: 'qualificacao', label: 'Diagnóstico (porte e regime)' },
+      { id: 'reuniao', label: 'Reunião' },
+      { id: 'proposta', label: 'Proposta enviada' },
+      { id: 'fechado', label: 'Fechado' },
+      { id: 'perdido', label: 'Perdido' },
+    ],
+    modules: ['tracking', 'customers', 'inbox', 'kanban', 'meetings', 'cash'],
+    apis: ['cat_cnpj', 'cat_receitaws', 'cat_cep', 'cat_ddd', 'cat_feriados', 'cat_bcb_ipca'],
+    kpis: ['Custo por lead', 'Lead → reunião', 'Proposta → fechado', 'Honorário médio', 'Tempo até fechar'],
+    enrichment: [
+      'CNPJ: razão social, CNAE, porte e situação na Receita',
+      'Regime tributário e faturamento aproximado (diagnóstico)',
+      'Nº de funcionários (folha) e notas emitidas por mês',
+      'IPCA para o reajuste anual do honorário',
+    ],
+  },
   {
     id: 'advogado',
     name: 'Advocacia',

@@ -32,7 +32,7 @@ import { generatePixCharge } from './pix.mjs';
 import { AUDIO_DIR, getVoiceConfig, getVoiceStudioStatus, synthesizeSpeech } from './voice.mjs';
 import { PUBLIC_API_CATALOG, enrichApiCatalog, getPublicApiAuditSummary } from './api-catalog.mjs';
 import { validateCatalogPayload } from './intel/catalog-runtime.mjs';
-import { playbooksForBootstrap, CRM_MODULES } from './niche-playbooks.mjs';
+import { playbooksForBootstrap, getPlaybook, CRM_MODULES } from './niche-playbooks.mjs';
 import { consultQuery, CONSULT_SUGGESTIONS, getMindMap, applyConsultAction } from './consult.mjs';
 import { registerTrackingRoutes } from './tracking.mjs';
 import { registerSystemRoutes, readSystemConfig } from './garimpo-system.mjs';
@@ -43,7 +43,7 @@ import { computeFinancialOverview, syncLegacyExpenseToFinance, syncOrderToFinanc
 import { registerCatalogV3Routes } from './catalog-routes-v3.mjs';
 import { applyOrderStockLifecycle, createCatalogProduct } from './catalog-v3.mjs';
 import { computeUnifiedMetrics } from './metrics-unified.mjs';
-import { listKanbanHistory, moveKanbanCard, recordKanbanHistory, updateBoardStages } from './kanban.mjs';
+import { applyPlaybookStages, listKanbanHistory, moveKanbanCard, recordKanbanHistory, updateBoardStages } from './kanban.mjs';
 import { fetchGitHubSkill } from './agent-skills.mjs';
 import { createAgentUpdateHandler } from './agent-update.mjs';
 import { getGoogleCalendarStatus, listMeetingsDetailed, registerGoogleCalendarRoutes } from './google-calendar.mjs';
@@ -396,6 +396,17 @@ app.post('/api/settings/packs', (req, res) => {
   const activePacks = Array.isArray(req.body?.activePacks) ? req.body.activePacks : [];
   setSetting('active_packs', activePacks);
   res.json({ ok: true, activePacks });
+});
+
+app.post('/api/settings/stages/playbook', (req, res) => {
+  try {
+    const pb = getPlaybook(String(req.body?.id || ''));
+    if (!pb) return res.status(404).json({ ok: false, error: 'Playbook não encontrado.' });
+    const r = applyPlaybookStages(pb.funnel);
+    res.json({ ok: true, stages: r.stages, mantidas: r.mantidas });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ ok: false, error: err.message });
+  }
 });
 
 app.post('/api/settings/stages', (req, res) => {

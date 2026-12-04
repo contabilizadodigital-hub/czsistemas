@@ -222,9 +222,9 @@ export function processarWebhook(db: DB, sistema: Sistema, corpo: string, assina
 
 /* ------------------------------ Pull ------------------------------ */
 
-type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
+export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-async function buscarLista(sistema: Sistema, recurso: string, f: Fetcher, opcional = false): Promise<Obj[] | null> {
+export async function buscarLista(sistema: Sistema, recurso: string, f: Fetcher, opcional = false): Promise<Obj[] | null> {
   // URL com {recurso} (ex.: site PHP: .../central.php?recurso={recurso}) ou base + /central/{recurso}
   const url = sistema.api_url!.includes("{recurso}")
     ? sistema.api_url!.replace("{recurso}", recurso)

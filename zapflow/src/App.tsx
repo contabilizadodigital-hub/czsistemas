@@ -2453,6 +2453,7 @@ export default function App() {
                     setApiNicheFilter(nicheId);
                     setAgentsSubTab('biblioteca');
                   }}
+                  onStagesApplied={() => loadBootstrap()}
                 />
               )}
 
