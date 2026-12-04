@@ -643,3 +643,28 @@ test("conciliação: sugere, dá baixa só no clique, não duplica e desfaz", ()
   desfazer(db, pix.id);
   assert.equal((db.prepare("SELECT pago_em FROM faturas WHERE id = ?").get(fPao) as { pago_em: string }).pago_em, "2026-12-04");
 });
+
+import { lancarComoDespesa, sugestaoDespesa } from "../src/lib/conciliacao.ts";
+
+test("conciliação: lançar saída do extrato como despesa (e desfazer apaga)", () => {
+  const db = novo();
+  const cats = ["Infraestrutura", "Impostos", "Marketing", "Bancárias", "Outros"];
+  assert.deepEqual(sugestaoDespesa({ descricao: "TARIFA PACOTE SERVICOS" }, cats), { fornecedor: "", descricao: "TARIFA PACOTE SERVICOS", categoria: "Bancárias" });
+  assert.equal(sugestaoDespesa({ descricao: "PAGTO HOSTINGER INTERNATIONAL" }, cats).fornecedor, "HOSTINGER INTERNATIONAL");
+  assert.equal(sugestaoDespesa({ descricao: "PAGTO HOSTINGER INTERNATIONAL" }, cats).categoria, "Infraestrutura");
+  assert.equal(sugestaoDespesa({ descricao: "PIX ENVIADO GRAFICA RAPIDA 12345678000190" }, cats).fornecedor, "GRAFICA RAPIDA");
+  assert.equal(sugestaoDespesa({ descricao: "PIX ENVIADO GRAFICA RAPIDA" }, cats).categoria, "Outros");
+  assert.equal(sugestaoDespesa({ descricao: "PAGAMENTO DARF RECEITA FEDERAL" }, cats).categoria, "Impostos");
+
+  importarExtrato(db, "e.ofx", OFX, "Ana");
+  const [pix, , tarifa] = lancamentos(db, "pendente").sort((a, b) => a.id - b.id);
+  assert.throws(() => lancarComoDespesa(db, pix.id, { categoria: "Outros", descricao: "x", fornecedor: null, sistemaId: null }, "Ana"), /Só saídas/);
+  const id = lancarComoDespesa(db, tarifa.id, { categoria: "Bancárias", descricao: "Tarifa pacote", fornecedor: null, sistemaId: null }, "Ana");
+  assert.deepEqual({ ...db.prepare("SELECT categoria, competencia, valor_centavos, vencimento, status, pago_em FROM despesas WHERE id = ?").get(id) },
+    { categoria: "Bancárias", competencia: "2026-12", valor_centavos: 1250, vencimento: "2026-12-06", status: "paga", pago_em: "2026-12-06" });
+  assert.ok(lancamentos(db, "conciliado").some((l) => l.id === tarifa.id && l.despesa_id === id && l.baixou === 2));
+  assert.throws(() => lancarComoDespesa(db, tarifa.id, { categoria: "Bancárias", descricao: "de novo", fornecedor: null, sistemaId: null }, "Ana"), /já foi conciliado/);
+  desfazer(db, tarifa.id);
+  assert.equal(db.prepare("SELECT 1 FROM despesas WHERE id = ?").get(id), undefined);
+  assert.ok(lancamentos(db, "pendente").some((l) => l.id === tarifa.id));
+});

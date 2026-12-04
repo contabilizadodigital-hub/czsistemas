@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { alvoDe, candidatos, confianca, contagem, lancamentos, ultimasImportacoes } from "@/lib/conciliacao";
+import { alvoDe, candidatos, confianca, contagem, lancamentos, sugestaoDespesa, ultimasImportacoes } from "@/lib/conciliacao";
+import { lerConfig } from "@/lib/config";
 import { pode } from "@/lib/usuarios";
 import { brl, dataBR } from "@/lib/util";
 import { Aviso, Kpi } from "@/components/ui";
 import { EscolhaAlvo, MarcarSugestoes } from "@/components/conciliacao";
-import { acaoConciliacao, importarArquivoExtrato } from "../acoes-conciliacao";
+import { acaoConciliacao, importarArquivoExtrato, lancarDespesaExtrato } from "../acoes-conciliacao";
 
-type SP = Promise<{ aba?: string; tipo?: string; msg?: string }>;
+type SP = Promise<{ aba?: string; tipo?: string; msg?: string; lancar?: string }>;
 const ABAS: [string, string][] = [["pendente", "A conciliar"], ["conciliado", "Conciliados"], ["ignorado", "Ignorados"]];
 const TIPOS: [string, string][] = [["", "Entradas e saídas"], ["entradas", "Só entradas"], ["saidas", "Só saídas"]];
 const CONF: Record<string, [string, string]> = { alta: ["ok", "alta"], media: ["warn", "média"], baixa: ["bad", "baixa"] };
@@ -34,6 +35,10 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
   }) : [];
   const altas = comSugestao.filter((x) => x.conf === "alta").length;
   const imps = ultimasImportacoes(db);
+  const aLancar = editar && aba === "pendente" && sp.lancar ? comSugestao.find((x) => String(x.l.id) === sp.lancar && x.l.valor_centavos < 0)?.l : undefined;
+  const categorias = aLancar ? lerConfig(db, "categorias_despesa") : [];
+  const sug = aLancar ? sugestaoDespesa(aLancar, categorias) : null;
+  const sistemas = aLancar ? (db.prepare(`SELECT id, nome FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string }[]) : [];
   const qs = (k: Record<string, string>) => {
     const p = new URLSearchParams({ ...(aba !== "pendente" ? { aba } : {}), ...(tipo ? { tipo } : {}), ...k });
     for (const [a, b] of [...p.entries()]) if (!b) p.delete(a);
@@ -85,6 +90,28 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
         </div>
       </div>
 
+      {aLancar && sug && (
+        <div className="card" style={{ marginBottom: 16, borderColor: "rgba(99,102,241,.35)" }}>
+          <div className="barra" style={{ marginBottom: 8 }}>
+            <div>
+              <h2 style={{ marginBottom: 2 }}>Lançar como despesa</h2>
+              <p className="muted" style={{ margin: 0 }}>{dataBR(aLancar.data)} · {aLancar.descricao} · <Valor v={aLancar.valor_centavos} /></p>
+            </div>
+            <Link className="btn sec" href={qs({ lancar: "" })}>Fechar</Link>
+          </div>
+          <form action={lancarDespesaExtrato} className="linha">
+            <input type="hidden" name="id" value={aLancar.id} />
+            <input type="hidden" name="tipo" value={tipo} />
+            <label>Descrição<input name="descricao" defaultValue={sug.descricao} required size={34} /></label>
+            <label>Fornecedor<input name="fornecedor" defaultValue={sug.fornecedor} /></label>
+            <label>Categoria<select name="categoria" defaultValue={sug.categoria}>{categorias.map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label>Sistema<select name="sistema_id"><option value="">Geral / empresa</option>{sistemas.map((x) => <option key={x.id} value={x.id}>{x.nome.split(" (")[0]}</option>)}</select></label>
+            <button type="submit">Lançar e conciliar</button>
+          </form>
+          <p className="muted" style={{ margin: "8px 0 0" }}>A despesa entra já paga, com a data ({dataBR(aLancar.data)}) e o valor ({brl(-aLancar.valor_centavos)}) do extrato. Se desfizer a conciliação, a despesa é apagada.</p>
+        </div>
+      )}
+
       <form action={acaoConciliacao}>
         <input type="hidden" name="aba" value={aba} />
         <div className="card">
@@ -108,7 +135,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
                       {c.length === 0 ? (
                         <span className="muted">
                           Nenhuma {l.valor_centavos > 0 ? "fatura" : "despesa"} em aberto com este valor.{" "}
-                          {l.valor_centavos > 0 ? <Link href="/faturamento">Faturamento</Link> : <Link href="/despesas">Lançar despesa</Link>}
+                          {l.valor_centavos > 0 && <Link href="/faturamento">Faturamento</Link>}
                         </span>
                       ) : editar ? (
                         <EscolhaAlvo id={l.id} padrao={`${c[0].tipo}:${c[0].id}`}>
@@ -123,7 +150,10 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
                       {c[0]?.jaPaga && <div className="muted">já estava baixada à mão: só liga ao extrato, sem mudar nada</div>}
                     </td>
                     <td>{conf ? <span className={`tag ${CONF[conf][0]}`}>{CONF[conf][1]}</span> : "—"}{c.length > 1 && <div className="muted">{c.length} opções</div>}</td>
-                    {editar && <td><button className="mini sec" name="ignorar" value={l.id}>Ignorar</button></td>}
+                    {editar && <td style={{ whiteSpace: "nowrap" }}>
+                      {l.valor_centavos < 0 && <Link className="btn sec" style={{ padding: "5px 11px", fontSize: 11, marginRight: 6 }} href={qs({ lancar: String(l.id) })}>Lançar como despesa</Link>}
+                      <button className="mini sec" name="ignorar" value={l.id}>Ignorar</button>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -138,7 +168,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
                     <td>{dataBR(l.data)}</td>
                     <td style={{ maxWidth: 320 }}>{l.descricao}</td>
                     <td className="num"><Valor v={l.valor_centavos} /></td>
-                    <td>{aba === "conciliado" ? <>{alvoDe(db, l)}{!l.baixou && <div className="muted">já estava baixada; só ligada ao extrato</div>}</> : ""}</td>
+                    <td>{aba === "conciliado" ? <>{alvoDe(db, l)}{l.baixou === 0 && <div className="muted">já estava baixada; só ligada ao extrato</div>}{l.baixou === 2 && <div className="muted">despesa criada a partir do extrato</div>}</> : ""}</td>
                     <td className="muted">{l.usuario_nome ?? "—"}{l.conciliado_em ? ` · ${dataBR(l.conciliado_em)}` : ""}</td>
                     {editar && <td>{aba === "conciliado"
                       ? <button className="mini sec" name="desfazer" value={l.id}>Desfazer</button>
