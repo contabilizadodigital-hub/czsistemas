@@ -223,3 +223,34 @@ export async function salvarMetas(f: FormData) {
   gravarConfig(db, "indice_reajuste_pct", limitar(txt(f, "indice_pct") ?? "0", -20, 100, 0));
   await ok("/rentabilidade", "Meta e índice salvos.");
 }
+
+/* ---------------- Cobrança (manual) ---------------- */
+
+/** Registra que a pessoa cobrou o cliente. Só é chamado pelo clique em "Registrar contato". */
+export async function registrarCobranca(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const { registrarContato } = await import("@/lib/cobranca");
+  const canal = escolha(f, "canal", ["whatsapp", "telefone", "email", "pessoalmente"]);
+  registrarContato(getDb(), int(f, "id")!, u, canal, (txt(f, "observacao") ?? "").slice(0, 300) || null);
+  await ok(txt(f, "voltar") ?? "/cobranca", "Contato registrado.");
+}
+
+export async function salvarTelefone(f: FormData) {
+  await exigirPermissao("financeiro.editar");
+  const tel = (txt(f, "telefone") ?? "").replace(/[^\d+()\s-]/g, "").slice(0, 25) || null;
+  getDb().prepare(`UPDATE clientes SET telefone = ? WHERE id = ?`).run(tel, int(f, "cliente_id"));
+  await ok(txt(f, "voltar") ?? "/cobranca", "Telefone salvo.");
+}
+
+export async function salvarConfigCobranca(f: FormData) {
+  await exigirPermissao("financeiro.editar");
+  const { gravarConfig, limitar, MODELOS_PADRAO } = await import("@/lib/config");
+  const db = getDb();
+  gravarConfig(db, "pix_chave", (txt(f, "pix_chave") ?? "").slice(0, 77));
+  gravarConfig(db, "pix_nome", (txt(f, "pix_nome") ?? "").slice(0, 60));
+  gravarConfig(db, "pix_cidade", (txt(f, "pix_cidade") ?? "").slice(0, 40));
+  gravarConfig(db, "cobranca_dias_antes", Math.round(limitar(txt(f, "dias_antes") ?? "3", 0, 30, 3)));
+  const modelo = (k: keyof typeof MODELOS_PADRAO) => (txt(f, `modelo_${k}`) ?? "").slice(0, 1500) || MODELOS_PADRAO[k];
+  gravarConfig(db, "cobranca_modelos", { lembrete: modelo("lembrete"), hoje: modelo("hoje"), atraso: modelo("atraso") });
+  await ok("/cobranca", "Configurações da cobrança salvas.");
+}

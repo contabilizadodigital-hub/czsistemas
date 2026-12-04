@@ -44,7 +44,7 @@ export function upsertCliente(db: DB, sistemaId: number, d: Obj): number {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (sistema_origem_id, externo_id) DO UPDATE SET
       nome = excluded.nome, documento = excluded.documento, email = excluded.email,
-      telefone = excluded.telefone, ativo = excluded.ativo, regime = COALESCE(excluded.regime, clientes.regime)
+      telefone = COALESCE(excluded.telefone, clientes.telefone), ativo = excluded.ativo, regime = COALESCE(excluded.regime, clientes.regime)
   `).run(
     String(d.nome), str(d.documento)?.replace(/\D/g, "") ?? null, str(d.email), str(d.telefone),
     sistemaId, String(d.id), d.ativo === false || d.ativo === 0 ? 0 : 1,
