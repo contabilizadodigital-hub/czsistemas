@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { BotaoConfirmar } from "@/components/acoes";
 import { formatarDocumento } from "@/lib/formatos";
 import { infoCertificado } from "@/lib/nfse/certificado";
 import { faltasFiscais, lerFiscal, leiauteDo } from "@/lib/nfse/servico";
@@ -43,7 +44,8 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
             </div>
           </div>
           <form action={testarConexaoNfse}><button className="sec" type="submit">Testar conexão</button></form>
-          <form action={apagarCertificado}><button className="perigo mini" type="submit">Remover certificado</button></form>
+          <form action={apagarCertificado}><BotaoConfirmar rotulo="Remover certificado" titulo="Remover certificado" confirmar="Remover"
+            texto="O certificado e a senha são apagados da Central. Para emitir ou cancelar notas, será preciso enviar o .pfx de novo." /></form>
         </div>
       ) : (
         <p className="muted" style={{ margin: "0 0 8px" }}>Nenhum certificado guardado.</p>

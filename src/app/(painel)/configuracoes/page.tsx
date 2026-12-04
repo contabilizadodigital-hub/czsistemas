@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotaoConfirmar } from "@/components/acoes";
 import path from "node:path";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -144,7 +145,8 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           </table></div>
           <div className="acoes" style={{ marginTop: 10 }}><button type="submit">Salvar cenários</button></div>
         </form>
-        <form action={restaurarCenarios} style={{ marginTop: 8 }}><button className="sec mini" type="submit">Voltar ao padrão</button></form>
+        <form action={restaurarCenarios} style={{ marginTop: 8 }}><BotaoConfirmar rotulo="Voltar ao padrão" classe="sec mini" perigo={false} titulo="Voltar os cenários ao padrão" confirmar="Voltar ao padrão"
+          texto="Os percentuais dos três cenários voltam aos valores padrão. Os seus valores atuais são perdidos." /></form>
       </Secao>
 
       <Secao id="sincronizacao" titulo="Sincronização" desc="De quanto em quanto tempo a Central busca os dados do site, do Minhas Finanças e do ZapFlow. 0 desliga.">
@@ -181,7 +183,8 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         <p style={{ marginTop: 0 }}>Situação: {temChave ? <Tag s="ok" /> : <span className="tag warn">Sem chave</span>}{chaveDoEnv && <span className="muted"> (definida no .env; gerar aqui substitui)</span>}</p>
         <div className="acoes">
           <form action={gerarChaveApi}><button type="submit">{temChave ? "Gerar nova chave" : "Gerar chave"}</button></form>
-          {temChave && !chaveDoEnv && <form action={revogarChaveApi}><button className="perigo" type="submit">Revogar</button></form>}
+          {temChave && !chaveDoEnv && <form action={revogarChaveApi}><BotaoConfirmar rotulo="Revogar" classe="perigo" titulo="Revogar chave da API" confirmar="Revogar"
+            texto="A área do cliente e o admin do site param de consultar a Central até você gerar uma chave nova e colocá-la no site." /></form>}
         </div>
       </Secao>
 

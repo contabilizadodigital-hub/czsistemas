@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotaoConfirmar } from "@/components/acoes";
 import { headers } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -152,7 +153,8 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
                 {sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome.split(" (")[0]}</option>)}<option value="nfse">NFS-e</option></select>
               <button className="sec mini">Filtrar</button>
             </form>
-            <form action={limparLog}><button className="sec mini">Limpar &gt; 30 dias</button></form>
+            <form action={limparLog}><BotaoConfirmar rotulo="Limpar > 30 dias" classe="sec mini" perigo={false} titulo="Limpar registro antigo" confirmar="Limpar"
+              texto="Os eventos com mais de 30 dias são apagados do registro. Os dados de clientes, faturas e notas não mudam." /></form>
           </div>
         </div>
         <div className="tabela"><table>
