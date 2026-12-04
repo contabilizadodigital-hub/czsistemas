@@ -14,6 +14,7 @@ import { CampoDocumento, CampoTelefone, CamposEndereco } from "@/components/cada
 import { FALTAS, faltasDoCliente, type ClienteCadastro } from "@/lib/cadastro";
 import { novaAssinatura, salvarCliente, salvarDescricaoAssinatura, statusAssinatura } from "../acoes";
 import { MenuNota } from "@/components/nfse";
+import { MenuMais } from "@/components/acoes";
 import { lerFiscal, mensagemEnvio, NOME_STATUS, notasDoCliente, TEXTO_PRAZO_CANCELAMENTO } from "@/lib/nfse/servico";
 import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
 
@@ -227,10 +228,19 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                   <td className="num">{brl(a.valor_centavos)}</td>
                   <td>{editarCad && (
                     <div className="acoes">
-                      {a.status === "ativa" && <>
-                        <AcaoStatus action={statusAssinatura} id={a.id} status="suspensa" rotulo="Suspender" classe="mini sec" extra={{ cliente_id: c.id }} />
-                        <AcaoStatus action={statusAssinatura} id={a.id} status="cancelada" rotulo="Cancelar" classe="mini perigo" extra={{ cliente_id: c.id }} /></>}
                       {a.status !== "ativa" && <AcaoStatus action={statusAssinatura} id={a.id} status="ativa" rotulo="Reativar" classe="mini sec" extra={{ cliente_id: c.id }} />}
+                      {a.status !== "cancelada" && (
+                        <MenuMais rotulo={`Mais ações: ${a.plano}`}>
+                          {a.status === "ativa" && (
+                            <AcaoStatus action={statusAssinatura} id={a.id} status="suspensa" rotulo="Suspender…" classe="mini sec" extra={{ cliente_id: c.id }}
+                              confirmar={{ titulo: "Suspender assinatura", botao: "Suspender", perigo: false,
+                                texto: <>A assinatura <strong>{a.plano}</strong> ({brl(a.valor_centavos)}) para de gerar faturas até ser reativada.</> }} />
+                          )}
+                          <AcaoStatus action={statusAssinatura} id={a.id} status="cancelada" rotulo="Cancelar assinatura…" classe="mini perigo" extra={{ cliente_id: c.id }}
+                            confirmar={{ titulo: "Cancelar assinatura", botao: "Cancelar assinatura",
+                              texto: <>A assinatura <strong>{a.plano}</strong> ({brl(a.valor_centavos)}) é encerrada hoje e sai do faturamento mensal. As faturas já geradas continuam.</> }} />
+                        </MenuMais>
+                      )}
                     </div>
                   )}</td>
                 </tr>
