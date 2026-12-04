@@ -11,7 +11,7 @@ import { brl, valorMensal } from "./util.ts";
 
 type DB = DatabaseSync;
 
-export type Evento = { quando: string; tipo: "cadastro" | "assinatura" | "pagamento" | "cobranca" | "obrigacao" | "zapflow"; texto: string };
+export type Evento = { quando: string; tipo: "cadastro" | "assinatura" | "pagamento" | "cobranca" | "obrigacao" | "documento" | "zapflow"; texto: string };
 
 export function resumoFinanceiro(db: DB, clienteId: number, hojeISO: string) {
   const ass = db.prepare(`SELECT a.ciclo, a.valor_centavos, a.inicio FROM assinaturas a WHERE a.cliente_id = ? AND a.status = 'ativa' AND ${naArea("escritorio", "a.sistema_id")}`)
@@ -68,6 +68,15 @@ export function linhaDoTempo(db: DB, clienteId: number, limite = 25): Evento[] {
     WHERE o.cliente_id = ? AND o.status = 'concluida' AND o.concluida_em IS NOT NULL ORDER BY o.concluida_em DESC LIMIT 24`).all(clienteId) as
     { concluida_em: string; concluida_por: string | null; competencia: string; sigla: string }[]) {
     ev.push({ quando: o.concluida_em, tipo: "obrigacao", texto: `${o.sigla} (${o.competencia}) concluída${o.concluida_por ? ` por ${o.concluida_por}` : ""}` });
+  }
+  for (const d of db.prepare(`SELECT i.recebido_em, i.recebido_por, i.referencia, t.nome FROM documentos_itens i JOIN documentos_tipos t ON t.id = i.tipo_id
+    WHERE i.cliente_id = ? AND i.status = 'recebido' AND i.recebido_em IS NOT NULL ORDER BY i.recebido_em DESC LIMIT 24`).all(clienteId) as
+    { recebido_em: string; recebido_por: string | null; referencia: string; nome: string }[]) {
+    ev.push({ quando: d.recebido_em, tipo: "documento", texto: `Recebido: ${d.nome} (${d.referencia})${d.recebido_por ? `, por ${d.recebido_por}` : ""}` });
+  }
+  for (const p of db.prepare(`SELECT criado_em, canal, usuario_nome, mes FROM documentos_pedidos WHERE cliente_id = ? ORDER BY criado_em DESC LIMIT 12`).all(clienteId) as
+    { criado_em: string; canal: string; usuario_nome: string | null; mes: string }[]) {
+    ev.push({ quando: p.criado_em, tipo: "documento", texto: `Pedido de documentos de ${p.mes} por ${p.canal}${p.usuario_nome ? ` (${p.usuario_nome})` : ""}` });
   }
   for (const l of db.prepare(`SELECT criado_em, usuario_nome FROM leads_zapflow WHERE cliente_id = ? AND situacao = 'cadastrado'`).all(clienteId) as { criado_em: string; usuario_nome: string | null }[]) {
     ev.push({ quando: l.criado_em, tipo: "zapflow", texto: `Veio de um lead fechado no ZapFlow${l.usuario_nome ? ` (cadastrado por ${l.usuario_nome})` : ""}` });

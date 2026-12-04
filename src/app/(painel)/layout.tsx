@@ -62,6 +62,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
         {pode(u, "obrigacoes.ver") && <>
           <div className="sb-section">Escritório</div>
           <ItemMenu href="/obrigacoes" icone="obrigacoes" rotulo="Obrigações" />
+          <ItemMenu href="/documentos" icone="documentos" rotulo="Documentos" />
         </>}
         {pode(u, "financeiro.ver") && <>
           <div className="sb-section">Financeiro</div>

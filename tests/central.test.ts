@@ -668,3 +668,62 @@ test("conciliação: lançar saída do extrato como despesa (e desfazer apaga)",
   assert.equal(db.prepare("SELECT 1 FROM despesas WHERE id = ?").get(id), undefined);
   assert.ok(lancamentos(db, "pendente").some((l) => l.id === tarifa.id));
 });
+
+import {
+  definirDocumentosDoCliente, gerarListaDoMes, listaDoMes, marcarItem, marcarTudoRecebido, montarPedido, pendentesAntesDe, referenciaEm,
+  registrarPedido, sugeridosDocs, tiposDocumento,
+} from "../src/lib/documentos.ts";
+import { MODELO_DOCUMENTOS } from "../src/lib/config.ts";
+
+test("documentos: lista do mês, pedido pronto e recebimento manual", () => {
+  const db = novo();
+  assert.equal(referenciaEm({ periodicidade: "mensal", mes: null }, "2027-01"), "2026-12");
+  assert.equal(referenciaEm({ periodicidade: "anual", mes: 3 }, "2027-03"), "2026");
+  assert.equal(referenciaEm({ periodicidade: "anual", mes: 3 }, "2027-04"), null);
+
+  const emp = Number(db.prepare("INSERT INTO clientes (nome, documento, telefone, regime) VALUES ('Padaria Pão Bom', '12345678000190', '11987654321', 'sn')").run().lastInsertRowid);
+  const pf = Number(db.prepare("INSERT INTO clientes (nome, documento, regime) VALUES ('Maria Silva', '12345678901', 'pf')").run().lastInsertRowid);
+  const sn = sugeridosDocs(db, "sn");
+  assert.ok(sn.length >= 4);
+  definirDocumentosDoCliente(db, emp, sn);
+  definirDocumentosDoCliente(db, pf, sugeridosDocs(db, "pf"));
+
+  // dezembro: só os mensais (o IR da pessoa física é pedido em março)
+  assert.equal(gerarListaDoMes(db, "2026-12"), sn.filter((id) => tiposDocumento(db).find((t) => t.id === id)!.periodicidade === "mensal").length);
+  assert.equal(gerarListaDoMes(db, "2026-12"), 0, "gerar de novo não duplica");
+  let l = listaDoMes(db, "2026-12");
+  assert.deepEqual(l.map((c) => c.nome), ["Padaria Pão Bom"]);
+  const c = l[0];
+  assert.ok(c.itens.every((i) => i.referencia === "2026-11"));
+
+  const extrato = c.itens.find((i) => i.nome === "Extratos bancários")!;
+  marcarItem(db, extrato.id, "recebido", "Bia");
+  const cartao = c.itens.find((i) => /cartão/.test(i.nome))!;
+  marcarItem(db, cartao.id, "dispensado", "Bia");
+  l = listaDoMes(db, "2026-12");
+  const txt = montarPedido(MODELO_DOCUMENTOS, l[0], "2026-12", 5);
+  assert.match(txt, /^Olá, Padaria Pão Bom!/);
+  assert.match(txt, /contabilidade de novembro de 2026/);
+  assert.match(txt, /até 05\/12\/2026/);
+  assert.match(txt, /• Notas fiscais de venda \/ serviço \(XML ou PDF/);
+  assert.doesNotMatch(txt, /Extratos|maquininha/, "só o que falta");
+
+  registrarPedido(db, emp, "2026-12", "whatsapp", "Bia");
+  l = listaDoMes(db, "2026-12");
+  assert.equal(l[0].pedidos, 1);
+  assert.equal(pendentesAntesDe(db, "2027-01"), l[0].pendentes);
+  assert.equal(marcarTudoRecebido(db, emp, "2026-12", "Bia"), l[0].pendentes);
+  assert.equal(listaDoMes(db, "2026-12")[0].pendentes, 0);
+  marcarItem(db, extrato.id, "pendente", "Bia");
+  assert.equal(listaDoMes(db, "2026-12")[0].pendentes, 1);
+
+  // março: o IR da pessoa física entra, com o ano anterior, e o nome vira só o primeiro
+  gerarListaDoMes(db, "2027-03");
+  const m = listaDoMes(db, "2027-03").find((x) => x.nome === "Maria Silva")!;
+  assert.deepEqual(m.itens.map((i) => i.referencia), ["2026"]);
+  assert.match(montarPedido(MODELO_DOCUMENTOS, m, "2027-03", 5), /^Olá, Maria! .*contabilidade de 2026/s);
+
+  const t = linhaDoTempo(db, emp).map((e) => e.texto).join(" | ");
+  assert.match(t, /Pedido de documentos de 2026-12 por whatsapp \(Bia\)/);
+  assert.match(t, /Recebido: Notas fiscais/);
+});

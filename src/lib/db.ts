@@ -5,6 +5,7 @@ import { semearAdmin } from "./usuarios.ts";
 import { garantirTabela } from "./config.ts";
 import { prepararObrigacoes } from "./obrigacoes.ts";
 import { prepararExtrato } from "./conciliacao.ts";
+import { prepararDocumentos } from "./documentos.ts";
 
 /**
  * Banco da Central. SQLite (node:sqlite) para rodar sem configuração.
@@ -210,6 +211,7 @@ function abrir(arquivo: string): DatabaseSync {
   garantirTabela(db);
   prepararObrigacoes(db);
   prepararExtrato(db);
+  prepararDocumentos(db);
   const ins = db.prepare(
     "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor, sso, area) VALUES (?, ?, ?, ?, ?, ?, ?)"
   );
