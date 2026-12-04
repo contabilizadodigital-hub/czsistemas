@@ -94,7 +94,7 @@ function Diagnostico({ areas }: { areas: AreaDiagnostico[] }) {
         {areas.map((a) => (
           <a key={a.area} href={`#area-${a.area.replace(/\W+/g, "-")}`} className="card kpi" style={{ textDecoration: "none" }}>
             <div className="rot">{a.area}</div>
-            <div className="val" style={{ color: cor(a.nota) }}>{a.nota === null ? "—" : a.nota}<span className="muted" style={{ fontSize: 12, fontWeight: 600 }}>{a.nota === null ? "" : " /100"}</span></div>
+            <div className="val" style={{ color: cor(a.nota) }}>{a.nota === null ? "—" : a.nota}<span className="muted" style={{ fontSize: 13, fontWeight: 600 }}>{a.nota === null ? "" : " /100"}</span></div>
             <div className="det">{a.itens.filter((i) => i.status === "ruim").length} para agir · {a.itens.filter((i) => i.status === "atencao").length} em atenção</div>
           </a>
         ))}
@@ -107,7 +107,7 @@ function Diagnostico({ areas }: { areas: AreaDiagnostico[] }) {
             <tbody>
               {a.itens.map((i, k) => (
                 <tr key={k}>
-                  <td>{i.nome}<div className="muted" style={{ fontWeight: 400, fontSize: 11.5, maxWidth: 320 }}>{i.porque}</div></td>
+                  <td>{i.nome}<div className="muted" style={{ fontWeight: 400, fontSize: 13, maxWidth: 320 }}>{i.porque}</div></td>
                   <td><Tag s={i.status} /></td>
                   <td style={{ whiteSpace: "nowrap", color: "var(--forte)" }}>{i.valor}</td>
                   <td style={{ minWidth: 260 }}>{i.acao}</td>
@@ -132,7 +132,7 @@ function Conteudo({ d }: { d: Snapshot }) {
             <tbody>{d.posts.map((p, i) => (
               <tr key={i}>
                 <td style={{ maxWidth: 380 }}>{p.link ? <a href={p.link} target="_blank" rel="noopener noreferrer">{p.legenda || "sem legenda"} ↗</a> : (p.legenda || "sem legenda")}
-                  <div className="muted" style={{ fontWeight: 400, fontSize: 11.5 }}>{p.data ? dataBR(p.data.slice(0, 10)) : ""}{p.tipo ? ` · ${p.tipo}` : ""}</div></td>
+                  <div className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{p.data ? dataBR(p.data.slice(0, 10)) : ""}{p.tipo ? ` · ${p.tipo}` : ""}</div></td>
                 <td>{p.fonte === "tiktok" ? "TikTok" : "Instagram"}</td>
                 <td className="num">{n0(p.views)}</td><td className="num">{n0(p.curtidas)}</td><td className="num">{n0(p.comentarios)}</td>
                 <td className="num">{n0(p.compartilhamentos)}</td><td className="num">{n0(p.salvos)}</td>
@@ -179,10 +179,10 @@ function Tendencias({ d }: { d: Snapshot }) {
           {d.calendario.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nada no período.</p> : (
             <div className="tabela"><table><tbody>{d.calendario.map((c, i) => (
               <tr key={i}><td style={{ whiteSpace: "nowrap" }}>{dataBR(c.data)}</td>
-                <td><span style={{ color: "var(--forte)", fontWeight: 600 }}>{c.titulo}</span><div className="muted" style={{ fontSize: 11.5 }}>Pauta: {c.pauta}</div></td></tr>
+                <td><span style={{ color: "var(--forte)", fontWeight: 600 }}>{c.titulo}</span><div className="muted" style={{ fontSize: 13 }}>Pauta: {c.pauta}</div></td></tr>
             ))}</tbody></table></div>
           )}
-          <p className="muted" style={{ margin: "10px 0 0", fontSize: 11.5 }}>Datas típicas: confira as oficiais do ano antes de publicar.</p>
+          <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Datas típicas: confira as oficiais do ano antes de publicar.</p>
         </div>
         <div className="card">
           <h2>O público procura e você ainda não aparece</h2>
@@ -226,7 +226,7 @@ function Tendencias({ d }: { d: Snapshot }) {
             <div className="tabela"><table><tbody>{d.trends_brasil.map((t) => (
               <tr key={t.termo}><td>{t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer">{t.termo} ↗</a> : t.termo}
                 {t.nicho && <> <span className="tag ok">seu nicho</span></>}
-                {t.noticia && <div className="muted" style={{ fontWeight: 400, fontSize: 11.5 }}>{t.noticia}</div>}</td>
+                {t.noticia && <div className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{t.noticia}</div>}</td>
                 <td className="num muted">{t.trafego}</td></tr>
             ))}</tbody></table></div>
           )}
@@ -298,7 +298,7 @@ export default async function Crescimento({ searchParams }: { searchParams: Prom
           {Object.entries(PERIODOS).map(([k, nome]) => <Link key={k} href={`/crescimento?p=${k}&aba=${aba}`} className={k === p ? "ativa" : undefined}>{nome}</Link>)}
         </div>
       )}
-      {d && <p className="muted" style={{ margin: "-6px 0 14px", fontSize: 12 }}>{d.periodo.nome}: {dataBR(d.periodo.de)} a {dataBR(d.periodo.ate)}, comparado com {dataBR(d.periodo.de_ant)} a {dataBR(d.periodo.ate_ant)}.</p>}
+      {d && <p className="muted" style={{ margin: "-6px 0 14px", fontSize: 13 }}>{d.periodo.nome}: {dataBR(d.periodo.de)} a {dataBR(d.periodo.ate)}, comparado com {dataBR(d.periodo.de_ant)} a {dataBR(d.periodo.ate_ant)}.</p>}
 
       {aba === "diagnostico" ? <Diagnostico areas={areas} />
         : !d ? <div className="card muted">Ainda não há números do painel. {l.configurado ? "Clique em Atualizar agora." : ""}</div>

@@ -131,7 +131,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
             <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={diaPadrao} style={{ width: 70 }} /></label>
             <button type="submit" style={{ alignSelf: "flex-end" }}>Cadastrar</button>
           </div>
-          <p className="muted" style={{ margin: 0, fontSize: 12 }}>O endereço completo, o CPF/CNPJ e o e-mail são usados na nota fiscal. O CEP preenche o endereço sozinho; confira antes de salvar.</p>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>O endereço completo, o CPF/CNPJ e o e-mail são usados na nota fiscal. O CEP preenche o endereço sozinho; confira antes de salvar.</p>
         </form>
       </div>
 </>)}

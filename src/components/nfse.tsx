@@ -160,7 +160,7 @@ export function EmitirLote({ form }: { form: string }) {
                 <tr key={p.faturaId}>
                   <td>{p.cliente}</td><td>{data(p.competencia)}</td><td className="num">{brl(p.valorCentavos)}</td>
                   <td>{podeEmitir(p) ? <span className="tag ok">Pronta</span>
-                    : <><span className="tag warn">Fica de fora</span><div className="muted" style={{ fontSize: 12 }}>Falta: {[...p.problemas, ...p.xsdErros].join("; ")}</div></>}</td>
+                    : <><span className="tag warn">Fica de fora</span><div className="muted" style={{ fontSize: 13 }}>Falta: {[...p.problemas, ...p.xsdErros].join("; ")}</div></>}</td>
                 </tr>
               ))}</tbody>
           </table></div>
@@ -238,7 +238,7 @@ export function MenuNota({ nota, mensagem, whatsapp, email, prazo }: {
             <label className="campo" style={{ marginTop: 8 }}>Explique (15 a 255 caracteres)
               <textarea rows={3} maxLength={255} value={texto} onChange={(e) => setTexto(e.target.value)} />
             </label>
-            <p className="muted" style={{ fontSize: 12.5, margin: "4px 0 0" }}>{texto.trim().length}/255</p>
+            <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>{texto.trim().length}/255</p>
           </>
         )}
         {res?.ok && <div className="aviso">Nota cancelada.</div>}

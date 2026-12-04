@@ -26,7 +26,7 @@ export function CampoDocumento({ name = "documento", defaultValue }: { name?: st
   return (
     <label>CPF/CNPJ
       <input name={name} value={v} onChange={(e) => setV(e.target.value)} inputMode="numeric" size={18} aria-invalid={!!d && !tipo} />
-      {aviso && <span className={tipo ? "muted" : "neg"} style={{ fontSize: 12 }}>{aviso}</span>}
+      {aviso && <span className={tipo ? "muted" : "neg"} style={{ fontSize: 13 }}>{aviso}</span>}
     </label>
   );
 }
@@ -63,7 +63,7 @@ export function CamposEndereco({ inicial }: { inicial?: Endereco }) {
       <label>CEP
         <input name="cep" value={e.cep ?? ""} size={10} inputMode="numeric" placeholder="00000-000"
           onChange={(ev) => { const v = mascaraCep(ev.target.value); setE((x) => ({ ...x, cep: v })); buscar(v); }} />
-        {busca && <span className="muted" style={{ fontSize: 12 }}>{busca}</span>}
+        {busca && <span className="muted" style={{ fontSize: 13 }}>{busca}</span>}
       </label>
       <label style={{ flex: 2, minWidth: 200 }}>Logradouro<input name="logradouro" value={e.logradouro ?? ""} onChange={set("logradouro")} /></label>
       <label>Número<input name="numero" value={e.numero ?? ""} onChange={set("numero")} size={6} /></label>
@@ -128,7 +128,7 @@ export function CampoHoras({ id, valor, estimado, nome, salvar }: {
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); gravar(); } if (e.key === "Escape") setV(salvo); }}
         inputMode="decimal" placeholder={estimado ? String(estimado).replace(".", ",") : "h"} aria-label={`Horas por mês de ${nome}`}
         aria-invalid={estado === "erro"} style={{ width: 64, textAlign: "right" }} disabled={pend} />
-      <span style={{ width: 14, fontSize: 12 }} className={estado === "erro" ? "neg" : "pos"} aria-live="polite">
+      <span style={{ width: 14, fontSize: 13 }} className={estado === "erro" ? "neg" : "pos"} aria-live="polite">
         {pend ? "…" : estado === "ok" ? "✓" : estado === "erro" ? "!" : ""}
       </span>
     </span>

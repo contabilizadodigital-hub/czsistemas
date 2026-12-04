@@ -68,7 +68,7 @@ export default async function Login({ searchParams }: { searchParams: SP }) {
             <label className="campo">E-mail<input type="email" name="email" required autoFocus autoComplete="username" /></label>
             <label className="campo">Senha<input type="password" name="senha" required autoComplete="current-password" /></label>
             <button type="submit">Entrar</button>
-            <p className="muted" style={{ margin: 0, fontSize: 12 }}>Esqueceu a senha? Peça a um administrador para gerar uma nova.</p>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Esqueceu a senha? Peça a um administrador para gerar uma nova.</p>
           </form>
         )}
       </div>

@@ -140,7 +140,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
                 ))}
               </tbody></table></div>
             )}
-            <p className="muted" style={{ margin: "10px 0 0", fontSize: 12 }}>Atualizado em {new Date(resumo.r.atualizado_em).toLocaleString("pt-BR")}.</p>
+            <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Atualizado em {new Date(resumo.r.atualizado_em).toLocaleString("pt-BR")}.</p>
           </div>
         </>
       )}

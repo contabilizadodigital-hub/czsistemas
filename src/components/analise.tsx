@@ -50,9 +50,9 @@ export function PainelAtrasos({ a }: { a: ReturnType<typeof inadimplenciaPorIdad
           <div className="grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginBottom: 12 }}>
             {a.faixas.map((f, i) => (
               <div key={f.id} style={{ borderTop: `3px solid ${cores[i]}`, paddingTop: 6 }}>
-                <div className="muted" style={{ fontSize: 11 }}>{f.nome}</div>
+                <div className="muted" style={{ fontSize: 13 }}>{f.nome}</div>
                 <div className="num" style={{ textAlign: "left", fontWeight: 650 }}>{brl(f.valor)}</div>
-                <div className="muted" style={{ fontSize: 11 }}>{f.quantidade} fatura(s)</div>
+                <div className="muted" style={{ fontSize: 13 }}>{f.quantidade} fatura(s)</div>
               </div>
             ))}
           </div>
