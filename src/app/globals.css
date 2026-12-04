@@ -165,3 +165,17 @@ form.linha .cores label:has(input:checked) { border-color: var(--primary-2); bac
 .login form { display: flex; flex-direction: column; gap: 12px; }
 .login input { padding: 12px 14px; border-radius: 12px; font-size: 14px; }
 .login button { padding: 12px 16px; border-radius: 12px; font-size: 13px; }
+
+/* "+ WhatsApp" da Cobrança: botão pequeno que abre o campo */
+details.mais-whats { margin-top: 4px; }
+details.mais-whats > summary { list-style: none; display: inline-block; margin: 0; font-weight: 600; }
+details.mais-whats > summary::-webkit-details-marker { display: none; }
+
+/* card "Completar cadastro" do Dashboard */
+.lista-cadastro { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.lista-cadastro a { display: inline-block; padding: 6px 12px; border: 1px solid var(--border-2); border-radius: 999px; color: var(--text); text-decoration: none; }
+.lista-cadastro a:hover { border-color: var(--primary); }
+
+/* blocos de campos dentro de um formulário maior (ex.: Novo cliente, edição em lote) */
+form div.linha { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+form div.linha > label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 600; color: var(--muted); }
