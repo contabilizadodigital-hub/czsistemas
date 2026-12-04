@@ -104,7 +104,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
 </>)}
           </div>
           <div className="tabela"><table>
-            <thead><tr><th>Descrição</th><th>Categoria</th><th>Sistema</th><th>Vencimento</th><th>Status</th><th className="num">Valor</th><th></th></tr></thead>
+            <thead><tr><th>Descrição</th><th>Categoria</th><th>Sistema</th><th>Vencimento</th><th>Situação</th><th className="num">Valor</th><th></th></tr></thead>
             <tbody>
               {despesas.length === 0 && <tr><td colSpan={7} className="muted">Nenhum lançamento neste mês.</td></tr>}
               {despesas.map((x) => (

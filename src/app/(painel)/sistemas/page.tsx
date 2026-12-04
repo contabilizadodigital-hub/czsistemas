@@ -39,7 +39,7 @@ export default async function Sistemas({ searchParams }: { searchParams: Promise
                 {s.app_url && <a className="btn sec" href={linkAbrir(s)!} target="_blank" rel="noopener noreferrer">Abrir ↗</a>}</div></div>
             {s.descricao && <p className="muted" style={{ marginTop: 0 }}>{s.descricao}</p>}
             <div className="grid kpis" style={{ marginBottom: 12 }}>
-              <Kpi rot="MRR" val={brl(s.mrr)} det={`${s.assinaturas} assinatura(s) ativa(s)`} />
+              <Kpi rot="Receita recorrente" val={brl(s.mrr)} det={`${s.assinaturas} assinatura(s) ativa(s)`} />
               <Kpi rot="Faturado no mês" val={brl(receita)} />
               <Kpi rot="Custo direto no mês" val={brl(custo)} />
               <Kpi rot="Margem direta" val={brl(receita - custo)} tom={receita - custo >= 0 ? "pos" : "neg"}

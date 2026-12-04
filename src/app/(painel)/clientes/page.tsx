@@ -82,7 +82,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
             </div>
           )}
           <div className="tabela"><table>
-            <thead><tr>{editar && <th style={{ width: 28 }}></th>}<th>Cliente</th><th>CPF/CNPJ</th><th>Regime</th><th>Origem</th><th className="num">Assinaturas</th>{verFin && <><th className="num">MRR</th><th className="num">Em atraso</th></>}<th>Falta</th></tr></thead>
+            <thead><tr>{editar && <th style={{ width: 28 }}></th>}<th>Cliente</th><th>CPF/CNPJ</th><th>Regime</th><th>Origem</th><th className="num">Assinaturas</th>{verFin && <><th className="num">Receita mensal</th><th className="num">Em atraso</th></>}<th>Falta</th></tr></thead>
             <tbody>
               {clientes.length === 0 && <tr><td colSpan={cols} className="muted">{falta ? "Nenhum cliente com essa pendência. 🎉" : "Nenhum cliente. Cadastre abaixo ou sincronize o Portal em Integrações."}</td></tr>}
               {clientes.map((c) => (

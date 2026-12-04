@@ -116,7 +116,7 @@ export default async function Usuarios({ searchParams }: { searchParams: SP }) {
       <Aviso msg={sp.msg} />
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="tabela"><table>
-          <thead><tr><th>Nome</th><th>Papel</th><th>Sistemas</th><th>Último acesso</th><th>Status</th></tr></thead>
+          <thead><tr><th>Nome</th><th>Papel</th><th>Sistemas</th><th>Último acesso</th><th>Situação</th></tr></thead>
           <tbody>{usuarios.map((u) => {
             const lib = sistemasLiberados(u);
             return (

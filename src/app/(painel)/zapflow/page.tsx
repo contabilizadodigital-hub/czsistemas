@@ -85,7 +85,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
     <>
       <div className="barra">
         <div>
-          <h1>Dashboard ZapFlow</h1>
+          <h1>Painel do ZapFlow</h1>
           <p className="sub" style={{ margin: 0 }}>Atendimento por WhatsApp, CRM, funil e agenda. Fica separado do financeiro do escritório.</p>
         </div>
         {abrir && <a className="btn" href={abrir} target="_blank" rel="noopener noreferrer">Abrir ZapFlow ↗</a>}
@@ -214,7 +214,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
               <button className="sec" type="submit">Salvar</button>
             </form>
             <div className="tabela" style={{ marginTop: 12 }}><table>
-              <thead><tr><th>Quando</th><th>Evento</th><th>Status</th><th>Mensagem</th></tr></thead>
+              <thead><tr><th>Quando</th><th>Evento</th><th>Situação</th><th>Mensagem</th></tr></thead>
               <tbody>
                 {log.length === 0 && <tr><td colSpan={4} className="muted">Nenhum evento ainda.</td></tr>}
                 {log.map((e, i) => (

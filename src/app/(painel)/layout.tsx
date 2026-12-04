@@ -63,7 +63,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
         ]} />
       </header>
       <nav className="side" aria-label="Menu">
-        <ItemMenu href="/" icone="painel" rotulo={pode(u, "financeiro.ver") ? "Dashboard" : "Início"} />
+        <ItemMenu href="/" icone="painel" rotulo={pode(u, "financeiro.ver") ? "Painel" : "Início"} />
         {pode(u, "obrigacoes.ver") && <>
           <div className="sb-section">Escritório</div>
           <ItemMenu href="/obrigacoes" icone="obrigacoes" rotulo="Obrigações" />
@@ -94,7 +94,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
         <div className="sb-bottom">
           {zap && <>
             <div className="sb-section" style={{ marginTop: 0 }}>ZapFlow</div>
-            <ItemMenu href="/zapflow" icone="zap" rotulo="Dashboard ZapFlow" />
+            <ItemMenu href="/zapflow" icone="zap" rotulo="Painel do ZapFlow" />
             {abrirZap && <a className="sb-item" href={abrirZap} target="_blank" rel="noopener noreferrer"><Icone n="externo" /><span>Abrir ZapFlow ↗</span></a>}
           </>}
           <ItemMenu href="/conta" icone="usuario" rotulo="Minha conta" />
