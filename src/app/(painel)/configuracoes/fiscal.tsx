@@ -60,7 +60,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
         O certificado e a senha ficam criptografados no servidor da Central. Não aparecem na tela, nos registros nem no backup em texto.
       </p>
 
-      <form action={salvarFiscal}>
+      <form action={salvarFiscal} data-aviso-saida="">
         <h3 style={{ margin: "20px 0 8px" }}>Escritório (prestador)</h3>
         <div className="linha">
           <label>CNPJ<input name="cnpj" defaultValue={c.cnpj ? formatarDocumento(c.cnpj) : ""} inputMode="numeric" placeholder="00.000.000/0000-00" /></label>

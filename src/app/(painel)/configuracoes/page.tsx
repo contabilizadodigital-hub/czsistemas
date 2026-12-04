@@ -9,10 +9,8 @@ import { getDb } from "@/lib/db";
 import { ssoAtivo } from "@/lib/sso";
 import { pode } from "@/lib/usuarios";
 import { Aviso, Tag } from "@/components/ui";
-import {
-  gerarChaveApi, restaurarCenarios, salvarAparencia, revogarChaveApi, salvarCenarios, salvarEscritorio, salvarFinanceiro,
-  salvarSeguranca, salvarSincronizacao, sincronizarTudoAgora,
-} from "../acoes-config";
+import { gerarChaveApi, restaurarCenarios, revogarChaveApi, salvarConfiguracoes, sincronizarTudoAgora } from "../acoes-config";
+import { BarraSalvar, CampoChips } from "@/components/campos";
 import { SecaoFiscal } from "./fiscal";
 
 export const dynamic = "force-dynamic";
@@ -86,73 +84,66 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       </div>
 
       <Secao id="escritorio" titulo="Escritório" desc="Nome que aparece no menu, no login e na aba do navegador.">
-        <form action={salvarEscritorio} className="linha">
-          <label style={{ flex: 1, minWidth: 220 }}>Nome<input name="nome" defaultValue={c.escritorio_nome} maxLength={60} required /></label>
-          <label style={{ flex: 1, minWidth: 220 }}>Subtítulo<input name="subtitulo" defaultValue={c.escritorio_subtitulo} maxLength={60} /></label>
-          <button type="submit">Salvar</button>
-        </form>
+        <div className="linha campos">
+          <label style={{ flex: 1, minWidth: 220 }}>Nome<input form="cfg" name="nome" defaultValue={c.escritorio_nome} maxLength={60} required /></label>
+          <label style={{ flex: 1, minWidth: 220 }}>Subtítulo<input form="cfg" name="subtitulo" defaultValue={c.escritorio_subtitulo} maxLength={60} /></label>
+        </div>
         <h2 style={{ margin: "20px 0 8px" }}>Cor de destaque</h2>
-        <form action={salvarAparencia} className="linha">
+        <div className="linha campos">
           <div className="cores" role="radiogroup" aria-label="Cor de destaque">
             {Object.entries(CORES_DESTAQUE).map(([k, v]) => (
-              <label key={k}><input type="radio" name="cor" value={k} defaultChecked={c.cor_destaque === k} />
+              <label key={k}><input form="cfg" type="radio" name="cor" value={k} defaultChecked={c.cor_destaque === k} />
                 <span className="dot" style={{ background: v.cor, width: 14, height: 14, margin: 0 }} />{v.nome}</label>
             ))}
           </div>
-          <button type="submit">Salvar</button>
-        </form>
+        </div>
       </Secao>
 
       <Secao id="financeiro" titulo="Financeiro" desc="Valores usados ao cadastrar clientes, assinaturas e despesas.">
-        <form action={salvarFinanceiro} className="linha" style={{ alignItems: "flex-start" }}>
-          <label>Dia de vencimento padrão<input type="number" name="dia" min={1} max={28} defaultValue={c.dia_vencimento_padrao} style={{ width: 90 }} /></label>
-          <label>Imposto sobre o faturamento (%)<input name="aliquota" inputMode="decimal" defaultValue={String(c.aliquota_imposto).replace(".", ",")} style={{ width: 110 }} /></label>
-          <label>Meta de lucro por mês (R$)<input name="meta_lucro" inputMode="decimal" defaultValue={c.meta_lucro_mensal || ""} placeholder="ex.: 10000" style={{ width: 130 }} /></label>
-          <label style={{ flex: 1, minWidth: 260 }}>Categorias de despesa (uma por linha)
-            <textarea name="categorias" rows={6} defaultValue={c.categorias_despesa.join("\n")} />
-          </label>
+        <div className="linha campos" style={{ alignItems: "flex-start" }}>
+          <label>Dia de vencimento padrão<input form="cfg" type="number" name="dia" min={1} max={28} defaultValue={c.dia_vencimento_padrao} style={{ width: 90 }} /></label>
+          <label>Imposto sobre o faturamento (%)<input form="cfg" name="aliquota" inputMode="decimal" defaultValue={String(c.aliquota_imposto).replace(".", ",")} style={{ width: 110 }} /></label>
+          <label>Meta de lucro por mês (R$)<input form="cfg" name="meta_lucro" inputMode="decimal" defaultValue={c.meta_lucro_mensal || ""} placeholder="ex.: 10000" style={{ width: 130 }} /></label>
+          <CampoChips name="categorias" form="cfg" rotulo="Categorias de despesa" inicial={c.categorias_despesa} />
           <fieldset style={{ flexBasis: "100%", border: 0, padding: 0, margin: 0 }}>
             <legend style={{ fontWeight: 600, marginBottom: 4 }}>Horas por mês, estimadas por regime</legend>
             <p className="muted" style={{ margin: "0 0 8px", fontSize: 12 }}>Usadas na Rentabilidade quando o cliente não tem as horas dele (aparece como “estimado”). Vazio = sem estimativa.</p>
-            <div className="linha">
+            <div className="linha campos">
               {([["mei", "MEI", "1"], ["sn", "Simples Nacional", "4"], ["lp", "Lucro Presumido", "8"], ["lr", "Lucro Real", "12"], ["pf", "Pessoa física", "1"]] as const).map(([k, nome, ex]) => (
-                <label key={k}>{nome}<input name={`horas_${k}`} inputMode="decimal" defaultValue={c.horas_padrao_regime[k] ? String(c.horas_padrao_regime[k]).replace(".", ",") : ""} placeholder={`ex.: ${ex}`} style={{ width: 90 }} /></label>
+                <label key={k}>{nome}<input form="cfg" name={`horas_${k}`} inputMode="decimal" defaultValue={c.horas_padrao_regime[k] ? String(c.horas_padrao_regime[k]).replace(".", ",") : ""} placeholder={`ex.: ${ex}`} style={{ width: 90 }} /></label>
               ))}
             </div>
           </fieldset>
-          <button type="submit" style={{ alignSelf: "flex-end" }}>Salvar</button>
-        </form>
+        </div>
       </Secao>
 
       <SecaoFiscal db={db} />
 
       <Secao id="projecao" titulo="Cenários da projeção" desc="Percentuais por mês usados nos botões Pessimista, Base e Otimista da Projeção e no saldo previsto da Visão geral.">
-        <form action={salvarCenarios}>
+        <div>
           <div className="tabela"><table>
             <thead><tr><th>Cenário</th><th>Crescimento %</th><th>Cancelamentos %</th><th>Inadimplência %</th><th>Reajuste das despesas %</th></tr></thead>
             <tbody>
               {(Object.keys(nomesCen) as (keyof typeof nomesCen)[]).map((k) => (
                 <tr key={k}>
                   <td><strong>{nomesCen[k]}</strong></td>
-                  <td><input name={`${k}_crescimento`} defaultValue={c.cenarios[k].crescimento} inputMode="decimal" style={{ width: 80 }} /></td>
-                  <td><input name={`${k}_churn`} defaultValue={c.cenarios[k].churn} inputMode="decimal" style={{ width: 80 }} /></td>
-                  <td><input name={`${k}_inadimplencia`} defaultValue={c.cenarios[k].inadimplencia} inputMode="decimal" style={{ width: 80 }} /></td>
-                  <td><input name={`${k}_reajuste`} defaultValue={c.cenarios[k].reajusteDespesas} inputMode="decimal" style={{ width: 80 }} /></td>
+                  <td><input form="cfg" name={`${k}_crescimento`} defaultValue={c.cenarios[k].crescimento} inputMode="decimal" style={{ width: 80 }} /></td>
+                  <td><input form="cfg" name={`${k}_churn`} defaultValue={c.cenarios[k].churn} inputMode="decimal" style={{ width: 80 }} /></td>
+                  <td><input form="cfg" name={`${k}_inadimplencia`} defaultValue={c.cenarios[k].inadimplencia} inputMode="decimal" style={{ width: 80 }} /></td>
+                  <td><input form="cfg" name={`${k}_reajuste`} defaultValue={c.cenarios[k].reajusteDespesas} inputMode="decimal" style={{ width: 80 }} /></td>
                 </tr>
               ))}
             </tbody>
           </table></div>
-          <div className="acoes" style={{ marginTop: 10 }}><button type="submit">Salvar cenários</button></div>
-        </form>
+        </div>
         <form action={restaurarCenarios} style={{ marginTop: 8 }}><BotaoConfirmar rotulo="Voltar ao padrão" classe="sec mini" perigo={false} titulo="Voltar os cenários ao padrão" confirmar="Voltar ao padrão"
           texto="Os percentuais dos três cenários voltam aos valores padrão. Os seus valores atuais são perdidos." /></form>
       </Secao>
 
       <Secao id="sincronizacao" titulo="Sincronização" desc="De quanto em quanto tempo a Central busca os dados do site, do Minhas Finanças e do ZapFlow. 0 desliga.">
-        <form action={salvarSincronizacao} className="linha">
-          <label>Intervalo (minutos)<input type="number" name="intervalo" min={0} max={1440} defaultValue={c.sync_intervalo_min} style={{ width: 110 }} /></label>
-          <button type="submit">Salvar</button>
-        </form>
+        <div className="linha campos">
+          <label>Intervalo (minutos)<input form="cfg" type="number" name="intervalo" min={0} max={1440} defaultValue={c.sync_intervalo_min} style={{ width: 110 }} /></label>
+        </div>
         <div className="tabela" style={{ marginTop: 12 }}><table>
           <thead><tr><th>Sistema</th><th>Conexão</th><th>Última sincronização</th></tr></thead>
           <tbody>{sistemas.map((s) => (
@@ -167,11 +158,10 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       </Secao>
 
       <Secao id="seguranca" titulo="Segurança">
-        <form action={salvarSeguranca} className="linha">
-          <label>Sessão expira em (horas)<input type="number" name="sessao" min={1} max={72} defaultValue={c.sessao_horas} style={{ width: 110 }} /></label>
-          <label>Bloquear login após (tentativas erradas)<input type="number" name="tentativas" min={3} max={20} defaultValue={c.login_max_tentativas} style={{ width: 110 }} /></label>
-          <button type="submit">Salvar</button>
-        </form>
+        <div className="linha campos">
+          <label>Sessão expira em (horas)<input form="cfg" type="number" name="sessao" min={1} max={72} defaultValue={c.sessao_horas} style={{ width: 110 }} /></label>
+          <label>Bloquear login após (tentativas erradas)<input form="cfg" type="number" name="tentativas" min={3} max={20} defaultValue={c.login_max_tentativas} style={{ width: 110 }} /></label>
+        </div>
         <p className="muted" style={{ margin: "10px 0 0" }}>O bloqueio dura 15 minutos para aquele e-mail naquele computador. Para encerrar as sessões de uma pessoa, use <Link href="/usuarios">Usuários e acessos</Link>.</p>
       </Secao>
 
@@ -203,6 +193,9 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         </tbody></table></div>
         <p className="muted" style={{ margin: "10px 0 0", fontSize: 12 }}>Node {process.version} · padrão de sincronização: {PADRAO.sync_intervalo_min} min</p>
       </Secao>
+
+      <form id="cfg" action={salvarConfiguracoes} data-aviso-saida="" hidden />
+      <BarraSalvar form="cfg" />
     </>
   );
 }
