@@ -6,7 +6,7 @@ import {
   atrasadasAntesDe, competenciaComPrazoEm, nomeCompetencia, REGIMES_OBRIG, STATUS_TAREFA, tarefasDoMes, tipos,
   type StatusTarefa, type Tarefa,
 } from "@/lib/obrigacoes";
-import { pode } from "@/lib/usuarios";
+import { pode, temEquipe } from "@/lib/usuarios";
 import { dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
 import { Aviso, Kpi } from "@/components/ui";
 import { excluirTarefa, gerarTarefas, salvarObrigacoesCliente, salvarTarefa, salvarTipo, statusTarefa } from "../acoes-obrigacoes";
@@ -35,7 +35,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
   const db = getDb();
 
   const todas = tarefasDoMes(db, mes, d);
-  const resp = sp.resp ?? "";
+  const resp = temEquipe(db) ? (sp.resp ?? "") : "";
   const ver = sp.ver ?? "abertas";
   const filtradas = todas.filter((t) =>
     (!resp || (resp === "eu" ? t.responsavel_id === u.id : resp === "ninguem" ? !t.responsavel_id : String(t.responsavel_id) === resp)) &&
@@ -43,6 +43,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
   const esquecidas = atrasadasAntesDe(db, mes);
   const semana = new Date(Date.parse(d + "T00:00:00Z") + 7 * 86400000).toISOString().slice(0, 10);
   const usuarios = db.prepare(`SELECT id, nome FROM usuarios WHERE ativo = 1 ORDER BY nome`).all() as { id: number; nome: string }[];
+  const equipe = temEquipe(db);
   const sel = sp.t ? todas.find((t) => String(t.id) === sp.t) : undefined;
 
   const qs = (extra: Record<string, string | undefined>) => {
@@ -99,15 +100,15 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
           </div>
         )}
 
-        {sel && <PainelTarefa t={sel} editar={editar} usuarios={usuarios} voltar={aqui} fechar={qs({ t: undefined })} />}
+        {sel && <PainelTarefa t={sel} editar={editar} equipe={equipe} usuarios={usuarios} voltar={aqui} fechar={qs({ t: undefined })} />}
 
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="barra" style={{ marginBottom: 8 }}>
-            <div className="abas" style={{ margin: 0 }}>
+            {equipe ? <div className="abas" style={{ margin: 0 }}>
               {[["", "Todos"], ["eu", "Minhas"], ["ninguem", "Sem responsável"], ...usuarios.filter((x) => x.id !== u.id).map((x) => [String(x.id), x.nome.split(" ")[0]])].map(([k, r]) => (
                 <Link key={k} className={resp === k ? "ativa" : ""} href={qs({ resp: k || undefined, t: undefined })}>{r}</Link>
               ))}
-            </div>
+            </div> : <span />}
             <div className="abas" style={{ margin: 0 }}>
               {[["abertas", "Em aberto"], ["atrasadas", "Atrasadas"], ["concluida", "Concluídas"], ["todas", "Todas"]].map(([k, r]) => (
                 <Link key={k} className={ver === k ? "ativa" : ""} href={qs({ ver: k === "abertas" ? undefined : k, t: undefined })}>{r}</Link>
@@ -116,8 +117,8 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
           </div>
           {todas.length === 0
             ? <p className="muted">Nenhuma tarefa com prazo em {nomeMes(mes)}. {editar ? "Cadastre as obrigações dos clientes na aba “Obrigações por cliente” e clique em “Gerar tarefas”." : ""}</p>
-            : aba === "" ? <Quadro tarefas={filtradas} link={(id) => qs({ t: String(id) })} selecionada={sel?.id} />
-              : <Lista tarefas={filtradas} editar={editar} link={(id) => qs({ t: String(id) })} voltar={aqui} />}
+            : aba === "" ? <Quadro equipe={equipe} tarefas={filtradas} link={(id) => qs({ t: String(id) })} selecionada={sel?.id} />
+              : <Lista equipe={equipe} tarefas={filtradas} editar={editar} link={(id) => qs({ t: String(id) })} voltar={aqui} />}
         </div>
       </>)}
 
@@ -129,7 +130,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
 
 /* ------------------------------------------------------------------ */
 
-function Quadro({ tarefas, link, selecionada }: { tarefas: Tarefa[]; link: (id: number) => string; selecionada?: number }) {
+function Quadro({ tarefas, link, selecionada, equipe }: { equipe: boolean; tarefas: Tarefa[]; link: (id: number) => string; selecionada?: number }) {
   if (tarefas.length === 0) return <p className="muted">Nada com esse filtro.</p>;
   const colunas = [...new Map(tarefas.map((t) => [t.tipo_id, t.sigla])).entries()];
   const clientes = [...new Map(tarefas.map((t) => [t.cliente_id, t.cliente])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
@@ -147,7 +148,7 @@ function Quadro({ tarefas, link, selecionada }: { tarefas: Tarefa[]; link: (id: 
               return (
                 <td key={tid} style={t.id === selecionada ? { background: "var(--primary-weak)" } : undefined}>
                   <Link href={link(t.id)} title={`${t.tipo} · ${nomeCompetencia(t.competencia)}`}><Situacao t={t} /></Link>
-                  <div className="muted">{dataBR(t.prazo).slice(0, 5)}{t.responsavel ? ` · ${t.responsavel.split(" ")[0]}` : ""}</div>
+                  <div className="muted">{dataBR(t.prazo).slice(0, 5)}{equipe && t.responsavel ? ` · ${t.responsavel.split(" ")[0]}` : ""}</div>
                 </td>
               );
             })}
@@ -158,7 +159,7 @@ function Quadro({ tarefas, link, selecionada }: { tarefas: Tarefa[]; link: (id: 
   );
 }
 
-function Lista({ tarefas, editar, link, voltar }: { tarefas: Tarefa[]; editar: boolean; link: (id: number) => string; voltar: string }) {
+function Lista({ tarefas, editar, link, voltar, equipe }: { equipe: boolean; tarefas: Tarefa[]; editar: boolean; link: (id: number) => string; voltar: string }) {
   if (tarefas.length === 0) return <p className="muted">Nada com esse filtro.</p>;
   const botao = (t: Tarefa, status: StatusTarefa, rotulo: string, classe = "mini") => (
     <form action={statusTarefa}>
@@ -168,7 +169,7 @@ function Lista({ tarefas, editar, link, voltar }: { tarefas: Tarefa[]; editar: b
   );
   return (
     <div className="tabela"><table>
-      <thead><tr><th>Prazo</th><th>Cliente</th><th>Obrigação</th><th>Competência</th><th>Responsável</th><th>Situação</th><th></th></tr></thead>
+      <thead><tr><th>Prazo</th><th>Cliente</th><th>Obrigação</th><th>Competência</th>{equipe && <th>Responsável</th>}<th>Situação</th><th></th></tr></thead>
       <tbody>
         {tarefas.map((t) => (
           <tr key={t.id}>
@@ -176,8 +177,8 @@ function Lista({ tarefas, editar, link, voltar }: { tarefas: Tarefa[]; editar: b
             <td>{t.cliente}</td>
             <td>{t.sigla}<div className="muted">{t.tipo}</div></td>
             <td>{nomeCompetencia(t.competencia)}</td>
-            <td>{t.responsavel ?? <span className="muted">—</span>}</td>
-            <td><Situacao t={t} />{t.status === "concluida" && t.concluida_por && <div className="muted">{t.concluida_por}</div>}
+            {equipe && <td>{t.responsavel ?? <span className="muted">—</span>}</td>}
+            <td><Situacao t={t} />{equipe && t.status === "concluida" && t.concluida_por && <div className="muted">{t.concluida_por}</div>}
               {t.observacao && <div className="muted">{t.observacao}</div>}</td>
             <td><div className="acoes">
               {editar && t.status === "pendente" && botao(t, "andamento", "Iniciar", "mini sec")}
@@ -192,8 +193,8 @@ function Lista({ tarefas, editar, link, voltar }: { tarefas: Tarefa[]; editar: b
   );
 }
 
-function PainelTarefa({ t, editar, usuarios, voltar, fechar }: {
-  t: Tarefa; editar: boolean; usuarios: { id: number; nome: string }[]; voltar: string; fechar: string;
+function PainelTarefa({ t, editar, usuarios, voltar, fechar, equipe }: {
+  t: Tarefa; editar: boolean; equipe: boolean; usuarios: { id: number; nome: string }[]; voltar: string; fechar: string;
 }) {
   return (
     <div className="card" style={{ marginBottom: 16 }}>
@@ -201,7 +202,7 @@ function PainelTarefa({ t, editar, usuarios, voltar, fechar }: {
         <div>
           <h2 style={{ marginBottom: 2 }}>{t.sigla} · {t.cliente}</h2>
           <p className="muted" style={{ margin: 0 }}>{t.tipo} · competência {nomeCompetencia(t.competencia)} · prazo {dataBR(t.prazo)} · <Situacao t={t} />
-            {t.concluida_em && ` · concluída em ${dataBR(t.concluida_em)}${t.concluida_por ? ` por ${t.concluida_por}` : ""}`}</p>
+            {t.concluida_em && ` · concluída em ${dataBR(t.concluida_em)}${equipe && t.concluida_por ? ` por ${t.concluida_por}` : ""}`}</p>
         </div>
         <Link className="btn sec" href={fechar}>Fechar</Link>
       </div>
@@ -213,9 +214,9 @@ function PainelTarefa({ t, editar, usuarios, voltar, fechar }: {
             <label>Situação<select name="status" defaultValue={t.status}>
               {(Object.keys(STATUS_TAREFA) as StatusTarefa[]).map((s) => <option key={s} value={s}>{STATUS_TAREFA[s]}</option>)}
             </select></label>
-            <label>Responsável<select name="responsavel_id" defaultValue={t.responsavel_id ?? ""}>
+            {equipe ? <label>Responsável<select name="responsavel_id" defaultValue={t.responsavel_id ?? ""}>
               <option value="">Ninguém</option>{usuarios.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
-            </select></label>
+            </select></label> : <input type="hidden" name="responsavel_id" value={t.responsavel_id ?? ""} />}
             <label>Prazo<input type="date" name="prazo" defaultValue={t.prazo} /></label>
             <label style={{ flex: 1, minWidth: 220 }}>Observação<input name="observacao" defaultValue={t.observacao ?? ""} placeholder="Ex.: aguardando extrato do cliente" /></label>
             <button type="submit">Salvar</button>
@@ -226,7 +227,7 @@ function PainelTarefa({ t, editar, usuarios, voltar, fechar }: {
           </form>
         </div>
       ) : (
-        <p className="muted" style={{ margin: 0 }}>Responsável: {t.responsavel ?? "ninguém"}{t.observacao ? ` · ${t.observacao}` : ""}</p>
+        <p className="muted" style={{ margin: 0 }}>{equipe ? `Responsável: ${t.responsavel ?? "ninguém"}` : ""}{equipe && t.observacao ? " · " : ""}{t.observacao ?? ""}</p>
       )}
     </div>
   );

@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 import { naAreaOuGeral } from "@/lib/financeiro";
 import { listaDoMes, montarPedido, nomeReferencia, pendentesAntesDe, referenciaEm, tiposDocumento, type ClienteDocs, type ItemDoc } from "@/lib/documentos";
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
-import { pode } from "@/lib/usuarios";
+import { pode, temEquipe } from "@/lib/usuarios";
 import { dataBR, mesAtual, nomeMes, somarMeses, vencimentoNoMes } from "@/lib/util";
 import { Aviso, Kpi } from "@/components/ui";
 import { PedidoTexto } from "@/components/documentos";
@@ -32,6 +32,7 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
   const ver = sp.ver ?? "";
   const db = getDb();
   const cfg = todasConfig(db);
+  const equipe = temEquipe(db);
   const prazo = vencimentoNoMes(mes, cfg.documentos_prazo_dia);
 
   const todos = listaDoMes(db, mes);
@@ -111,7 +112,7 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
                   <tr key={c.cliente_id} style={c.cliente_id === sel?.cliente_id ? { background: "var(--primary-weak)" } : undefined}>
                     <td style={{ minWidth: 170 }}><Link href={`/clientes?id=${c.cliente_id}`}>{c.nome}</Link>
                       <div className="muted">{c.pendentes ? `${c.pendentes} de ${c.itens.length} pendente(s)` : "tudo recebido"}</div></td>
-                    <td>{c.itens.map((i) => <Item key={i.id} i={i} editar={editar} voltar={aqui} />)}</td>
+                    <td>{c.itens.map((i) => <Item key={i.id} i={i} editar={editar} voltar={aqui} equipe={equipe} />)}</td>
                     <td className="muted" style={{ whiteSpace: "nowrap" }}>{c.pedidos ? <>{c.pedidos}× · último {dataBR(c.ultimoPedido)}</> : c.pendentes ? <span className="neg">não pedido</span> : "—"}</td>
                     <td><div className="acoes" style={{ justifyContent: "flex-end" }}>
                       {c.pendentes > 0 && <Link className="btn" style={{ padding: "5px 11px", fontSize: 11 }} href={qs({ c: String(c.cliente_id) })}>Pedir</Link>}
@@ -151,7 +152,7 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
   );
 }
 
-function Item({ i, editar, voltar }: { i: ItemDoc; editar: boolean; voltar: string }) {
+function Item({ i, editar, voltar, equipe }: { i: ItemDoc; editar: boolean; voltar: string; equipe: boolean }) {
   const botao = (status: string, rotulo: string, classe = "mini sec") => (
     <form action={statusDocumento} style={{ display: "inline" }}>
       <input type="hidden" name="id" value={i.id} /><input type="hidden" name="status" value={status} /><input type="hidden" name="voltar" value={voltar} />
@@ -162,7 +163,7 @@ function Item({ i, editar, voltar }: { i: ItemDoc; editar: boolean; voltar: stri
     <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "3px 0", flexWrap: "wrap" }}>
       <span className={`tag ${i.status === "recebido" ? "ok" : i.status === "dispensado" ? "info" : "warn"}`}>{i.status === "recebido" ? "recebido" : i.status === "dispensado" ? "não precisa" : "pendente"}</span>
       <span title={i.detalhe ?? undefined}>{i.nome}{/^\d{4}$/.test(i.referencia) ? ` (${i.referencia})` : ""}</span>
-      {i.status === "recebido" && <span className="muted">{i.recebido_por ? `${i.recebido_por.split(" ")[0]}, ` : ""}{dataBR(i.recebido_em)}</span>}
+      {i.status === "recebido" && <span className="muted">{equipe && i.recebido_por ? `${i.recebido_por.split(" ")[0]}, ` : ""}{dataBR(i.recebido_em)}</span>}
       {editar && (i.status === "pendente"
         ? <>{botao("recebido", "Recebi", "mini")}{botao("dispensado", "Não precisa")}</>
         : botao("pendente", "Desfazer"))}

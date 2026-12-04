@@ -6,7 +6,7 @@ import { telefoneWhatsApp } from "@/lib/cobranca";
 import { nomeCompetencia, REGIMES_OBRIG, STATUS_TAREFA, type StatusTarefa } from "@/lib/obrigacoes";
 import { nomeCanal } from "@/lib/origem";
 import { linkAbrir } from "@/lib/sso";
-import { pode, type Usuario } from "@/lib/usuarios";
+import { pode, temEquipe, type Usuario } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, Tag, statusFatura } from "@/components/ui";
 import { novaAssinatura, salvarCliente, statusAssinatura } from "../acoes";
@@ -42,7 +42,8 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   const sisZap = db.prepare(`SELECT slug, app_url, sso FROM sistemas WHERE slug = 'zapflow'`).get() as { slug: string; app_url: string | null; sso: number } | undefined;
   const abrirZap = sisZap ? linkAbrir(sisZap) : null;
   const wa = telefoneWhatsApp(c.telefone);
-  const eventos = linhaDoTempo(db, c.id).filter((e) => verFin || (e.tipo !== "pagamento" && e.tipo !== "cobranca" && e.tipo !== "assinatura"));
+  const equipe = temEquipe(db);
+  const eventos = linhaDoTempo(db, c.id, 25, equipe).filter((e) => verFin || (e.tipo !== "pagamento" && e.tipo !== "cobranca" && e.tipo !== "assinatura"));
 
   const sistemas = db.prepare(`SELECT id, nome FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string }[];
   const ass = verFin ? db.prepare(`SELECT a.*, s.nome AS sistema, s.cor FROM assinaturas a JOIN sistemas s ON s.id = a.sistema_id WHERE cliente_id = ? AND s.area = 'escritorio' ORDER BY a.status, a.inicio`)
@@ -94,13 +95,13 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
               <p className="muted" style={{ marginTop: 0 }}>{obr.tipos.length ? `Tem: ${obr.tipos.join(", ")}` : "Nenhuma obrigação cadastrada para este cliente."}</p>
               {obr.abertas.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nada em aberto.</p> : (
                 <div className="tabela"><table>
-                  <thead><tr><th>Prazo</th><th>Obrigação</th><th>Situação</th><th>Responsável</th></tr></thead>
+                  <thead><tr><th>Prazo</th><th>Obrigação</th><th>Situação</th>{equipe && <th>Responsável</th>}</tr></thead>
                   <tbody>{obr.abertas.map((o) => (
                     <tr key={o.id}>
                       <td><Link href={`/obrigacoes?mes=${o.prazo.slice(0, 7)}&t=${o.id}`}>{dataBR(o.prazo)}</Link></td>
                       <td>{o.sigla}<div className="muted">{nomeCompetencia(o.competencia)}{o.observacao ? ` · ${o.observacao}` : ""}</div></td>
                       <td><span className={`tag ${o.prazo < d ? "bad" : o.status === "andamento" ? "info" : "warn"}`}>{o.prazo < d ? "Atrasada" : STATUS_TAREFA[o.status as StatusTarefa]}</span></td>
-                      <td>{o.responsavel ?? <span className="muted">—</span>}</td>
+                      {equipe && <td>{o.responsavel ?? <span className="muted">—</span>}</td>}
                     </tr>
                   ))}</tbody>
                 </table></div>

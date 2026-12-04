@@ -727,3 +727,20 @@ test("documentos: lista do mês, pedido pronto e recebimento manual", () => {
   assert.match(t, /Pedido de documentos de 2026-12 por whatsapp \(Bia\)/);
   assert.match(t, /Recebido: Notas fiscais/);
 });
+
+import { temEquipe } from "../src/lib/usuarios.ts";
+
+test("uso individual: com uma pessoa só, sem nomes na linha do tempo", () => {
+  const db = novo();
+  db.prepare("INSERT INTO usuarios (nome, email, senha_hash, papel) VALUES ('Dono', 'dono@x', 'x', 'admin')").run();
+  assert.equal(temEquipe(db), false, "só o dono");
+  const c = Number(db.prepare("INSERT INTO clientes (nome) VALUES ('X')").run().lastInsertRowid);
+  registrarPedido(db, c, "2026-12", "whatsapp", "Administrador");
+  const ped = (n: boolean) => linhaDoTempo(db, c, 25, n).find((e) => e.tipo === "documento")!.texto;
+  assert.match(ped(true), /\(Administrador\)/);
+  assert.doesNotMatch(ped(false), /Administrador/);
+  db.prepare("INSERT INTO usuarios (nome, email, senha_hash, papel) VALUES ('Bia', 'bia@x', 'x', 'atendimento')").run();
+  assert.equal(temEquipe(db), true);
+  db.prepare("UPDATE usuarios SET ativo = 0 WHERE email = 'bia@x'").run();
+  assert.equal(temEquipe(db), false, "usuário desativado não conta");
+});

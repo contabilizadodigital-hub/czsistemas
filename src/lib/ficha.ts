@@ -46,8 +46,9 @@ export function obrigacoesDoCliente(db: DB, clienteId: number) {
 }
 
 /** O que aconteceu com o cliente, do mais recente para o mais antigo. */
-export function linhaDoTempo(db: DB, clienteId: number, limite = 25): Evento[] {
+export function linhaDoTempo(db: DB, clienteId: number, limite = 25, comNomes = true): Evento[] {
   const ev: Evento[] = [];
+  const quem = (n: string | null, antes: string, depois = "") => (comNomes && n ? `${antes}${n}${depois}` : "");
   const c = db.prepare(`SELECT criado_em FROM clientes WHERE id = ?`).get(clienteId) as { criado_em: string } | undefined;
   if (c) ev.push({ quando: c.criado_em, tipo: "cadastro", texto: "Cliente cadastrado na Central" });
   for (const a of db.prepare(`SELECT plano, valor_centavos, inicio, fim, status FROM assinaturas WHERE cliente_id = ?`).all(clienteId) as
@@ -62,24 +63,24 @@ export function linhaDoTempo(db: DB, clienteId: number, limite = 25): Evento[] {
   }
   for (const k of db.prepare(`SELECT k.criado_em, k.canal, k.usuario_nome, k.observacao, f.descricao FROM cobranca_contatos k JOIN faturas f ON f.id = k.fatura_id
     WHERE f.cliente_id = ? ORDER BY k.criado_em DESC LIMIT 24`).all(clienteId) as { criado_em: string; canal: string; usuario_nome: string | null; observacao: string | null; descricao: string }[]) {
-    ev.push({ quando: k.criado_em, tipo: "cobranca", texto: `Cobrança de ${k.descricao} por ${k.canal}${k.usuario_nome ? ` (${k.usuario_nome})` : ""}${k.observacao ? `: ${k.observacao}` : ""}` });
+    ev.push({ quando: k.criado_em, tipo: "cobranca", texto: `Cobrança de ${k.descricao} por ${k.canal}${quem(k.usuario_nome, " (", ")")}${k.observacao ? `: ${k.observacao}` : ""}` });
   }
   for (const o of db.prepare(`SELECT o.concluida_em, o.concluida_por, o.competencia, t.sigla FROM obrigacoes o JOIN obrigacoes_tipos t ON t.id = o.tipo_id
     WHERE o.cliente_id = ? AND o.status = 'concluida' AND o.concluida_em IS NOT NULL ORDER BY o.concluida_em DESC LIMIT 24`).all(clienteId) as
     { concluida_em: string; concluida_por: string | null; competencia: string; sigla: string }[]) {
-    ev.push({ quando: o.concluida_em, tipo: "obrigacao", texto: `${o.sigla} (${o.competencia}) concluída${o.concluida_por ? ` por ${o.concluida_por}` : ""}` });
+    ev.push({ quando: o.concluida_em, tipo: "obrigacao", texto: `${o.sigla} (${o.competencia}) concluída${quem(o.concluida_por, " por ")}` });
   }
   for (const d of db.prepare(`SELECT i.recebido_em, i.recebido_por, i.referencia, t.nome FROM documentos_itens i JOIN documentos_tipos t ON t.id = i.tipo_id
     WHERE i.cliente_id = ? AND i.status = 'recebido' AND i.recebido_em IS NOT NULL ORDER BY i.recebido_em DESC LIMIT 24`).all(clienteId) as
     { recebido_em: string; recebido_por: string | null; referencia: string; nome: string }[]) {
-    ev.push({ quando: d.recebido_em, tipo: "documento", texto: `Recebido: ${d.nome} (${d.referencia})${d.recebido_por ? `, por ${d.recebido_por}` : ""}` });
+    ev.push({ quando: d.recebido_em, tipo: "documento", texto: `Recebido: ${d.nome} (${d.referencia})${quem(d.recebido_por, ", por ")}` });
   }
   for (const p of db.prepare(`SELECT criado_em, canal, usuario_nome, mes FROM documentos_pedidos WHERE cliente_id = ? ORDER BY criado_em DESC LIMIT 12`).all(clienteId) as
     { criado_em: string; canal: string; usuario_nome: string | null; mes: string }[]) {
-    ev.push({ quando: p.criado_em, tipo: "documento", texto: `Pedido de documentos de ${p.mes} por ${p.canal}${p.usuario_nome ? ` (${p.usuario_nome})` : ""}` });
+    ev.push({ quando: p.criado_em, tipo: "documento", texto: `Pedido de documentos de ${p.mes} por ${p.canal}${quem(p.usuario_nome, " (", ")")}` });
   }
   for (const l of db.prepare(`SELECT criado_em, usuario_nome FROM leads_zapflow WHERE cliente_id = ? AND situacao = 'cadastrado'`).all(clienteId) as { criado_em: string; usuario_nome: string | null }[]) {
-    ev.push({ quando: l.criado_em, tipo: "zapflow", texto: `Veio de um lead fechado no ZapFlow${l.usuario_nome ? ` (cadastrado por ${l.usuario_nome})` : ""}` });
+    ev.push({ quando: l.criado_em, tipo: "zapflow", texto: `Veio de um lead fechado no ZapFlow${quem(l.usuario_nome, " (cadastrado por ", ")")}` });
   }
   return ev.sort((a, b) => b.quando.localeCompare(a.quando)).slice(0, limite);
 }

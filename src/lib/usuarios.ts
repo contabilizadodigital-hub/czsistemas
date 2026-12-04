@@ -180,3 +180,8 @@ const ROTULOS: Record<string, string> = {
 export function rotuloEvento(e: string): string {
   return ROTULOS[e] ?? e;
 }
+
+/** Mais de um usuário ativo? Com uma pessoa só, as telas escondem responsável e "quem fez" (tudo é dela). */
+export function temEquipe(db: import("node:sqlite").DatabaseSync): boolean {
+  return (db.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE ativo = 1`).get() as { n: number }).n > 1;
+}

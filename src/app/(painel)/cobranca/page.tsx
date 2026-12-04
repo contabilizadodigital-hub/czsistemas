@@ -3,7 +3,7 @@ import { exigirLogin } from "@/lib/auth";
 import { historicoContatos, listaParaCobrar, montarMensagem, pixCopiaECola, telefoneWhatsApp, type ItemCobranca } from "@/lib/cobranca";
 import { todasConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
-import { pode } from "@/lib/usuarios";
+import { pode, temEquipe } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, Tag } from "@/components/ui";
 import { Copiar, Mensagem } from "@/components/cobranca";
@@ -31,6 +31,7 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const db = getDb();
   const cfg = todasConfig(db);
+  const equipe = temEquipe(db);
   const d = hoje();
   const todos = listaParaCobrar(db, d, cfg.cobranca_dias_antes);
 
@@ -127,7 +128,7 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
                   if (h.length === 0) return <p className="muted" style={{ margin: 0 }}>Nenhum ainda.</p>;
                   return <ul style={{ margin: 0, paddingLeft: 18 }}>{h.map((c, k) => (
                     <li key={k}>{dataBR(c.criado_em)} {c.criado_em.slice(11, 16)} · {CANAIS.find(([x]) => x === c.canal)?.[1] ?? c.canal}
-                      {c.usuario_nome ? ` · ${c.usuario_nome}` : ""}{c.observacao ? ` — ${c.observacao}` : ""}</li>
+                      {equipe && c.usuario_nome ? ` · ${c.usuario_nome}` : ""}{c.observacao ? ` — ${c.observacao}` : ""}</li>
                   ))}</ul>;
                 })()}
               </div>
