@@ -1,4 +1,5 @@
 import { exigirLogin } from "@/lib/auth";
+import { BotaoConfirmar } from "@/components/acoes";
 import { getDb } from "@/lib/db";
 import { PAPEIS, rotuloEvento, sistemasLiberados } from "@/lib/usuarios";
 import { Aviso } from "@/components/ui";
@@ -33,7 +34,8 @@ export default async function Conta({ searchParams }: { searchParams: Promise<{ 
           <p className="muted" style={{ marginTop: 0 }}>{PAPEIS[u.papel].descricao}</p>
           <p>Sistemas que você abre: <strong>{lib === null ? "todos" : lib.length ? lib.map((s) => nomes.find((n) => n.slug === s)?.nome.split(" (")[0] ?? s).join(", ") : "nenhum"}</strong></p>
           <form action={encerrarOutrasSessoes}>
-            <button className="sec" type="submit">Sair de todos os outros dispositivos</button>
+            <BotaoConfirmar rotulo="Sair de todos os outros dispositivos" classe="sec" perigo={false} titulo="Sair dos outros dispositivos" confirmar="Sair dos outros"
+              texto="As sessões abertas em outros computadores e celulares são encerradas. Esta continua aberta." />
           </form>
         </div>
       </div>

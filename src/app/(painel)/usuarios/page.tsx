@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotaoConfirmar } from "@/components/acoes";
 import { cookies } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -82,7 +83,8 @@ export default async function Usuarios({ searchParams }: { searchParams: SP }) {
             <p className="muted" style={{ marginTop: 0 }}>Gera uma senha temporária, encerra as sessões da pessoa (inclusive no ZapFlow) e exige troca no próximo acesso.</p>
             <form action={gerarNovaSenha}>
               <input type="hidden" name="id" value={u.id} />
-              <button className="perigo" type="submit">Gerar nova senha</button>
+              <BotaoConfirmar rotulo="Gerar nova senha" classe="perigo" titulo="Gerar nova senha" confirmar="Gerar nova senha"
+                texto={<>A senha atual de <strong>{u.nome}</strong> deixa de valer e todas as sessões dela são encerradas, inclusive no ZapFlow.</>} />
             </form>
             {u.id === eu.id && <p className="muted">Este é você: para trocar sua própria senha use <Link href="/conta">Minha conta</Link>.</p>}
           </div>
