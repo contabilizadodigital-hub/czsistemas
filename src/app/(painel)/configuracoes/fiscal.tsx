@@ -103,8 +103,8 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
           </label>
           <label>Tributos aproximados do Simples (%)<input name="p_tot_trib_sn" defaultValue={c.p_tot_trib_sn} inputMode="decimal" placeholder="ex.: 6" style={{ width: 120 }} /></label>
         </div>
-        <label style={{ display: "block", marginTop: 8 }}>Descrição padrão do serviço
-          <textarea name="descricao_servico" rows={2} defaultValue={c.descricao_servico} maxLength={1000} />
+        <label className="campo" style={{ marginTop: 10 }}>Descrição padrão do serviço
+          <textarea name="descricao_servico" rows={2} defaultValue={c.descricao_servico} maxLength={1000} style={{ width: "100%" }} />
         </label>
         <p className="muted" style={{ fontSize: 12.5, margin: "4px 0 0" }}>
           Use {"{competencia}"} para o mês e {"{cliente}"} para o nome. Cada cliente ou assinatura pode ter uma descrição própria na ficha.
@@ -136,8 +136,8 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
           </label>
         </div>
         <p className="muted" style={{ fontSize: 12.5, margin: "4px 0 0" }}>A fila só junta as notas; nada é emitido sem você confirmar.</p>
-        <label style={{ display: "block", marginTop: 8 }}>Mensagem para enviar a nota ao cliente
-          <textarea name="modelo_envio" rows={3} defaultValue={c.modelo_envio} maxLength={2000} />
+        <label className="campo" style={{ marginTop: 10 }}>Mensagem para enviar a nota ao cliente
+          <textarea name="modelo_envio" rows={3} defaultValue={c.modelo_envio} maxLength={2000} style={{ width: "100%" }} />
         </label>
         <p className="muted" style={{ fontSize: 12.5, margin: "4px 0 10px" }}>Variáveis: {"{nome} {numero} {competencia} {valor} {chave}"}.</p>
         <button type="submit">Salvar dados fiscais</button>
