@@ -12,7 +12,10 @@ import { brl, dataBR, hoje } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, Tag, statusFatura } from "@/components/ui";
 import { CampoDocumento, CampoTelefone, CamposEndereco } from "@/components/cadastro";
 import { FALTAS, faltasDoCliente, type ClienteCadastro } from "@/lib/cadastro";
-import { novaAssinatura, salvarCliente, statusAssinatura } from "../acoes";
+import { novaAssinatura, salvarCliente, salvarDescricaoAssinatura, statusAssinatura } from "../acoes";
+import { MenuNota } from "@/components/nfse";
+import { lerFiscal, mensagemEnvio, NOME_STATUS, notasDoCliente, TEXTO_PRAZO_CANCELAMENTO } from "@/lib/nfse/servico";
+import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
 
 export function formatarDoc(d: string | null) {
   if (!d) return "—";
@@ -57,6 +60,8 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   const fat = verFin ? db.prepare(`SELECT f.*, (SELECT MAX(k.criado_em) FROM cobranca_contatos k WHERE k.fatura_id = f.id) AS cobrado_em
     FROM faturas f JOIN sistemas s ON s.id = f.sistema_id WHERE cliente_id = ? AND s.area = 'escritorio' ORDER BY vencimento DESC LIMIT 24`)
     .all(c.id) as Record<string, any>[] : [];
+  const fiscal = lerFiscal(db);
+  const notas = verFin && fiscal.cnpj ? notasDoCliente(db, c.id) : [];
   const atrasadaMaisAntiga = fat.filter((f) => f.status === "pendente" && f.vencimento < d).sort((a, b) => a.vencimento.localeCompare(b.vencimento))[0];
 
   return (
@@ -180,6 +185,11 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                   placeholder={c.regime && horasPadrao[c.regime] ? `${horasPadrao[c.regime]} (estim.)` : ""} size={7} /></label>
                 <CamposEndereco inicial={{ cep: c.cep, logradouro: c.logradouro, numero: c.numero, complemento: c.complemento, bairro: c.bairro, municipio: c.municipio, uf: c.uf, municipio_ibge: c.municipio_ibge }} />
                 <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="ativo" value="1" defaultChecked={!!c.ativo} /> Ativo</label>
+                {fiscal.cnpj && (
+                  <label style={{ flexBasis: "100%" }}>Descrição do serviço na nota fiscal (opcional)
+                    <textarea name="descricao_nota" rows={2} maxLength={1000} defaultValue={c.descricao_nota ?? ""} placeholder={`Vazio = usa a padrão: ${fiscal.descricao_servico}`} style={{ width: "100%" }} />
+                  </label>
+                )}
                 <label style={{ flexBasis: "100%" }}>Anotações (só aparecem aqui)
                   <textarea name="anotacoes" rows={5} defaultValue={c.anotacoes ?? ""} placeholder="Ex.: sócio responsável, senha do portal fica no cofre, prefere contato à tarde…" style={{ width: "100%" }} />
                 </label>
@@ -201,7 +211,17 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
               {ass.map((a) => (
                 <tr key={a.id}>
                   <td><span className="dot" style={{ background: a.cor }} />{a.sistema.split(" (")[0]}</td>
-                  <td>{a.plano}</td><td>{a.ciclo}</td><td>{a.dia_vencimento}</td>
+                  <td>{a.plano}
+                    {fiscal.cnpj && editarCad && (
+                      <details className="mais-whats"><summary className="muted" style={{ fontSize: 12 }}>{a.descricao_nota ? "descrição própria na nota" : "+ descrição na nota"}</summary>
+                        <form action={salvarDescricaoAssinatura} className="linha" style={{ marginTop: 6 }}>
+                          <input type="hidden" name="id" value={a.id} /><input type="hidden" name="cliente_id" value={c.id} />
+                          <input name="descricao_nota" defaultValue={a.descricao_nota ?? ""} maxLength={1000} placeholder="Vazio = usa a do cliente ou a padrão" size={36} aria-label="Descrição do serviço na nota" />
+                          <button className="mini" type="submit">Salvar</button>
+                        </form>
+                      </details>
+                    )}
+                  </td><td>{a.ciclo}</td><td>{a.dia_vencimento}</td>
                   <td>{dataBR(a.inicio)}{a.fim ? ` → ${dataBR(a.fim)}` : ""}</td>
                   <td><Tag s={a.status} /></td>
                   <td className="num">{brl(a.valor_centavos)}</td>
@@ -228,6 +248,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                 <label>Ciclo<select name="ciclo"><option>mensal</option><option>trimestral</option><option>anual</option></select></label>
                 <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={lerConfig(db, "dia_vencimento_padrao")} style={{ width: 70 }} /></label>
                 <label>Início<input type="date" name="inicio" defaultValue={d} /></label>
+                {fiscal.cnpj && <label style={{ flex: 1, minWidth: 220 }}>Descrição na nota (opcional)<input name="descricao_nota" maxLength={1000} placeholder="Vazio = usa a do cliente ou a padrão" /></label>}
                 <button type="submit">Adicionar</button>
               </form>
             </details>
@@ -256,6 +277,31 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
             </tbody>
           </table></div>
         </div>
+        {fiscal.cnpj && (
+          <div className="card" id="notas" style={{ marginTop: 16 }}>
+            <h2>Notas fiscais</h2>
+            <div className="tabela"><table>
+              <thead><tr><th>Competência</th><th>Número</th><th>Ambiente</th><th>Situação</th><th className="num">Valor</th><th></th></tr></thead>
+              <tbody>
+                {notas.length === 0 && <tr><td colSpan={6} className="muted">Nenhuma nota emitida para este cliente. Emita pelo Faturamento.</td></tr>}
+                {notas.map((n) => (
+                  <tr key={n.id}>
+                    <td><Link href={`/faturamento?competencia=${n.competencia}`}>{n.competencia}</Link></td>
+                    <td>{n.numero_nfse ? `nº ${n.numero_nfse}` : <span className="muted">DPS {n.numero_dps}</span>}{n.emitida_em && <div className="muted">{dataBR(n.emitida_em.slice(0, 10))}</div>}</td>
+                    <td>{n.ambiente === "2" ? <span className="tag warn">Testes</span> : NOME_AMBIENTE[n.ambiente]}</td>
+                    <td><span className={`tag ${n.status === "emitida" ? "ok" : n.status === "cancelada" ? "info" : ["rejeitada", "erro"].includes(n.status) ? "bad" : "warn"}`}>{NOME_STATUS[n.status]}</span></td>
+                    <td className="num">{brl(n.valor_centavos)}</td>
+                    <td>{["emitida", "cancelada"].includes(n.status) && (
+                      <MenuNota nota={{ id: n.id, chave: n.chave_acesso, numero: n.numero_nfse, status: n.status }}
+                        mensagem={mensagemEnvio(fiscal.modelo_envio, { cliente_nome: c.nome, numero_nfse: n.numero_nfse, numero_dps: n.numero_dps, competencia: n.competencia, valor_centavos: n.valor_centavos, chave_acesso: n.chave_acesso })}
+                        whatsapp={wa} email={c.email} prazo={TEXTO_PRAZO_CANCELAMENTO} />
+                    )}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          </div>
+        )}
       </>)}
     </>
   );
