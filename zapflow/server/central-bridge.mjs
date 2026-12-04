@@ -8,12 +8,14 @@
  *   GET /api/central/despesas      contas a pagar (fin_entries expense)
  *   GET /api/central/resumo        números do atendimento (contatos, conversas, funil, pedidos, agenda)
  *   GET /api/central/fechados      leads na etapa "fechado" do funil (a Central lista para cadastrar como cliente, à mão)
+ *   GET /api/central/origens       origem de cada lead (canal, fonte, campanha), etapa e gasto com anúncios por canal
  *
  * Autenticação: Authorization: Bearer <CENTRAL_TOKEN> (variável de ambiente do ZapFlow).
  * Na Central: Integrações > ZapFlow > URL base = http://<host-do-zapflow>:4180/api , token = CENTRAL_TOKEN.
  */
 import crypto from 'node:crypto';
 import { db, getSetting } from './db.mjs';
+import { channelOf } from './tracking.mjs';
 
 const AVULSO_ID = '_avulso';
 
@@ -182,7 +184,45 @@ export function listarFechados() {
   });
 }
 
+const CANAL_PROVEDOR = { google_ads: 'google_ads', meta_ads: 'meta_ads', tiktok_ads: 'tiktok' };
+
+/**
+ * Origem de cada lead (primeiro toque gravado no contato) e o gasto com anúncios por canal, a partir de `de` (AAAA-MM-DD).
+ * Só leitura. O gasto vem das métricas de campanha importadas/lançadas no Rastreamento.
+ */
+export function listarOrigens(de = null) {
+  const desde = /^\d{4}-\d{2}-\d{2}$/.test(String(de || '')) ? String(de) : '0000-00-00';
+  const col = (c) => (temColuna('contacts', c) ? `c.${c}` : "''");
+  const leads = db.prepare(`
+    SELECT c.id, c.stage, c.deal_value, c.created_at, ${col('origin_source')} AS source, ${col('origin_medium')} AS medium,
+           ${col('origin_campaign')} AS campaign, ${col('origin_gclid')} AS gclid, ${col('origin_ref')} AS ref,
+           (SELECT MAX(h.created_at) FROM kanban_history h WHERE h.entity_id = c.id AND h.to_stage = 'fechado') AS fechado_em
+    FROM contacts c WHERE substr(c.created_at, 1, 10) >= ?
+  `).all(desde).map((r) => ({
+    id: r.id,
+    canal: channelOf({ source: r.source, medium: r.medium, gclid: r.gclid }),
+    fonte: r.source || null, meio: r.medium || null, campanha: r.campaign || null,
+    etapa: r.stage, criado_em: dia(r.created_at), fechado_em: dia(r.fechado_em),
+    valor_centavos: Math.round(Number(r.deal_value || 0) * 100),
+  }));
+
+  const gastos = {};
+  try {
+    const rows = db.prepare(`
+      SELECT ca.provider, ca.utm_source, ca.utm_medium, COALESCE(SUM(m.spend), 0) AS spend
+      FROM campaign_metrics m JOIN campaigns ca ON ca.id = m.campaign_id
+      WHERE m.metric_date >= ? GROUP BY ca.id`).all(desde);
+    for (const r of rows) {
+      const canal = CANAL_PROVEDOR[r.provider] || channelOf({ source: r.utm_source || r.provider, medium: r.utm_medium });
+      gastos[canal] = (gastos[canal] || 0) + Math.round(Number(r.spend || 0) * 100);
+    }
+  } catch { /* sem módulo de campanhas: sem gasto */ }
+
+  return { leads, gastos: Object.entries(gastos).map(([canal, centavos]) => ({ canal, gasto_centavos: centavos })) };
+}
+
 export function registerCentralBridgeRoutes(app) {
+  app.get('/api/central/origens', (req, res) => res.json({ data: listarOrigens(req.query.de) }));
   app.get('/api/central/resumo', (_req, res) => res.json(resumoAtendimento()));
   const rotas = { clientes: listarClientes, assinaturas: listarAssinaturas, faturas: listarFaturas, despesas: listarDespesas, fechados: listarFechados };
   for (const [nome, fn] of Object.entries(rotas)) {
