@@ -35,14 +35,16 @@ export function BotaoConfirmar({ rotulo, titulo, texto, confirmar, classe = "min
 }) {
   const [aberto, setAberto] = useState(false);
   const envio = useRef<HTMLButtonElement>(null);
+  // ao fechar a janela, fecha também o menu ⋯ de onde ela foi aberta
+  const fechar = () => { setAberto(false); envio.current?.closest("details")?.removeAttribute("open"); };
   return (
     <>
       <button type="button" className={classe} onClick={() => setAberto(true)}>{rotulo}</button>
       <button type="submit" ref={envio} name={name} value={value} hidden tabIndex={-1} aria-hidden="true" />
-      <Modal aberto={aberto} aoFechar={() => setAberto(false)} titulo={titulo} largura={460}>
+      <Modal aberto={aberto} aoFechar={fechar} titulo={titulo} largura={460}>
         <div style={{ fontSize: 14 }}>{texto}</div>
         <div className="acoes" style={{ marginTop: 16, justifyContent: "flex-end" }}>
-          <button type="button" className="sec" onClick={() => setAberto(false)} autoFocus>Voltar</button>
+          <button type="button" className="sec" onClick={fechar} autoFocus>Voltar</button>
           <button type="button" className={perigo ? "perigo" : ""} onClick={() => {
             setAberto(false);
             const b = envio.current;
