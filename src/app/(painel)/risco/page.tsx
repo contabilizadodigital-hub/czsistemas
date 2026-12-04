@@ -68,9 +68,10 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
+        <p className="muted" style={{ margin: "0 0 8px" }}>Cada sinal soma pontos; o nível vem do total. <Ajuda rotulo="Como os pontos são somados" texto={COMO_SOMA} /></p>
         {lista.length === 0 ? <p className="muted" style={{ margin: 0 }}>{ver === "" ? "Nenhum cliente com sinal de risco agora." : "Nada aqui."}</p> : (
           <div className="tabela"><table>
-            <thead><tr><th>Cliente</th><th className="num">Honorário/mês</th><th>Nível <Ajuda rotulo="Como os pontos são somados" texto={COMO_SOMA} /></th><th>Sinais</th><th>Última conversa</th><th></th></tr></thead>
+            <thead><tr><th>Cliente</th><th className="num">Honorário/mês</th><th>Nível</th><th>Sinais</th><th>Última conversa</th><th></th></tr></thead>
             <tbody>
               {lista.map((c) => (
                 <tr key={c.id} style={c.id === sel?.id ? { background: "var(--primary-weak)" } : undefined}>
