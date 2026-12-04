@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { CampoArquivo } from "@/components/campos";
 import { BotaoConfirmar } from "@/components/acoes";
 import { formatarDocumento } from "@/lib/formatos";
 import { infoCertificado } from "@/lib/nfse/certificado";
@@ -51,7 +52,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
         <p className="muted" style={{ margin: "0 0 8px" }}>Nenhum certificado guardado.</p>
       )}
       <form action={enviarCertificado} className="linha" style={{ marginTop: 10 }}>
-        <label>Arquivo (.pfx ou .p12)<input type="file" name="pfx" accept=".pfx,.p12,application/x-pkcs12" required /></label>
+        <CampoArquivo rotulo="Arquivo (.pfx ou .p12)" name="pfx" accept=".pfx,.p12,application/x-pkcs12" required />
         <label>Senha do certificado<input type="password" name="senha" autoComplete="off" required /></label>
         <button type="submit">{cert ? "Trocar certificado" : "Enviar certificado"}</button>
       </form>
