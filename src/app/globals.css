@@ -229,3 +229,11 @@ dialog.modal::backdrop { background: rgba(0,0,0,.6); }
 .grupo-atencao:first-child .grupo-cab th { padding-top: 4px; }
 .aviso-inicio { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
   background: var(--primary-weak); border: 1px solid var(--border-2); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; }
+/* "?" com explicação ao passar o mouse ou focar */
+.ajuda { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%;
+  border: 1px solid var(--border-2); color: var(--texto-2); font-size: 11px; font-weight: 700; cursor: help; text-transform: none; letter-spacing: 0; vertical-align: middle; }
+.ajuda-texto { display: none; position: absolute; z-index: 30; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: 300px;
+  background: var(--surface); border: 1px solid var(--border-2); border-radius: 10px; padding: 10px 12px; color: var(--text);
+  font-size: 13px; font-weight: 400; line-height: 1.45; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.ajuda:hover .ajuda-texto, .ajuda:focus .ajuda-texto { display: block; }
+.pontos { font-size: 11px; font-weight: 700; color: var(--texto-2); border: 1px solid var(--border-2); border-radius: 99px; padding: 0 6px; margin-left: 4px; }

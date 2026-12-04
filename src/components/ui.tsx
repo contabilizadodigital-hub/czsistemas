@@ -9,6 +9,15 @@ export function Aviso({ msg }: { msg?: string }) {
   return <div className={`aviso${erro ? " erro" : ""}`}>{msg}</div>;
 }
 
+/** "?" com explicação curta: aparece ao passar o mouse ou ao focar com o teclado. */
+export function Ajuda({ texto, rotulo = "Ajuda" }: { texto: string; rotulo?: string }) {
+  return (
+    <span className="ajuda" tabIndex={0} role="note" aria-label={`${rotulo}: ${texto}`}>
+      ?<span className="ajuda-texto" aria-hidden="true">{texto}</span>
+    </span>
+  );
+}
+
 export function Kpi({ rot, val, det, tom }: { rot: string; val: string; det?: string; tom?: "pos" | "neg" }) {
   return (
     <div className="card kpi">
