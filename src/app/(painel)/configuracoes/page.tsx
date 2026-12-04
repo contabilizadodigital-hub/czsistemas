@@ -52,7 +52,6 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
     { href: "/sistemas", titulo: "Sistemas", desc: "Portal, Contábil e Minhas Finanças: situação, endereço e login unificado." },
     { href: "/integracoes", titulo: "Integrações e site", desc: "Conectar o site, baixar o central-config.php e sincronizar." },
     { href: "/zapflow", titulo: "ZapFlow", desc: "Painel e conexão do atendimento (fica separado do escritório)." },
-    { href: "/conta", titulo: "Minha conta", desc: "Sua senha e seus dispositivos." },
   ];
 
   const diag: [string, boolean, string][] = [
