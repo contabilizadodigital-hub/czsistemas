@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { pode } from "@/lib/usuarios";
 import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
+import { MenuMais } from "@/components/acoes";
 import { AcaoStatus, Aviso, Kpi, SeletorMes, Tag, statusFatura } from "@/components/ui";
 import { BotaoEmitir, EmitirLote, ListaErros, MarcarNotas, MenuNota } from "@/components/nfse";
 import { telefoneWhatsApp } from "@/lib/cobranca";
@@ -159,9 +160,21 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
                             <option value="pix">Pix</option><option value="boleto">Boleto</option><option value="cartao">Cartão</option><option value="transferencia">Transf.</option>
                           </select>
                         </AcaoStatus>
-                        <AcaoStatus action={acaoStatus} id={f.id} status="cancelada" rotulo="Cancelar" voltar={voltar} classe="mini perigo" />
                       </>}
-                      {f.status !== "pendente" && <AcaoStatus action={acaoStatus} id={f.id} status="pendente" rotulo="Reabrir" voltar={voltar} classe="mini sec" />}
+                      <MenuMais rotulo={`Mais ações da fatura de ${f.cliente}`}>
+                        {f.status === "pendente" && (
+                          <AcaoStatus action={acaoStatus} id={f.id} status="cancelada" rotulo="Cancelar fatura…" voltar={voltar} classe="mini perigo"
+                            confirmar={{ titulo: "Cancelar fatura", botao: "Cancelar fatura",
+                              texto: <>A fatura de <strong>{f.cliente}</strong> ({f.descricao}, {brl(f.valor_centavos)}) sai do faturamento e da cobrança. Dá para reabrir depois.</> }} />
+                        )}
+                        {f.status !== "pendente" && (
+                          <AcaoStatus action={acaoStatus} id={f.id} status="pendente" rotulo={f.status === "paga" ? "Desfazer baixa…" : "Reabrir fatura…"} voltar={voltar} classe="mini sec"
+                            confirmar={{ titulo: f.status === "paga" ? "Desfazer a baixa" : "Reabrir fatura", botao: f.status === "paga" ? "Desfazer baixa" : "Reabrir",
+                              texto: f.status === "paga"
+                                ? <>A fatura de <strong>{f.cliente}</strong> volta a ficar pendente e a data de pagamento é apagada.</>
+                                : <>A fatura de <strong>{f.cliente}</strong> volta a ficar pendente e entra de novo na cobrança.</> }} />
+                        )}
+                      </MenuMais>
                     </div>
 
 </>)}                  </td>
