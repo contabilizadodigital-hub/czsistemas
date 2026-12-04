@@ -2,37 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   cancelarNotaAcao, emitirLoteAcao, emitirNotaAcao, previaNotaAcao, previasLoteAcao,
   type ErroTela, type PreviaTela, type ResultadoTela,
 } from "@/app/(painel)/acoes-nfse";
+import { MenuMais, Modal } from "./acoes";
 import { Copiar } from "./cobranca";
 
 const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const data = (iso: string) => iso.split("-").reverse().join("/");
-
-/** Modal simples com <dialog> nativo (fecha com Esc e pelo botão). */
-export function Modal({ aberto, aoFechar, titulo, children, largura = 560 }: {
-  aberto: boolean; aoFechar: () => void; titulo: string; children: React.ReactNode; largura?: number;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (aberto && !d.open) d.showModal();
-    if (!aberto && d.open) d.close();
-  }, [aberto]);
-  return (
-    <dialog ref={ref} className="modal" onClose={aoFechar} style={{ maxWidth: largura }} aria-label={titulo}>
-      <div className="barra" style={{ marginBottom: 10 }}>
-        <h2 style={{ margin: 0 }}>{titulo}</h2>
-        <button type="button" className="mini sec" onClick={aoFechar} aria-label="Fechar">✕</button>
-      </div>
-      {children}
-    </dialog>
-  );
-}
 
 function FaixaTestes({ testes }: { testes: boolean }) {
   return testes
@@ -240,9 +219,7 @@ export function MenuNota({ nota, mensagem, whatsapp, email, prazo }: {
 
   return (
     <>
-      <details className="menu-nota">
-        <summary className="btn mini sec" aria-label="Ações da nota">⋯</summary>
-        <div className="menu-nota-itens">
+      <MenuMais rotulo="Ações da nota">
           <a href={`/nfse/${nota.id}/danfse`} target="_blank" rel="noopener noreferrer">Baixar DANFSe (PDF)</a>
           <a href={`/nfse/${nota.id}/xml`}>Baixar XML</a>
           {nota.chave && <Copiar texto={nota.chave} rotulo="Copiar chave de acesso" />}
@@ -250,8 +227,7 @@ export function MenuNota({ nota, mensagem, whatsapp, email, prazo }: {
           {emitida && email && <a href={`mailto:${email}?subject=${encodeURIComponent(`Nota fiscal${nota.numero ? ` nº ${nota.numero}` : ""}`)}&body=${encodeURIComponent(mensagem)}`}>Abrir e-mail</a>}
           {emitida && <Copiar texto={mensagem} rotulo="Copiar mensagem" />}
           {emitida && <button type="button" className="mini perigo" onClick={() => { setCancelar(true); setRes(null); }}>Cancelar nota…</button>}
-        </div>
-      </details>
+      </MenuMais>
       <Modal aberto={cancelar} aoFechar={fecharCancelar} titulo={`Cancelar a nota${nota.numero ? ` nº ${nota.numero}` : ""}`}>
         {!res?.ok && (
           <>
