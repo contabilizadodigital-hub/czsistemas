@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MenuMais } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { lerConfig } from "@/lib/config";
@@ -118,10 +119,15 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
                   <td>
 {editar && (<>
                     <div className="acoes">
-                      {x.status === "a_pagar"
-                        ? <><AcaoStatus action={statusDespesa} id={x.id} status="paga" rotulo="Pagar" voltar={voltar} />
-                            <AcaoStatus action={statusDespesa} id={x.id} status="cancelada" rotulo="Cancelar" voltar={voltar} classe="mini perigo" /></>
-                        : <AcaoStatus action={statusDespesa} id={x.id} status="a_pagar" rotulo="Reabrir" voltar={voltar} classe="mini sec" />}
+                      {x.status === "a_pagar" && <AcaoStatus action={statusDespesa} id={x.id} status="paga" rotulo="Pagar" voltar={voltar} />}
+                      <MenuMais rotulo={`Mais ações: ${x.descricao}`}>
+                        {x.status === "a_pagar"
+                          ? <AcaoStatus action={statusDespesa} id={x.id} status="cancelada" rotulo="Cancelar despesa…" voltar={voltar} classe="mini perigo"
+                              confirmar={{ titulo: "Cancelar despesa", botao: "Cancelar despesa", texto: <><strong>{x.descricao}</strong> ({brl(x.valor_centavos)}) sai das contas a pagar e do resultado do mês. Dá para reabrir depois.</> }} />
+                          : <AcaoStatus action={statusDespesa} id={x.id} status="a_pagar" rotulo={x.status === "paga" ? "Desfazer pagamento…" : "Reabrir…"} voltar={voltar} classe="mini sec"
+                              confirmar={{ titulo: x.status === "paga" ? "Desfazer pagamento" : "Reabrir despesa", botao: x.status === "paga" ? "Desfazer pagamento" : "Reabrir",
+                                texto: <><strong>{x.descricao}</strong> volta para as contas a pagar.</> }} />}
+                      </MenuMais>
                     </div>
 
 </>)}                  </td>
