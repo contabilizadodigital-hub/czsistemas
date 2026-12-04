@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { indicacoesDoCliente } from "@/lib/indicacoes";
 import { getDb } from "@/lib/db";
 import { lerConfig } from "@/lib/config";
 import { contatoNoZapflow, linhaDoTempo, obrigacoesDoCliente, resumoFinanceiro, type Evento } from "@/lib/ficha";
@@ -18,7 +19,7 @@ export function formatarDoc(d: string | null) {
   return d;
 }
 
-const ICONE: Record<Evento["tipo"], string> = { cadastro: "●", assinatura: "◆", pagamento: "$", cobranca: "✆", obrigacao: "✓", documento: "▤", zapflow: "↗" };
+const ICONE: Record<Evento["tipo"], string> = { cadastro: "●", assinatura: "◆", pagamento: "$", cobranca: "✆", obrigacao: "✓", documento: "▤", indicacao: "♥", zapflow: "↗" };
 const PROPOSTA: Record<string, string> = { draft: "rascunho", sent: "enviada", accepted: "aceita", rejected: "recusada" };
 
 /**
@@ -43,6 +44,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   const abrirZap = sisZap ? linkAbrir(sisZap) : null;
   const wa = telefoneWhatsApp(c.telefone);
   const equipe = temEquipe(db);
+  const indic = indicacoesDoCliente(db, c.id);
   const eventos = linhaDoTempo(db, c.id, 25, equipe).filter((e) => verFin || (e.tipo !== "pagamento" && e.tipo !== "cobranca" && e.tipo !== "assinatura"));
 
   const sistemas = db.prepare(`SELECT id, nome FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string }[];
@@ -62,6 +64,8 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
           <p className="sub" style={{ margin: 0 }}>
             {formatarDoc(c.documento)} · {c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : "regime não informado"} · {c.email ?? "sem e-mail"}
             {c.telefone ? ` · ${c.telefone}` : ""} · origem: {c.origem ?? "manual"}{c.externo_id ? ` (#${c.externo_id})` : ""}
+            {indic.indicadoPor && <> · indicado por {indic.indicadoPor.id ? <Link href={`/clientes?id=${indic.indicadoPor.id}`}>{indic.indicadoPor.nome}</Link> : indic.indicadoPor.nome}</>}
+            {indic.indicou.length > 0 && <> · <Link href="/indicacoes">indicou {indic.indicou.length}</Link></>}
           </p>
         </div>
         <div className="acoes">

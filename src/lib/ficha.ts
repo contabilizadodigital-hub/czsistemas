@@ -11,7 +11,7 @@ import { brl, valorMensal } from "./util.ts";
 
 type DB = DatabaseSync;
 
-export type Evento = { quando: string; tipo: "cadastro" | "assinatura" | "pagamento" | "cobranca" | "obrigacao" | "documento" | "zapflow"; texto: string };
+export type Evento = { quando: string; tipo: "cadastro" | "assinatura" | "pagamento" | "cobranca" | "obrigacao" | "documento" | "indicacao" | "zapflow"; texto: string };
 
 export function resumoFinanceiro(db: DB, clienteId: number, hojeISO: string) {
   const ass = db.prepare(`SELECT a.ciclo, a.valor_centavos, a.inicio FROM assinaturas a WHERE a.cliente_id = ? AND a.status = 'ativa' AND ${naArea("escritorio", "a.sistema_id")}`)
@@ -78,6 +78,18 @@ export function linhaDoTempo(db: DB, clienteId: number, limite = 25, comNomes = 
   for (const p of db.prepare(`SELECT criado_em, canal, usuario_nome, mes FROM documentos_pedidos WHERE cliente_id = ? ORDER BY criado_em DESC LIMIT 12`).all(clienteId) as
     { criado_em: string; canal: string; usuario_nome: string | null; mes: string }[]) {
     ev.push({ quando: p.criado_em, tipo: "documento", texto: `Pedido de documentos de ${p.mes} por ${p.canal}${quem(p.usuario_nome, " (", ")")}` });
+  }
+  for (const i of db.prepare(`SELECT i.data, i.indicador_cliente_id, i.indicado_cliente_id, i.situacao, COALESCE(a.nome, i.indicador_nome) AS indicador,
+      COALESCE(b.nome, i.indicado_nome) AS indicado FROM indicacoes i LEFT JOIN clientes a ON a.id = i.indicador_cliente_id LEFT JOIN clientes b ON b.id = i.indicado_cliente_id
+    WHERE i.indicador_cliente_id = ? OR i.indicado_cliente_id = ?`).all(clienteId, clienteId) as
+    { data: string; indicador_cliente_id: number | null; indicado_cliente_id: number | null; situacao: string; indicador: string; indicado: string }[]) {
+    ev.push(i.indicado_cliente_id === clienteId
+      ? { quando: i.data, tipo: "indicacao", texto: `Veio por indicação de ${i.indicador}` }
+      : { quando: i.data, tipo: "indicacao", texto: `Indicou ${i.indicado}${i.situacao === "virou_cliente" ? " (virou cliente)" : i.situacao === "nao_fechou" ? " (não fechou)" : ""}` });
+  }
+  for (const a of db.prepare(`SELECT criado_em, forma, observacao FROM indicacoes_agradecimentos WHERE indicador_cliente_id = ?`).all(clienteId) as
+    { criado_em: string; forma: string; observacao: string | null }[]) {
+    ev.push({ quando: a.criado_em, tipo: "indicacao", texto: `Agradecido pela indicação (${a.forma})${a.observacao ? `: ${a.observacao}` : ""}` });
   }
   for (const l of db.prepare(`SELECT criado_em, usuario_nome FROM leads_zapflow WHERE cliente_id = ? AND situacao = 'cadastrado'`).all(clienteId) as { criado_em: string; usuario_nome: string | null }[]) {
     ev.push({ quando: l.criado_em, tipo: "zapflow", texto: `Veio de um lead fechado no ZapFlow${quem(l.usuario_nome, " (cadastrado por ", ")")}` });

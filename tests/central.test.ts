@@ -883,3 +883,64 @@ test("clientes em risco: sinais de pagamento, documentos, plano e conversa", asy
   assert.equal(url, "http://zap/api/central/atividade");
   assert.equal(ok.dados?.length, 2);
 });
+
+import {
+  atualizarIndicacao, candidatosAPedir, indicacoesDoCliente, listarIndicacoes, mensagemAgradecimento, rankingIndicadores, registrarAgradecimento,
+  registrarIndicacao, registrarPedidoIndicacao,
+} from "../src/lib/indicacoes.ts";
+
+test("indicações: registro, ranking, agradecimento e a quem pedir", () => {
+  const db = novo();
+  const cli = (nome: string, doc: string | null, inicio: string, valor: number) => {
+    const id = Number(db.prepare("INSERT INTO clientes (nome, documento) VALUES (?, ?)").run(nome, doc).lastInsertRowid);
+    db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio) VALUES (?, 2, 'Hon', ?, 'mensal', ?)").run(id, valor, inicio);
+    return id;
+  };
+  const maria = cli("Maria Silva", "12345678901", "2025-01-01", 20000);
+  const padaria = cli("Padaria", null, "2026-10-01", 45000);
+  const oficina = cli("Oficina", null, "2026-11-01", 30000);
+  const base = { indicadoTelefone: null, observacao: null, usuario: "Eu", indicadorNome: null, indicadoNome: null };
+
+  assert.throws(() => registrarIndicacao(db, { ...base, indicadorClienteId: maria, indicadoClienteId: maria, data: "2026-09-20", situacao: "em_conversa" }), /a si mesmo/);
+  registrarIndicacao(db, { ...base, indicadorClienteId: maria, indicadoClienteId: padaria, data: "2026-09-20", situacao: "em_conversa" });
+  const lead = registrarIndicacao(db, { ...base, indicadorClienteId: maria, indicadoClienteId: null, indicadoNome: "Salão da Ana", data: "2026-11-15", situacao: "em_conversa" });
+  registrarIndicacao(db, { ...base, indicadorClienteId: null, indicadorNome: "João do Banco", indicadoClienteId: oficina, data: "2026-10-20", situacao: "em_conversa" });
+
+  let l = listarIndicacoes(db);
+  assert.equal(l.find((i) => i.indicado === "Padaria")!.situacao, "virou_cliente", "indicado já cliente conta como virou cliente");
+  assert.equal(l.find((i) => i.indicado === "Padaria")!.mensal, 45000);
+
+  let r = rankingIndicadores(db);
+  assert.deepEqual(r.map((x) => [x.nome, x.indicacoes, x.viraram, x.mensal, x.aAgradecer]), [["Maria Silva", 2, 1, 45000, 1], ["João do Banco", 1, 1, 30000, 1]]);
+  assert.match(mensagemAgradecimento(r[0]), /^Olá, Maria! .*os clientes que você me indicou/s);
+  assert.match(mensagemAgradecimento(r[1]), /indicação de Oficina/);
+
+  registrarAgradecimento(db, r[0].chave, "desconto", "10% em janeiro", "Eu");
+  registrarAgradecimento(db, r[1].chave, "mensagem", null, "Eu");
+  r = rankingIndicadores(db);
+  assert.deepEqual(r.map((x) => [x.aAgradecer, x.agradecidoForma]), [[0, "desconto"], [0, "mensagem"]]);
+  // o lead da Maria fecha depois do agradecimento: volta a ter o que agradecer
+  const novo2 = cli("Salão da Ana", null, "2026-12-01", 15000);
+  db.prepare("UPDATE indicacoes SET data = '2099-01-01' WHERE id = ?").run(lead);
+  atualizarIndicacao(db, lead, "virou_cliente", novo2);
+  r = rankingIndicadores(db);
+  assert.deepEqual([r[0].nome, r[0].viraram, r[0].mensal, r[0].aAgradecer], ["Maria Silva", 2, 60000, 1]);
+
+  const f = indicacoesDoCliente(db, padaria);
+  assert.equal(f.indicadoPor?.nome, "Maria Silva");
+  assert.equal(indicacoesDoCliente(db, maria).indicou.length, 2);
+  const t = linhaDoTempo(db, maria).map((e) => e.texto).join(" | ");
+  assert.match(t, /Indicou Padaria \(virou cliente\)/);
+  assert.match(t, /Agradecido pela indicação \(desconto\): 10% em janeiro/);
+  assert.match(linhaDoTempo(db, padaria).map((e) => e.texto).join(" | "), /Veio por indicação de Maria Silva/);
+
+  // pedir: só quem está há 6+ meses e sem risco; some por 6 meses depois de pedir
+  let c = candidatosAPedir(db, "2026-12-10");
+  assert.deepEqual(c.map((x) => [x.nome, x.jaIndicou]), [["Maria Silva", 2]]);
+  db.prepare("INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento) VALUES (?, 2, 'x', '2026-11', 20000, '2026-11-10')").run(maria);
+  assert.equal(candidatosAPedir(db, "2026-12-10").length, 0, "em atraso não entra");
+  db.prepare("UPDATE faturas SET status = 'paga', pago_em = '2026-11-10' WHERE cliente_id = ?").run(maria);
+  registrarPedidoIndicacao(db, maria, "Eu");
+  c = candidatosAPedir(db, new Date().toISOString().slice(0, 10));
+  assert.ok(!c.some((x) => x.id === maria));
+});
