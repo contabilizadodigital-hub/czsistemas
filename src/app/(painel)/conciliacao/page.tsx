@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { alvoDe, candidatos, confianca, contagem, lancamentos, sugestaoDespesa, ultimasImportacoes } from "@/lib/conciliacao";
@@ -172,7 +173,8 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
                     <td>{aba === "conciliado" ? <>{alvoDe(db, l)}{l.baixou === 0 && <div className="muted">já estava baixada; só ligada ao extrato</div>}{l.baixou === 2 && <div className="muted">despesa criada a partir do extrato</div>}</> : ""}</td>
                     <td className="muted">{equipe ? (l.usuario_nome ?? "—") : ""}{l.conciliado_em ? `${equipe ? " · " : ""}${dataBR(l.conciliado_em)}` : ""}</td>
                     {editar && <td>{aba === "conciliado"
-                      ? <button className="mini sec" name="desfazer" value={l.id}>Desfazer</button>
+                      ? <BotaoConfirmar rotulo="Desfazer" classe="mini sec" name="desfazer" value={l.id} titulo="Desfazer conciliação" confirmar="Desfazer"
+                          texto={<>O lançamento de {dataBR(l.data)} volta para “A conciliar”{l.baixou === 1 ? " e a baixa feita por ele é desfeita (a fatura ou despesa volta a ficar em aberto)" : ""}{l.baixou === 2 ? " e a despesa criada a partir dele é removida" : ""}.</>} />
                       : <button className="mini sec" name="restaurar" value={l.id}>Voltar para a conciliar</button>}</td>}
                   </tr>
                 ))}
