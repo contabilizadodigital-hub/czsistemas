@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { chaveApiPortal } from "@/lib/config";
+import { sistemaZapflow } from "@/lib/fechados";
 import { naAreaOuGeral, type Sistema } from "@/lib/financeiro";
 import { Aviso, Tag } from "@/components/ui";
 import { infoCertificado } from "@/lib/nfse/certificado";
@@ -29,6 +30,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
   const faltaNfse = faltasFiscais(db);
   const notas = resumoNotas(db);
   const apiKey = Boolean(chaveApiPortal(db));
+  const zapConectado = Boolean(sistemaZapflow(db));
 
   return (
     <>
@@ -42,7 +44,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
         const conectado = Boolean(portal?.sso_endpoint && portal.api_token);
         const site = portal?.sso_endpoint?.replace(/\/api\/central\.php.*$/, "") ?? "https://contabilizadodigital.com";
         return (
-          <div className="card" style={{ marginBottom: 16, borderLeft: "4px solid var(--primary)" }}>
+          <div className="card" id="conectar" style={{ marginBottom: 16, borderLeft: "4px solid var(--primary)", scrollMarginTop: 70 }}>
             <div className="barra"><h2 style={{ margin: 0 }}>Site do escritório (Portal + Minhas Finanças)</h2>
               {conectado ? <span className="tag ok">Configurado</span> : <span className="tag warn">Não conectado</span>}</div>
             <p className="muted" style={{ marginTop: 0 }}>
@@ -66,6 +68,14 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
           </div>
         );
       })()}
+
+      {!zapConectado && (
+        <div className="card" style={{ marginBottom: 16, borderLeft: "4px solid #25D366" }}>
+          <div className="barra"><h2 style={{ margin: 0 }}>ZapFlow (atendimento no WhatsApp)</h2><span className="tag warn">Não conectado</span></div>
+          <p className="muted" style={{ marginTop: 0 }}>Conectado, libera no menu: Fechados no ZapFlow, Origem dos clientes, Painel do ZapFlow e os sinais de conversa em Clientes em risco.</p>
+          <Link className="btn" href="/zapflow">Conectar ZapFlow</Link>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: 16, borderLeft: "4px solid var(--primary)" }}>
         <div className="barra"><h2 style={{ margin: 0 }}>NFS-e Nacional</h2>
