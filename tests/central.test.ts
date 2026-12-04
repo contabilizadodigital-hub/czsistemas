@@ -383,3 +383,59 @@ test("cobrança: lista o que cobrar, monta a mensagem e registra o contato só q
   // registrar contato não muda o status da fatura
   assert.equal((db.prepare("SELECT status FROM faturas WHERE id = ?").get(l[0].id) as any).status, "pendente");
 });
+
+import {
+  competenciaComPrazoEm, definirObrigacoesDoCliente, gerarTarefasDoMes, mudarStatus, prazoDe, sugeridosPara, tarefasDoMes, tipos,
+} from "../src/lib/obrigacoes.ts";
+
+test("obrigações: competência e prazo por periodicidade", () => {
+  const mensal = { periodicidade: "mensal" as const, deslocamento: 1, dia_prazo: 20, mes_prazo: null };
+  assert.equal(competenciaComPrazoEm(mensal, "2026-12"), "2026-11");
+  assert.equal(prazoDe(mensal, "2026-11"), "2026-12-20");
+  assert.equal(prazoDe({ ...mensal, dia_prazo: 31 }, "2027-01"), "2027-02-28");
+  const tri = { periodicidade: "trimestral" as const, deslocamento: 1, dia_prazo: 31, mes_prazo: null };
+  assert.equal(competenciaComPrazoEm(tri, "2026-10"), "2026-T3");
+  assert.equal(competenciaComPrazoEm(tri, "2026-11"), null);
+  assert.equal(prazoDe(tri, "2026-T3"), "2026-10-31");
+  assert.equal(prazoDe(tri, "2026-T4"), "2027-01-31");
+  const anual = { periodicidade: "anual" as const, deslocamento: 0, dia_prazo: 31, mes_prazo: 5 };
+  assert.equal(competenciaComPrazoEm(anual, "2027-05"), "2026");
+  assert.equal(competenciaComPrazoEm(anual, "2027-04"), null);
+  assert.equal(prazoDe(anual, "2026"), "2027-05-31");
+});
+
+test("obrigações: catálogo, sugestão por regime e geração manual sem duplicar", () => {
+  const db = novo();
+  assert.ok(tipos(db).length >= 10);
+  const sn = sugeridosPara(db, "sn");
+  const siglas = (ids: number[]) => tipos(db).filter((t) => ids.includes(t.id)).map((t) => t.sigla);
+  assert.ok(siglas(sn).includes("PGDAS-D") && !siglas(sn).includes("DAS-MEI"));
+  assert.deepEqual(sugeridosPara(db, null), []);
+
+  const c = Number(db.prepare("INSERT INTO clientes (nome, regime) VALUES ('Padaria', 'sn')").run().lastInsertRowid);
+  const inativo = Number(db.prepare("INSERT INTO clientes (nome, ativo) VALUES ('Antigo', 0)").run().lastInsertRowid);
+  // nada é criado antes de cadastrar e clicar
+  assert.equal(gerarTarefasDoMes(db, "2027-03"), 0);
+  definirObrigacoesDoCliente(db, c, sn);
+  definirObrigacoesDoCliente(db, inativo, sn);
+  const n = gerarTarefasDoMes(db, "2027-03");
+  const t = tarefasDoMes(db, "2027-03", "2027-03-21");
+  assert.equal(t.length, n);
+  assert.ok(t.every((x) => x.cliente === "Padaria"));
+  const defis = t.find((x) => x.sigla === "DEFIS")!;
+  assert.equal(defis.competencia, "2026");
+  assert.equal(defis.prazo, "2027-03-31");
+  const pgdas = t.find((x) => x.sigla === "PGDAS-D")!;
+  assert.equal(pgdas.competencia, "2027-02");
+  assert.ok(pgdas.atrasada);
+  assert.equal(gerarTarefasDoMes(db, "2027-03"), 0);
+
+  mudarStatus(db, pgdas.id, "concluida", "Ana");
+  const depois = tarefasDoMes(db, "2027-03", "2027-03-21").find((x) => x.id === pgdas.id)!;
+  assert.equal(depois.status, "concluida");
+  assert.equal(depois.concluida_por, "Ana");
+  assert.ok(!depois.atrasada);
+  // gerar de novo não reabre o que foi concluído
+  gerarTarefasDoMes(db, "2027-03");
+  assert.equal(tarefasDoMes(db, "2027-03", "2027-03-21").find((x) => x.id === pgdas.id)!.status, "concluida");
+});

@@ -12,24 +12,25 @@ export type Papel = "admin" | "financeiro" | "atendimento" | "leitura";
 export type Permissao =
   | "financeiro.ver" | "financeiro.editar"
   | "cadastros.ver" | "cadastros.editar"
+  | "obrigacoes.ver" | "obrigacoes.editar"
   | "sistemas" | "integracoes" | "usuarios";
 
 export const PAPEIS: Record<Papel, { nome: string; descricao: string; permissoes: Permissao[] }> = {
   admin: {
     nome: "Administrador", descricao: "Tudo, inclusive usuários, sistemas e integrações.",
-    permissoes: ["financeiro.ver", "financeiro.editar", "cadastros.ver", "cadastros.editar", "sistemas", "integracoes", "usuarios"],
+    permissoes: ["financeiro.ver", "financeiro.editar", "cadastros.ver", "cadastros.editar", "obrigacoes.ver", "obrigacoes.editar", "sistemas", "integracoes", "usuarios"],
   },
   financeiro: {
-    nome: "Financeiro", descricao: "Faturamento, despesas, projeção e clientes (ver e editar).",
-    permissoes: ["financeiro.ver", "financeiro.editar", "cadastros.ver", "cadastros.editar"],
+    nome: "Financeiro", descricao: "Faturamento, despesas, projeção, clientes e obrigações (ver e editar).",
+    permissoes: ["financeiro.ver", "financeiro.editar", "cadastros.ver", "cadastros.editar", "obrigacoes.ver", "obrigacoes.editar"],
   },
   atendimento: {
-    nome: "Atendimento", descricao: "Abre os sistemas liberados (ex.: ZapFlow) e consulta clientes. Não vê o financeiro.",
-    permissoes: ["cadastros.ver"],
+    nome: "Atendimento", descricao: "Abre os sistemas liberados (ex.: ZapFlow), consulta clientes e cuida das obrigações. Não vê o financeiro.",
+    permissoes: ["cadastros.ver", "obrigacoes.ver", "obrigacoes.editar"],
   },
   leitura: {
-    nome: "Somente leitura", descricao: "Vê financeiro e clientes, sem alterar nada.",
-    permissoes: ["financeiro.ver", "cadastros.ver"],
+    nome: "Somente leitura", descricao: "Vê financeiro, clientes e obrigações, sem alterar nada.",
+    permissoes: ["financeiro.ver", "cadastros.ver", "obrigacoes.ver"],
   },
 };
 

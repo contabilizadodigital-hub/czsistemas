@@ -30,6 +30,7 @@ Desenvolvimento só da Central: `npm run dev`. Dados de demonstração: `npm run
 | Módulo | O que faz |
 |---|---|
 | **Visão geral** | Receita recorrente, faturado × recebido, despesas, resultado, atraso, saldo projetado, receita por sistema, faturas em atraso e contas a pagar. |
+| **Obrigações** | Quadro de obrigações por cliente (DAS, PGDAS-D, folha, FGTS, DCTFWeb, Reinf, PIS/COFINS, ECD, ECF, IRPF…). Você marca quais obrigações cada cliente tem, gera as tarefas do mês com um clique e marca o andamento, com responsável, prazo e observação. Nada é transmitido ou concluído sozinho. Os prazos padrão são uma referência e podem ser ajustados. |
 | **Faturamento** | Faturas de todos os sistemas por mês; gera as cobranças das assinaturas sem duplicar; fatura avulsa; baixa e cancelamento. |
 | **Cobrança** | Lista do que está atrasado, vence hoje ou vence nos próximos dias, com a mensagem pronta e o Pix copia e cola da fatura. Nada é automático: você revisa, abre no WhatsApp, envia e registra o contato; a baixa continua manual. Chave Pix e textos em **Cobrança → Configurações da cobrança**. |
 | **Despesas** | Lançamentos por sistema ou da empresa, por categoria; despesas fixas lançadas mês a mês; contas a pagar vindas do ZapFlow. |
@@ -46,8 +47,8 @@ Cada pessoa entra com o próprio e-mail e senha. O administrador cria a conta em
 | Papel | Pode |
 |---|---|
 | **Administrador** | Tudo, inclusive usuários, sistemas e integrações. Abre todos os sistemas. |
-| **Financeiro** | Ver e editar faturamento, despesas, projeção e clientes. |
-| **Atendimento** | Abrir os sistemas liberados (ex.: ZapFlow) e consultar clientes. Não vê o financeiro. |
+| **Financeiro** | Ver e editar faturamento, despesas, projeção, clientes e obrigações. |
+| **Atendimento** | Abrir os sistemas liberados (ex.: ZapFlow), consultar clientes e cuidar das obrigações. Não vê o financeiro. |
 | **Somente leitura** | Ver financeiro e clientes, sem alterar nada. |
 
 Para cada pessoa você escolhe **quais sistemas ela abre** (ex.: atendimento só no ZapFlow). As permissões valem nas telas e no servidor: botões de alterar nem aparecem para quem não pode, e as ações conferem a permissão de novo.

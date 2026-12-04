@@ -59,6 +59,10 @@ export default async function Painel({ children }: { children: React.ReactNode }
       </header>
       <nav className="side" aria-label="Menu">
         <ItemMenu href="/" icone="painel" rotulo={pode(u, "financeiro.ver") ? "Dashboard" : "Início"} />
+        {pode(u, "obrigacoes.ver") && <>
+          <div className="sb-section">Escritório</div>
+          <ItemMenu href="/obrigacoes" icone="obrigacoes" rotulo="Obrigações" />
+        </>}
         {pode(u, "financeiro.ver") && <>
           <div className="sb-section">Financeiro</div>
           <ItemMenu href="/faturamento" icone="faturamento" rotulo="Faturamento" />
