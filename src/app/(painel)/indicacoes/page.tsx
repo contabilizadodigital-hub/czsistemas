@@ -101,7 +101,7 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
                   {verFin && <td className="num">{r.mensal ? `${brl(r.mensal)}/mês` : "—"}</td>}
                   <td>{r.agradecidoEm ? <>{dataBR(r.agradecidoEm)}<div className="muted">{FORMAS[r.agradecidoForma ?? ""] ?? r.agradecidoForma}</div></> : <span className="muted">nunca</span>}
                     {r.aAgradecer > 0 && <div><span className="tag warn">{r.aAgradecer} a agradecer</span></div>}</td>
-                  <td><Link className={`btn ${r.aAgradecer ? "" : "sec"}`} style={{ padding: "5px 11px", fontSize: 11 }} href={`/indicacoes?ag=${encodeURIComponent(r.chave)}`}>Agradecer</Link></td>
+                  <td><Link className={`btn ${r.aAgradecer ? "" : "sec"}`} style={{ padding: "5px 11px", fontSize: 13 }} href={`/indicacoes?ag=${encodeURIComponent(r.chave)}`}>Agradecer</Link></td>
                 </tr>
               ))}
             </tbody>
@@ -152,7 +152,7 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
                     {verFin && <td className="num">{brl(c.mensal)}</td>}
                     <td>{c.jaIndicou ? `${c.jaIndicou}×` : <span className="muted">—</span>}</td>
                     <td className="muted">{c.pedidoEm ? dataBR(c.pedidoEm) : "nunca"}</td>
-                    <td><Link className="btn" style={{ padding: "5px 11px", fontSize: 11 }} href={`/indicacoes?aba=pedir&p=${c.id}`}>Pedir</Link></td>
+                    <td><Link className="btn" style={{ padding: "5px 11px", fontSize: 13 }} href={`/indicacoes?aba=pedir&p=${c.id}`}>Pedir</Link></td>
                   </tr>
                 ))}
               </tbody>

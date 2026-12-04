@@ -56,7 +56,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
         <label>Senha do certificado<input type="password" name="senha" autoComplete="off" required /></label>
         <button type="submit">{cert ? "Trocar certificado" : "Enviar certificado"}</button>
       </form>
-      <p className="muted" style={{ fontSize: 12.5, margin: "6px 0 0" }}>
+      <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
         O certificado e a senha ficam criptografados no servidor da Central. Não aparecem na tela, nos registros nem no backup em texto.
       </p>
 
@@ -109,7 +109,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
         <label className="campo" style={{ marginTop: 10 }}>Descrição padrão do serviço
           <textarea name="descricao_servico" rows={2} defaultValue={c.descricao_servico} maxLength={1000} style={{ width: "100%" }} />
         </label>
-        <p className="muted" style={{ fontSize: 12.5, margin: "4px 0 0" }}>
+        <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
           Use {"{competencia}"} para o mês e {"{cliente}"} para o nome. Cada cliente ou assinatura pode ter uma descrição própria na ficha.
         </p>
 
@@ -124,7 +124,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
             </select>
           </label>
         </div>
-        <p className="muted" style={{ fontSize: 12.5, margin: "4px 0 0" }}>Os códigos vêm da tabela oficial “CST e cClassTrib”. Confira com a sua contabilidade.</p>
+        <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>Os códigos vêm da tabela oficial “CST e cClassTrib”. Confira com a sua contabilidade.</p>
 
         <h3 style={{ margin: "20px 0 8px" }}>Emissão</h3>
         <div className="linha">
@@ -138,11 +138,11 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
             </select>
           </label>
         </div>
-        <p className="muted" style={{ fontSize: 12.5, margin: "4px 0 0" }}>A fila só junta as notas; nada é emitido sem você confirmar.</p>
+        <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>A fila só junta as notas; nada é emitido sem você confirmar.</p>
         <label className="campo" style={{ marginTop: 10 }}>Mensagem para enviar a nota ao cliente
           <textarea name="modelo_envio" rows={3} defaultValue={c.modelo_envio} maxLength={2000} style={{ width: "100%" }} />
         </label>
-        <p className="muted" style={{ fontSize: 12.5, margin: "4px 0 10px" }}>Variáveis: {"{nome} {numero} {competencia} {valor} {chave}"}.</p>
+        <p className="muted" style={{ fontSize: 13, margin: "4px 0 10px" }}>Variáveis: {"{nome} {numero} {competencia} {valor} {chave}"}.</p>
         <button type="submit">Salvar dados fiscais</button>
       </form>
 

@@ -71,7 +71,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         {atalhos.map((a) => (
           <Link key={a.href} href={a.href} className="card" style={{ color: "var(--text)", textDecoration: "none" }}>
             <strong>{a.titulo} →</strong>
-            <p className="muted" style={{ margin: "6px 0 0", fontSize: 12.5 }}>{a.desc}</p>
+            <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>{a.desc}</p>
           </Link>
         ))}
       </div>
@@ -107,7 +107,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           <CampoChips name="categorias" form="cfg" rotulo="Categorias de despesa" inicial={c.categorias_despesa} />
           <fieldset style={{ flexBasis: "100%", border: 0, padding: 0, margin: 0 }}>
             <legend style={{ fontWeight: 600, marginBottom: 4 }}>Horas por mês, estimadas por regime</legend>
-            <p className="muted" style={{ margin: "0 0 8px", fontSize: 12 }}>Usadas na Rentabilidade quando o cliente não tem as horas dele (aparece como “estimado”). Vazio = sem estimativa.</p>
+            <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>Usadas na Rentabilidade quando o cliente não tem as horas dele (aparece como “estimado”). Vazio = sem estimativa.</p>
             <div className="linha campos">
               {([["mei", "MEI", "1"], ["sn", "Simples Nacional", "4"], ["lp", "Lucro Presumido", "8"], ["lr", "Lucro Real", "12"], ["pf", "Pessoa física", "1"]] as const).map(([k, nome, ex]) => (
                 <label key={k}>{nome}<input form="cfg" name={`horas_${k}`} inputMode="decimal" defaultValue={c.horas_padrao_regime[k] ? String(c.horas_padrao_regime[k]).replace(".", ",") : ""} placeholder={`ex.: ${ex}`} style={{ width: 90 }} /></label>
@@ -191,7 +191,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
             <tr key={nome}><td>{nome}</td><td>{ok ? <span className="tag ok">Certo</span> : <span className="tag warn">Atenção</span>}</td><td className="muted">{det}</td></tr>
           ))}
         </tbody></table></div>
-        <p className="muted" style={{ margin: "10px 0 0", fontSize: 12 }}>Node {process.version} · padrão de sincronização: {PADRAO.sync_intervalo_min} min</p>
+        <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Node {process.version} · padrão de sincronização: {PADRAO.sync_intervalo_min} min</p>
       </Secao>
 
       <form id="cfg" action={salvarConfiguracoes} data-aviso-saida="" hidden />

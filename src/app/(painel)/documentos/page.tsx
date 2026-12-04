@@ -106,7 +106,7 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
                     <td>{c.itens.map((i) => <Item key={i.id} i={i} editar={editar} voltar={aqui} equipe={equipe} />)}</td>
                     <td className="muted" style={{ whiteSpace: "nowrap" }}>{c.pedidos ? <>{c.pedidos}× · último {dataBR(c.ultimoPedido)}</> : c.pendentes ? <span className="neg">não pedido</span> : "—"}</td>
                     <td><div className="acoes" style={{ justifyContent: "flex-end" }}>
-                      {c.pendentes > 0 && <Link className="btn" style={{ padding: "5px 11px", fontSize: 11 }} href={qs({ c: String(c.cliente_id) })}>Pedir</Link>}
+                      {c.pendentes > 0 && <Link className="btn" style={{ padding: "5px 11px", fontSize: 13 }} href={qs({ c: String(c.cliente_id) })}>Pedir</Link>}
                       {editar && c.pendentes > 0 && (
                         <form action={recebiTudo}>
                           <input type="hidden" name="cliente_id" value={c.cliente_id} /><input type="hidden" name="mes" value={mes} /><input type="hidden" name="voltar" value={aqui} />
@@ -259,11 +259,11 @@ function AbaTipos({ editar, mes }: { editar: boolean; mes: string }) {
         <td><select name="mes_tipo" form={fid} defaultValue={String(t.mes ?? 1)} disabled={dis} title="Só para “uma vez por ano”: em que mês pedir">
           {MESES_ABREV.map((m, k) => <option key={m} value={k + 1}>{m}</option>)}</select></td>
         <td style={{ whiteSpace: "nowrap" }}>{Object.entries(REGIMES_OBRIG).map(([k, r]) => (
-          <label key={k} style={{ marginRight: 6, fontSize: 11 }} title={r}>
+          <label key={k} style={{ marginRight: 6, fontSize: 13 }} title={r}>
             <input type="checkbox" name="regimes" value={k} form={fid} defaultChecked={(t.regimes ?? "").split(",").includes(k)} disabled={dis} /> {k.toUpperCase()}
           </label>
         ))}</td>
-        <td>{t.id ? <label style={{ fontSize: 11 }}><input type="checkbox" name="ativo" value="1" form={fid} defaultChecked={t.ativo === 1} disabled={dis} /> ativo</label> : null}</td>
+        <td>{t.id ? <label style={{ fontSize: 13 }}><input type="checkbox" name="ativo" value="1" form={fid} defaultChecked={t.ativo === 1} disabled={dis} /> ativo</label> : null}</td>
         <td className="muted">{t.id ? (ref ? `sim (${/^\d{4}$/.test(ref) ? ref : nomeMes(ref)})` : "não") : ""}</td>
       </tr>
     );

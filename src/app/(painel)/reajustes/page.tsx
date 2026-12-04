@@ -92,14 +92,14 @@ export default async function Reajustes({ searchParams }: { searchParams: SP }) 
                   <td><div className="acoes" style={{ justifyContent: "flex-end" }}>
                     {l.situacao === "adiado" && editar
                       ? <form action={cancelarAdiamentoAcao}><input type="hidden" name="assinatura_id" value={l.assinatura_id} /><button className="mini sec" type="submit">Tirar adiamento</button></form>
-                      : <Link className="btn" style={{ padding: "5px 11px", fontSize: 11 }} href={qs({ a: String(l.assinatura_id) })}>Reajustar</Link>}
+                      : <Link className="btn" style={{ padding: "5px 11px", fontSize: 13 }} href={qs({ a: String(l.assinatura_id) })}>Reajustar</Link>}
                   </div></td>
                 </tr>
               ))}
             </tbody>
           </table></div>
         )}
-        <p className="muted" style={{ margin: "10px 0 0", fontSize: 12 }}>
+        <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>
           “Mesmo valor desde” olha o último reajuste feito aqui ou, se não houver, a última vez que o valor das faturas mudou (ou o início da assinatura).
         </p>
       </div>

@@ -24,7 +24,7 @@ function CamposAcesso({ sistemas, papel, liberados }: {
         </select>
       </label>
       <fieldset style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px", display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <legend className="muted" style={{ fontSize: 12 }}>Sistemas que pode abrir</legend>
+        <legend className="muted" style={{ fontSize: 13 }}>Sistemas que pode abrir</legend>
         <label className="check"><input type="checkbox" name="todos_sistemas" value="1" defaultChecked={liberados === null} /> Todos</label>
         {sistemas.map((s) => (
           <label key={s.slug} className="check">

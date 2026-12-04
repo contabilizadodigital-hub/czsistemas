@@ -88,7 +88,7 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
                   <td><div className="acoes" style={{ justifyContent: "flex-end" }}>
                     {c.tudoCertoAte && editar
                       ? <form action={voltarParaListaRisco}><input type="hidden" name="cliente_id" value={c.id} /><input type="hidden" name="voltar" value={qs({})} /><button className="mini sec" type="submit">Voltar para a lista</button></form>
-                      : <Link className="btn" style={{ padding: "5px 11px", fontSize: 11 }} href={qs({ c: String(c.id) })}>Falar com o cliente</Link>}
+                      : <Link className="btn" style={{ padding: "5px 11px", fontSize: 13 }} href={qs({ c: String(c.id) })}>Falar com o cliente</Link>}
                   </div></td>
                 </tr>
               ))}

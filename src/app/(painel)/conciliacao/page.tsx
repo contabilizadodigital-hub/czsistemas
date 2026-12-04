@@ -89,7 +89,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
       </div>
       <div className="barra">
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {TIPOS.map(([k, r]) => <Link key={k} className={`btn ${tipo === k ? "" : "sec"}`} style={{ padding: "5px 11px", fontSize: 11 }} href={qs({ tipo: k })}>{r}</Link>)}
+          {TIPOS.map(([k, r]) => <Link key={k} className={`btn ${tipo === k ? "" : "sec"}`} style={{ padding: "5px 11px", fontSize: 13 }} href={qs({ tipo: k })}>{r}</Link>)}
         </div>
       </div>
 
@@ -154,7 +154,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
                     </td>
                     <td>{conf ? <span className={`tag ${CONF[conf][0]}`}>{CONF[conf][1]}</span> : "—"}{c.length > 1 && <div className="muted">{c.length} opções</div>}</td>
                     {editar && <td style={{ whiteSpace: "nowrap" }}>
-                      {l.valor_centavos < 0 && <Link className="btn sec" style={{ padding: "5px 11px", fontSize: 11, marginRight: 6 }} href={qs({ lancar: String(l.id) })}>Lançar como despesa</Link>}
+                      {l.valor_centavos < 0 && <Link className="btn sec" style={{ padding: "5px 11px", fontSize: 13, marginRight: 6 }} href={qs({ lancar: String(l.id) })}>Lançar como despesa</Link>}
                       <button className="mini sec" name="ignorar" value={l.id}>Ignorar</button>
                     </td>}
                   </tr>

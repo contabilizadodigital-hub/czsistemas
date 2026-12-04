@@ -98,7 +98,7 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
               <div>
                 <h2>Pix copia e cola</h2>
                 {pix ? (<>
-                  <textarea readOnly rows={4} value={pix} style={{ width: "100%", fontFamily: "monospace", fontSize: 11 }} />
+                  <textarea readOnly rows={4} value={pix} style={{ width: "100%", fontFamily: "monospace", fontSize: 13 }} />
                   <div className="acoes" style={{ marginTop: 6 }}><Copiar texto={pix} rotulo="Copiar Pix" /></div>
                   <p className="muted" style={{ marginBottom: 0 }}>Código com o valor desta fatura. Ele já vai no fim da mensagem. O pagamento não é conferido sozinho: dê a baixa quando cair na conta.</p>
                 </>) : <p className="muted">Cadastre a chave Pix em “Configurações da cobrança”, no fim da página, para o código aparecer aqui e na mensagem.</p>}

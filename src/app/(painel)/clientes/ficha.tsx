@@ -138,16 +138,16 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                 </p>
                 {z.ultima_mensagem && (
                   <div className="card" style={{ padding: 10, marginBottom: 10 }}>
-                    <div className="muted" style={{ fontSize: 11 }}>Última mensagem ({z.ultima_mensagem.de}) · {dataBR(z.ultima_mensagem.em)}</div>
+                    <div className="muted" style={{ fontSize: 13 }}>Última mensagem ({z.ultima_mensagem.de}) · {dataBR(z.ultima_mensagem.em)}</div>
                     <div style={{ whiteSpace: "pre-wrap" }}>{z.ultima_mensagem.texto}</div>
                   </div>
                 )}
                 {z.agenda.length > 0 && <>
-                  <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 1 }}>Agenda</div>
+                  <div className="muted" style={{ fontSize: 13, textTransform: "uppercase", letterSpacing: 1 }}>Agenda</div>
                   <ul style={{ marginTop: 4 }}>{z.agenda.map((m, i) => <li key={i}>{dataBR(m.quando)} {m.quando.slice(11, 16)} · {m.titulo}{m.status !== "scheduled" ? ` (${m.status === "done" ? "realizada" : "cancelada"})` : ""}</li>)}</ul>
                 </>}
                 {z.propostas.length > 0 && <>
-                  <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 1 }}>Propostas</div>
+                  <div className="muted" style={{ fontSize: 13, textTransform: "uppercase", letterSpacing: 1 }}>Propostas</div>
                   <ul style={{ marginTop: 4, marginBottom: 0 }}>{z.propostas.map((p, i) => <li key={i}>{p.titulo} · {brl(p.valor_centavos)} · {PROPOSTA[p.status] ?? p.status}{p.em ? ` · ${dataBR(p.em)}` : ""}</li>)}</ul>
                 </>}
               </>); })()}
@@ -214,7 +214,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                   <td><span className="dot" style={{ background: a.cor }} />{a.sistema.split(" (")[0]}</td>
                   <td>{a.plano}
                     {fiscal.cnpj && editarCad && (
-                      <details className="mais-whats"><summary className="muted" style={{ fontSize: 12 }}>{a.descricao_nota ? "descrição própria na nota" : "+ descrição na nota"}</summary>
+                      <details className="mais-whats"><summary className="muted" style={{ fontSize: 13 }}>{a.descricao_nota ? "descrição própria na nota" : "+ descrição na nota"}</summary>
                         <form action={salvarDescricaoAssinatura} className="linha" style={{ marginTop: 6 }}>
                           <input type="hidden" name="id" value={a.id} /><input type="hidden" name="cliente_id" value={c.id} />
                           <input name="descricao_nota" defaultValue={a.descricao_nota ?? ""} maxLength={1000} placeholder="Vazio = usa a do cliente ou a padrão" size={36} aria-label="Descrição do serviço na nota" />

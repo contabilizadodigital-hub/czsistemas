@@ -303,11 +303,11 @@ function AbaTipos({ editar, mes }: { editar: boolean; mes: string }) {
         <td><input name="deslocamento" type="number" min={0} max={6} form={fid} defaultValue={t.deslocamento ?? 1} style={{ width: 52 }} disabled={dis} title="Mensal/trimestral: quantos meses depois da competência" /></td>
         <td><input name="mes_prazo" type="number" min={1} max={12} form={fid} defaultValue={t.mes_prazo ?? ""} placeholder="—" style={{ width: 52 }} disabled={dis} title="Só anual: mês do prazo (do ano seguinte)" /></td>
         <td style={{ whiteSpace: "nowrap" }}>{Object.entries(REGIMES_OBRIG).map(([k, r]) => (
-          <label key={k} style={{ marginRight: 6, fontSize: 11 }} title={r}>
+          <label key={k} style={{ marginRight: 6, fontSize: 13 }} title={r}>
             <input type="checkbox" name="regimes" value={k} form={fid} defaultChecked={(t.regimes ?? "").split(",").includes(k)} disabled={dis} /> {k.toUpperCase()}
           </label>
         ))}</td>
-        <td>{t.id ? <label style={{ fontSize: 11 }}><input type="checkbox" name="ativo" value="1" form={fid} defaultChecked={t.ativo === 1} disabled={dis} /> ativa</label> : null}</td>
+        <td>{t.id ? <label style={{ fontSize: 13 }}><input type="checkbox" name="ativo" value="1" form={fid} defaultChecked={t.ativo === 1} disabled={dis} /> ativa</label> : null}</td>
         <td className="muted">{t.id ? (comp ? nomeCompetencia(comp) : "não vence") : ""}</td>
       </tr>
     );

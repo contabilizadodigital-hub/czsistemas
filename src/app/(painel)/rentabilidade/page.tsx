@@ -60,23 +60,23 @@ export default async function Rentabilidade({ searchParams }: { searchParams: Pr
                   {editar
                     ? <CampoHoras id={l.id} valor={l.horasProprias} estimado={l.horasPadrao} nome={l.nome} salvar={salvarHorasCliente} />
                     : (l.horas ?? "—")}
-                  {l.horasEstimadas && <div className="muted" style={{ fontSize: 11 }}>estimado pelo regime</div>}
+                  {l.horasEstimadas && <div className="muted" style={{ fontSize: 13 }}>estimado pelo regime</div>}
                 </td>
                 <td className={`num ${l.abaixoDaMeta ? "neg" : ""}`}>
                   {l.porHora ? brl(l.porHora) : <span className="muted">—</span>}
-                  {l.abaixoDaMeta && l.honorarioMeta && <div className="muted" style={{ fontSize: 11 }}>meta pede {brl(l.honorarioMeta)}</div>}
+                  {l.abaixoDaMeta && l.honorarioMeta && <div className="muted" style={{ fontSize: 13 }}>meta pede {brl(l.honorarioMeta)}</div>}
                 </td>
                 <td>
                   {l.semReajuste === null ? <span className="muted">sem histórico</span>
                     : l.reajustar ? <><span className="tag bad">{l.semReajuste.meses} meses sem</span>
-                        {l.sugerido && <div className="muted" style={{ fontSize: 11 }}>sugerido {brl(l.sugerido)} ({cfg.indice_reajuste_nome})</div>}</>
+                        {l.sugerido && <div className="muted" style={{ fontSize: 13 }}>sugerido {brl(l.sugerido)} ({cfg.indice_reajuste_nome})</div>}</>
                     : <span className="muted">{l.semReajuste.meses === 0 ? "este mês" : `há ${l.semReajuste.meses} ${l.semReajuste.meses === 1 ? "mês" : "meses"}`}</span>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table></div>
-        <p className="muted" style={{ margin: "10px 0 0", fontSize: 12 }}>
+        <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>
           “Sem reajuste” olha o histórico das mensalidades: conta os meses desde a última vez que o valor mudou.
           Para avisar e aplicar o reajuste, use a tela <Link href="/reajustes">Reajuste anual</Link>.
         </p>
@@ -91,7 +91,7 @@ export default async function Rentabilidade({ searchParams }: { searchParams: Pr
             <label>Acumulado 12 meses (%)<input name="indice_pct" defaultValue={cfg.indice_reajuste_pct || ""} inputMode="decimal" placeholder="ex.: 4,5" style={{ width: 120 }} /></label>
             <button type="submit">Salvar</button>
           </form>
-          <p className="muted" style={{ margin: "10px 0 0", fontSize: 12 }}>Dica para a meta: (quanto quer tirar por mês + custos fixos) ÷ horas que quer trabalhar no mês.</p>
+          <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Dica para a meta: (quanto quer tirar por mês + custos fixos) ÷ horas que quer trabalhar no mês.</p>
         </div>
       )}
     </>
