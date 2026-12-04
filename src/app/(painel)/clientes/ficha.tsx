@@ -8,7 +8,7 @@ import { nomeCompetencia, REGIMES_OBRIG, STATUS_TAREFA, type StatusTarefa } from
 import { nomeCanal } from "@/lib/origem";
 import { linkAbrir } from "@/lib/sso";
 import { pode, temEquipe, type Usuario } from "@/lib/usuarios";
-import { brl, dataBR, hoje } from "@/lib/util";
+import { brl, dataBR, hoje, nomeMes } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, Tag, statusFatura } from "@/components/ui";
 import { CampoDocumento, CampoTelefone, CamposEndereco } from "@/components/cadastro";
 import { FALTAS, faltasDoCliente, type ClienteCadastro } from "@/lib/cadastro";
@@ -206,7 +206,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
         <div className="card" style={{ marginBottom: 16 }}>
           <h2>Assinaturas</h2>
           <div className="tabela"><table>
-            <thead><tr><th>Sistema</th><th>Plano</th><th>Ciclo</th><th>Dia</th><th>Início</th><th>Status</th><th className="num">Valor</th><th></th></tr></thead>
+            <thead><tr><th>Sistema</th><th>Plano</th><th>Ciclo</th><th>Dia</th><th>Início</th><th>Situação</th><th className="num">Valor</th><th></th></tr></thead>
             <tbody>
               {ass.length === 0 && <tr><td colSpan={8} className="muted">Sem assinaturas.</td></tr>}
               {ass.map((a) => (
@@ -267,14 +267,14 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
         <div className="card">
           <h2>Faturas</h2>
           <div className="tabela"><table>
-            <thead><tr><th>Competência</th><th>Descrição</th><th>Vencimento</th><th>Status</th><th>Cobrança</th><th className="num">Valor</th></tr></thead>
+            <thead><tr><th>Competência</th><th>Descrição</th><th>Vencimento</th><th>Situação</th><th>Cobrança</th><th className="num">Valor</th></tr></thead>
             <tbody>
               {fat.length === 0 && <tr><td colSpan={6} className="muted">Sem faturas.</td></tr>}
               {fat.map((f) => {
                 const st = statusFatura(f.status, f.vencimento, d);
                 return (
                   <tr key={f.id}>
-                    <td><Link href={`/faturamento?competencia=${f.competencia}`}>{f.competencia}</Link></td>
+                    <td><Link href={`/faturamento?competencia=${f.competencia}`}>{nomeMes(f.competencia)}</Link></td>
                     <td>{f.descricao}</td>
                     <td>{dataBR(f.vencimento)}</td>
                     <td><Tag s={st} />{f.pago_em && <div className="muted">{dataBR(f.pago_em)}{f.forma_pagamento ? ` · ${f.forma_pagamento}` : ""}</div>}</td>
@@ -296,7 +296,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                 {notas.length === 0 && <tr><td colSpan={6} className="muted">Nenhuma nota emitida para este cliente. Emita pelo Faturamento.</td></tr>}
                 {notas.map((n) => (
                   <tr key={n.id}>
-                    <td><Link href={`/faturamento?competencia=${n.competencia}`}>{n.competencia}</Link></td>
+                    <td><Link href={`/faturamento?competencia=${n.competencia}`}>{nomeMes(n.competencia)}</Link></td>
                     <td>{n.numero_nfse ? `nº ${n.numero_nfse}` : <span className="muted">DPS {n.numero_dps}</span>}{n.emitida_em && <div className="muted">{dataBR(n.emitida_em.slice(0, 10))}</div>}</td>
                     <td>{n.ambiente === "2" ? <span className="tag warn">Testes</span> : NOME_AMBIENTE[n.ambiente]}</td>
                     <td><span className={`tag ${n.status === "emitida" ? "ok" : n.status === "cancelada" ? "info" : ["rejeitada", "erro"].includes(n.status) ? "bad" : "warn"}`}>{NOME_STATUS[n.status]}</span></td>
