@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { todasConfig } from "@/lib/config";
@@ -195,7 +196,8 @@ function Historico({ editar, equipe }: { editar: boolean; equipe: boolean }) {
             <td className="num">{brl(r.valor_novo)}<div className="muted">+{(((r.valor_novo - r.valor_anterior) / r.valor_anterior) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%</div></td>
             <td>{nomeMes(r.aplicar_em)}</td>
             {equipe && <td className="muted">{r.usuario_nome ?? "—"}</td>}
-            <td>{editar && <form action={desfazerReajusteAcao}><input type="hidden" name="id" value={r.id} /><button className="mini sec" type="submit">Desfazer</button></form>}</td>
+            <td>{editar && <form action={desfazerReajusteAcao}><input type="hidden" name="id" value={r.id} /><BotaoConfirmar rotulo="Desfazer" classe="mini sec" titulo="Desfazer reajuste" confirmar="Desfazer reajuste"
+              texto={<>A assinatura <strong>{r.plano}</strong> de {r.cliente} volta para {brl(r.valor_anterior)}. Faturas pendentes desde {nomeMes(r.aplicar_em)} voltam ao valor antigo; as pagas não mudam.</>} /></form>}</td>
           </tr>
         ))}
       </tbody>
