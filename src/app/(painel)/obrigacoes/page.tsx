@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { naAreaOuGeral } from "@/lib/financeiro";
@@ -223,7 +224,8 @@ function PainelTarefa({ t, editar, usuarios, voltar, fechar, equipe }: {
           </form>
           <form action={excluirTarefa}>
             <input type="hidden" name="id" value={t.id} /><input type="hidden" name="voltar" value={voltar} />
-            <button className="mini perigo" type="submit">Excluir tarefa</button>
+            <BotaoConfirmar rotulo="Excluir tarefa" titulo="Excluir tarefa" confirmar="Excluir tarefa"
+              texto={<>A tarefa <strong>{t.sigla} de {t.cliente}</strong> sai do quadro deste mês, com o andamento e a observação.</>} />
           </form>
         </div>
       ) : (

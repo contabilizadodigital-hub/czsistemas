@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
@@ -125,7 +126,8 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
                       {!i.indicado_cliente_id && <select name="indicado_cliente_id" defaultValue="" aria-label="Ligar ao cliente cadastrado">
                         <option value="">ligar ao cadastro…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>}
                       <button className="mini sec" type="submit" name="acao" value="salvar">Salvar</button>
-                      <button className="mini perigo" type="submit" name="acao" value="excluir">Excluir</button>
+                      <BotaoConfirmar rotulo="Excluir" name="acao" value="excluir" titulo="Excluir indicação" confirmar="Excluir"
+                        texto={<>A indicação de <strong>{i.indicado}</strong> sai do registro e do ranking.</>} />
                     </form>
                   </td>}
                 </tr>
