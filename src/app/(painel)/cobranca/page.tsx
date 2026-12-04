@@ -61,8 +61,8 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
     <>
       <h1>Cobrança</h1>
       <p className="sub">
-        O que está atrasado, vence hoje ou vence nos próximos {cfg.cobranca_dias_antes} dia(s). Nada é enviado sozinho:
-        você revisa a mensagem, envia pelo WhatsApp e registra o contato. A baixa continua manual, quando o pagamento cair.
+        O que está atrasado, vence hoje ou vence nos próximos {cfg.cobranca_dias_antes} dia(s).
+        A baixa continua manual, quando o pagamento cair.
       </p>
       <Aviso msg={sp.msg} />
 

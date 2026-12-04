@@ -227,3 +227,5 @@ dialog.modal::backdrop { background: rgba(0,0,0,.6); }
 /* Painel: "Precisa de atenção" agrupado */
 .grupo-atencao .grupo-cab th { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text); padding-top: 14px; border-bottom: 1px solid var(--border-2); }
 .grupo-atencao:first-child .grupo-cab th { padding-top: 4px; }
+.aviso-inicio { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: var(--primary-weak); border: 1px solid var(--border-2); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; }

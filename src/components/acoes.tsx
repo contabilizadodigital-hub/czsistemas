@@ -111,3 +111,19 @@ function MenuUsuarioCaixa({ rotulo, resumo, children }: { rotulo: string; resumo
     </details>
   );
 }
+
+/** Aviso do primeiro acesso: aparece até a pessoa clicar em "Entendi" (lembrado no navegador). */
+export function AvisoPrimeiroAcesso() {
+  const CHAVE = "aviso:primeiro-acesso";
+  const [ver, setVer] = useState(false);
+  useEffect(() => {
+    try { setVer(localStorage.getItem(CHAVE) !== "1"); } catch { setVer(true); }
+  }, []);
+  if (!ver) return null;
+  return (
+    <div className="aviso-inicio" role="note">
+      <span><strong>Como a Central funciona:</strong> ela sugere e prepara; você confere e clica. Nada é enviado, emitido, aplicado ou cancelado sozinho.</span>
+      <button type="button" className="mini sec" onClick={() => { setVer(false); try { localStorage.setItem(CHAVE, "1"); } catch { /* navegador sem armazenamento */ } }}>Entendi</button>
+    </div>
+  );
+}

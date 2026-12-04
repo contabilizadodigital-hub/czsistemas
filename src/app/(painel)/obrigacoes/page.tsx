@@ -61,7 +61,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
       <div className="barra">
         <div>
           <h1>Obrigações</h1>
-          <p className="sub" style={{ margin: 0 }}>Obrigações com prazo em {nomeMes(mes)}. Você marca o andamento; nada é transmitido ou concluído sozinho.</p>
+          <p className="sub" style={{ margin: 0 }}>Obrigações com prazo em {nomeMes(mes)}.</p>
         </div>
         <SeletorMes caminho="/obrigacoes" competencia={mes} nome="mes" rotulo="Mês do prazo" manter={{ aba, resp: resp ? String(resp) : undefined, ver: ver !== "abertas" ? ver : undefined }} />
       </div>

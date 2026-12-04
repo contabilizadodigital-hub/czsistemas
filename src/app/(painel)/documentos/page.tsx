@@ -56,7 +56,6 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
           <h1>Documentos dos clientes</h1>
           <p className="sub" style={{ margin: 0 }}>
             O que pedir em {nomeMes(mes)} (documentos de {nomeReferencia(somarMeses(mes, -1))}), com prazo até {dataBR(prazo)}.
-            Nada é enviado sozinho: você revisa a mensagem, envia e marca o que chegou.
           </p>
         </div>
         <SeletorMes caminho="/documentos" competencia={mes} nome="mes" rotulo="Mês do pedido" manter={{ aba, ver }} />

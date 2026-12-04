@@ -54,7 +54,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
       <h1>Conciliação bancária</h1>
       <p className="sub">
         Importe o extrato do banco (OFX ou CSV) e a Central sugere qual fatura de cliente ou despesa cada lançamento paga, pelo valor,
-        pela data e pelo nome ou CPF/CNPJ que aparece no extrato. Nada é baixado sozinho: você confere e confirma.
+        pela data e pelo nome ou CPF/CNPJ que aparece no extrato.
       </p>
       <Aviso msg={sp.msg} />
 
