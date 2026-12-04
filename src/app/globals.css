@@ -223,3 +223,7 @@ dialog.modal::backdrop { background: rgba(0,0,0,.6); }
 .campo-arquivo { position: relative; display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .campo-arquivo-linha { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; font-size: 13px; color: var(--text); cursor: pointer; }
 .campo-arquivo:focus-within .btn { outline: 2px solid var(--primary-2); outline-offset: 2px; }
+
+/* Painel: "Precisa de atenção" agrupado */
+.grupo-atencao .grupo-cab th { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text); padding-top: 14px; border-bottom: 1px solid var(--border-2); }
+.grupo-atencao:first-child .grupo-cab th { padding-top: 4px; }
