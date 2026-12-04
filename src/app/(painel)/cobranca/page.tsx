@@ -7,6 +7,8 @@ import { pode, temEquipe } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, Tag } from "@/components/ui";
 import { Copiar, Mensagem } from "@/components/cobranca";
+import { CampoTelefone } from "@/components/cadastro";
+import { mascaraTelefone } from "@/lib/formatos";
 import { registrarCobranca, salvarConfigCobranca, salvarTelefone, statusFatura } from "../acoes";
 
 type SP = Promise<{ filtro?: string; f?: string; msg?: string }>;
@@ -152,15 +154,18 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
                 <td>
                   <Link href={`/clientes?id=${i.cliente_id}`}>{i.cliente}</Link>
                   {i.telefone && telefoneWhatsApp(i.telefone)
-                    ? <div className="muted">{i.telefone}</div>
+                    ? <div className="muted">{mascaraTelefone(i.telefone)}</div>
                     : editar
-                      ? <form action={salvarTelefone} className="linha" style={{ marginTop: 4, gap: 4 }}>
-                          <input type="hidden" name="cliente_id" value={i.cliente_id} />
-                          <input type="hidden" name="voltar" value={voltar} />
-                          <input name="telefone" placeholder="(11) 99999-9999" defaultValue={i.telefone ?? ""} size={14} aria-label="Telefone" />
-                          <button type="submit" className="mini sec">Salvar</button>
-                        </form>
-                      : <div className="muted">sem telefone</div>}
+                      ? <details className="mais-whats">
+                          <summary className="btn mini sec">+ WhatsApp</summary>
+                          <form action={salvarTelefone} className="linha" style={{ marginTop: 6, gap: 4, alignItems: "flex-end" }}>
+                            <input type="hidden" name="cliente_id" value={i.cliente_id} />
+                            <input type="hidden" name="voltar" value={voltar} />
+                            <CampoTelefone defaultValue={i.telefone} autoFocus />
+                            <button type="submit" className="mini">Salvar</button>
+                          </form>
+                        </details>
+                      : <div className="muted">sem WhatsApp</div>}
                 </td>
                 <td>{i.descricao}<div className="muted"><span className="dot" style={{ background: i.cor }} />{i.sistema.split(" (")[0]} · {i.competencia}</div></td>
                 <td>{dataBR(i.vencimento)}<div>{quando(i)}</div></td>
