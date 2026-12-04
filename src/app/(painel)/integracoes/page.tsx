@@ -5,6 +5,9 @@ import { getDb } from "@/lib/db";
 import { chaveApiPortal } from "@/lib/config";
 import { naAreaOuGeral, type Sistema } from "@/lib/financeiro";
 import { Aviso, Tag } from "@/components/ui";
+import { infoCertificado } from "@/lib/nfse/certificado";
+import { faltasFiscais, lerFiscal, resumoNotas } from "@/lib/nfse/servico";
+import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
 import { conectarSite, gerarSegredoWebhook, limparLog, salvarSistema, sincronizarSistema } from "../acoes";
 
 export default async function Integracoes({ searchParams }: { searchParams: Promise<{ msg?: string; sistema?: string }> }) {
@@ -14,10 +17,16 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
   const h = await headers();
   const base = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
   const sistemas = db.prepare(`SELECT * FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as unknown as Sistema[];
-  const filtro = sp.sistema ? Number(sp.sistema) : null;
+  const soNfse = sp.sistema === "nfse";
+  const filtro = sp.sistema && !soNfse ? Number(sp.sistema) : null;
   const log = db.prepare(`
     SELECT e.*, s.nome AS sistema FROM eventos_integracao e LEFT JOIN sistemas s ON s.id = e.sistema_id
-    WHERE ${naAreaOuGeral("escritorio", "e.sistema_id")} AND (? IS NULL OR e.sistema_id = ?) ORDER BY e.id DESC LIMIT 60`).all(filtro, filtro) as Record<string, any>[];
+    WHERE ${naAreaOuGeral("escritorio", "e.sistema_id")} AND (? IS NULL OR e.sistema_id = ?) AND (? = 0 OR e.tipo LIKE 'nfse.%')
+    ORDER BY e.id DESC LIMIT 60`).all(filtro, filtro, soNfse ? 1 : 0) as Record<string, any>[];
+  const fiscal = lerFiscal(db);
+  const cert = infoCertificado(db);
+  const faltaNfse = faltasFiscais(db);
+  const notas = resumoNotas(db);
   const apiKey = Boolean(chaveApiPortal(db));
 
   return (
@@ -56,6 +65,24 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
           </div>
         );
       })()}
+
+      <div className="card" style={{ marginBottom: 16, borderLeft: "4px solid var(--primary)" }}>
+        <div className="barra"><h2 style={{ margin: 0 }}>NFS-e Nacional</h2>
+          {faltaNfse.length ? <span className="tag warn">Não configurada</span> : <span className="tag ok">Pronta</span>}</div>
+        <p className="muted" style={{ marginTop: 0 }}>
+          Emissão da nota dos honorários pelo Emissor Nacional (Sefin Nacional), com o certificado A1 do escritório.
+          Ambiente: <strong>{NOME_AMBIENTE[fiscal.ambiente]}</strong>.
+          {cert && <> Certificado válido até {new Date(cert.validoAte).toLocaleDateString("pt-BR")}.</>}
+        </p>
+        {faltaNfse.length > 0 && <p style={{ margin: "0 0 8px" }}>Falta: {faltaNfse.join(", ")}.</p>}
+        {notas.configurada && (notas.rejeitadas + notas.semResposta > 0) && (
+          <p style={{ margin: "0 0 8px" }}><span className="tag bad">{notas.rejeitadas + notas.semResposta} nota(s) com problema</span> <Link href="/faturamento?nota=problema">ver no Faturamento</Link></p>
+        )}
+        <div className="acoes">
+          <Link className="btn" href="/configuracoes#fiscal">{faltaNfse.length ? "Configurar" : "Configurações fiscais"}</Link>
+          <Link className="btn sec" href="/integracoes?sistema=nfse">Ver registro da NFS-e</Link>
+        </div>
+      </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>API da Central (para a área do cliente e o admin do Portal)</h2>
@@ -122,7 +149,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
           <div className="acoes">
             <form className="linha" action="/integracoes">
               <select name="sistema" defaultValue={sp.sistema ?? ""}><option value="">Todos</option>
-                {sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome.split(" (")[0]}</option>)}</select>
+                {sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome.split(" (")[0]}</option>)}<option value="nfse">NFS-e</option></select>
               <button className="sec mini">Filtrar</button>
             </form>
             <form action={limparLog}><button className="sec mini">Limpar &gt; 30 dias</button></form>
@@ -135,7 +162,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
             {log.map((e) => (
               <tr key={e.id}>
                 <td>{new Date(e.criado_em + "Z").toLocaleString("pt-BR")}</td>
-                <td>{e.sistema?.split(" (")[0] ?? "—"}</td>
+                <td>{e.sistema?.split(" (")[0] ?? (String(e.tipo).startsWith("nfse.") ? "NFS-e" : "—")}</td>
                 <td>{e.direcao}</td>
                 <td><code>{e.tipo}</code></td>
                 <td><Tag s={e.status} /></td>
