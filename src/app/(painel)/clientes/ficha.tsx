@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { indicacoesDoCliente } from "@/lib/indicacoes";
 import { getDb } from "@/lib/db";
-import { lerConfig } from "@/lib/config";
+import { lerConfig, todasConfig } from "@/lib/config";
+import { avaliarRisco } from "@/lib/risco";
+import { rentabilidade } from "@/lib/analise";
 import { contatoNoZapflow, linhaDoTempo, obrigacoesDoCliente, resumoFinanceiro, type Evento } from "@/lib/ficha";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { nomeCompetencia, REGIMES_OBRIG, STATUS_TAREFA, type StatusTarefa } from "@/lib/obrigacoes";
@@ -63,6 +65,19 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
     .all(c.id) as Record<string, any>[] : [];
   const fiscal = lerFiscal(db);
   const notas = verFin && fiscal.cnpj ? notasDoCliente(db, c.id) : [];
+  // cards do topo: risco, valor da hora, último reajuste e notas fiscais (só para quem vê o financeiro)
+  const topo = verFin ? (() => {
+    const cfg = todasConfig(db);
+    const risco = avaliarRisco(db, d, null).find((x) => x.id === c.id) ?? null; // sem a conversa do ZapFlow (só leitura local)
+    const rent = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct, horasPadrao: cfg.horas_padrao_regime })
+      .linhas.find((l) => l.id === c.id) ?? null;
+    const reaj = db.prepare(`SELECT r.aplicar_em, r.valor_anterior, r.valor_novo FROM reajustes r JOIN assinaturas a ON a.id = r.assinatura_id
+      WHERE a.cliente_id = ? AND r.situacao = 'aplicado' ORDER BY r.aplicar_em DESC, r.id DESC LIMIT 1`).get(c.id) as
+      { aplicar_em: string; valor_anterior: number; valor_novo: number } | undefined;
+    return { cfg, risco, rent, reaj };
+  })() : null;
+  const notasEmitidas = notas.filter((n) => n.status === "emitida");
+  const notasProblema = notas.filter((n) => n.status === "rejeitada" || n.status === "erro").length;
   const atrasadaMaisAntiga = fat.filter((f) => f.status === "pendente" && f.vencimento < d).sort((a, b) => a.vencimento.localeCompare(b.vencimento))[0];
 
   return (
@@ -85,6 +100,44 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
         </div>
       </div>
       <Aviso msg={msg} />
+
+      {topo && (
+        <div className="grid kpis ficha-topo" style={{ marginTop: 14 }}>
+          <Link href={`/risco?c=${c.id}`} className="card kpi">
+            <div className="rot">Risco de sair</div>
+            {topo.risco ? <>
+              <div className={`val ${topo.risco.nivel === "alto" ? "neg" : ""}`}>{{ alto: "Alto", medio: "Atenção", baixo: "Tranquilo" }[topo.risco.nivel]}</div>
+              <div className="det">{topo.risco.pontos} ponto(s){topo.risco.sinais[0] ? ` · ${topo.risco.sinais[0].texto}` : ""}{topo.risco.tudoCertoAte ? ` · tudo certo até ${dataBR(topo.risco.tudoCertoAte)}` : ""}</div>
+            </> : <><div className="val">—</div><div className="det">sem assinatura ativa</div></>}
+          </Link>
+          <Link href="/rentabilidade" className="card kpi">
+            <div className="rot">Valor da hora</div>
+            {topo.rent?.porHora ? <>
+              <div className={`val ${topo.rent.abaixoDaMeta ? "neg" : ""}`}>{brl(topo.rent.porHora)}/h</div>
+              <div className="det">{topo.rent.horasEstimadas ? `${String(topo.rent.horas).replace(".", ",")} h/mês estimadas` : `${String(topo.rent.horas).replace(".", ",")} h/mês`}
+                {topo.cfg.valor_hora_meta > 0 ? ` · meta ${brl(topo.cfg.valor_hora_meta * 100)}/h` : ""}</div>
+            </> : <><div className="val">—</div><div className="det">informe as horas/mês no cadastro</div></>}
+          </Link>
+          <Link href="/reajustes" className="card kpi">
+            <div className="rot">Último reajuste</div>
+            {topo.reaj ? <>
+              <div className="val">{nomeMes(topo.reaj.aplicar_em.slice(0, 7))}</div>
+              <div className="det">{topo.reaj.aplicar_em.slice(0, 10) > d ? "vale a partir deste mês · " : ""}{brl(topo.reaj.valor_anterior)} → {brl(topo.reaj.valor_novo)}
+                {topo.reaj.valor_anterior > 0 ? ` (${((topo.reaj.valor_novo / topo.reaj.valor_anterior - 1) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)` : ""}</div>
+            </> : <>
+              <div className={`val ${topo.rent?.reajustar ? "neg" : ""}`}>{topo.rent?.semReajuste ? `${topo.rent.semReajuste.meses} meses` : "—"}</div>
+              <div className="det">{topo.rent?.semReajuste ? `mesmo valor desde ${nomeMes(topo.rent.semReajuste.desde)}` : "nenhum reajuste registrado"}</div>
+            </>}
+          </Link>
+          <a href={fiscal.cnpj ? "#notas" : "/configuracoes#fiscal"} className="card kpi">
+            <div className="rot">Notas fiscais</div>
+            {fiscal.cnpj ? <>
+              <div className={`val ${notasProblema ? "neg" : ""}`}>{notasEmitidas.length}</div>
+              <div className="det">{notasProblema ? `${notasProblema} com problema · ` : ""}{notasEmitidas[0] ? `última: ${nomeMes(notasEmitidas[0].competencia)}` : "nenhuma emitida"}</div>
+            </> : <><div className="val">—</div><div className="det">configure em Configurações › Fiscal</div></>}
+          </a>
+        </div>
+      )}
 
       <div className="grid kpis" style={{ marginTop: 14 }}>
         {fin && <>
