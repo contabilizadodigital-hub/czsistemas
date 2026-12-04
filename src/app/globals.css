@@ -211,3 +211,11 @@ dialog.modal::backdrop { background: rgba(0,0,0,.6); }
 .menu-usuario .u-sair { background: transparent; color: var(--text); border: 1px solid var(--border-2); width: 100%; text-align: left; font-size: 13px; padding: 6px 8px; }
 .menu-usuario .u-sair:hover { background: var(--surface-2); }
 @media (max-width: 700px) { .menu-usuario .u-nome { display: none; } }
+
+/* campos em português: mês e arquivo */
+.campo-mes { display: inline-flex; gap: 6px; }
+.campo-mes select:first-child { min-width: 118px; }
+.so-leitor { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.campo-arquivo { position: relative; display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.campo-arquivo-linha { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; font-size: 13px; color: var(--text); cursor: pointer; }
+.campo-arquivo:focus-within .btn { outline: 2px solid var(--primary-2); outline-offset: 2px; }
