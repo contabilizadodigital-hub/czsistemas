@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { semearAdmin } from "./usuarios.ts";
 import { garantirTabela } from "./config.ts";
+import { prepararObrigacoes } from "./obrigacoes.ts";
 
 /**
  * Banco da Central. SQLite (node:sqlite) para rodar sem configuração.
@@ -197,6 +198,7 @@ function abrir(arquivo: string): DatabaseSync {
   db.exec(SCHEMA);
   migrar(db);
   garantirTabela(db);
+  prepararObrigacoes(db);
   const ins = db.prepare(
     "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor, sso, area) VALUES (?, ?, ?, ?, ?, ?, ?)"
   );

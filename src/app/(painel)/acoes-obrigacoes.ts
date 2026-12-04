@@ -1,0 +1,107 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { exigirPermissao } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { REGIMES } from "@/lib/analise";
+import {
+  definirObrigacoesDoCliente, gerarTarefasDoMes, mudarStatus, STATUS_TAREFA, sugeridosPara, type StatusTarefa,
+} from "@/lib/obrigacoes";
+
+const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const num = (f: FormData, k: string) => { const v = txt(f, k); return v === "" ? null : Number(v); };
+
+function voltar(caminho: string, msg?: string): never {
+  revalidatePath("/obrigacoes");
+  const [base, ancora] = caminho.split("#");
+  const url = msg ? `${base}${base.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}` : base;
+  redirect(ancora ? `${url}#${ancora}` : url);
+}
+const destino = (f: FormData) => (txt(f, "voltar").startsWith("/obrigacoes") ? txt(f, "voltar") : "/obrigacoes");
+
+/* ---------------- Tarefas ---------------- */
+
+export async function gerarTarefas(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const mes = txt(f, "mes");
+  if (!/^\d{4}-\d{2}$/.test(mes)) voltar("/obrigacoes", "Erro: mês inválido.");
+  const n = gerarTarefasDoMes(getDb(), mes, u.id);
+  voltar(`/obrigacoes?mes=${mes}`, n ? `${n} tarefa(s) criada(s).` : "Nenhuma tarefa nova: as deste mês já existem ou nenhum cliente tem obrigações cadastradas.");
+}
+
+export async function statusTarefa(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const s = txt(f, "status") as StatusTarefa;
+  if (!(s in STATUS_TAREFA)) voltar(destino(f), "Erro: status inválido.");
+  mudarStatus(getDb(), num(f, "id")!, s, u.nome);
+  voltar(destino(f));
+}
+
+export async function salvarTarefa(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const db = getDb();
+  const id = num(f, "id")!;
+  const s = txt(f, "status") as StatusTarefa;
+  if (!(s in STATUS_TAREFA)) voltar(destino(f), "Erro: status inválido.");
+  const atual = db.prepare(`SELECT status FROM obrigacoes WHERE id = ?`).get(id) as { status: string } | undefined;
+  if (!atual) voltar(destino(f), "Erro: tarefa não encontrada.");
+  if (atual.status !== s) mudarStatus(db, id, s, u.nome);
+  const prazo = txt(f, "prazo");
+  db.prepare(`UPDATE obrigacoes SET responsavel_id = ?, observacao = ?, prazo = COALESCE(?, prazo) WHERE id = ?`)
+    .run(num(f, "responsavel_id"), txt(f, "observacao").slice(0, 500) || null, /^\d{4}-\d{2}-\d{2}$/.test(prazo) ? prazo : null, id);
+  voltar(destino(f), "Tarefa salva.");
+}
+
+export async function excluirTarefa(f: FormData) {
+  await exigirPermissao("obrigacoes.editar");
+  getDb().prepare(`DELETE FROM obrigacoes WHERE id = ?`).run(num(f, "id"));
+  voltar(destino(f).replace(/([?&])t=\d+&?/, "$1"), "Tarefa excluída.");
+}
+
+/* ---------------- Cadastro: quem tem o quê ---------------- */
+
+export async function salvarObrigacoesCliente(f: FormData) {
+  await exigirPermissao("obrigacoes.editar");
+  const db = getDb();
+  const cliente = num(f, "cliente_id")!;
+  const regime = txt(f, "regime");
+  db.prepare(`UPDATE clientes SET regime = ? WHERE id = ?`).run(regime in REGIMES || regime === "pf" ? regime : null, cliente);
+  const ids = txt(f, "acao") === "sugerir"
+    ? sugeridosPara(db, regime || null)
+    : f.getAll("tipo").map((v) => Number(v)).filter(Number.isFinite);
+  definirObrigacoesDoCliente(db, cliente, ids);
+  voltar(`/obrigacoes?aba=clientes#c${cliente}`, txt(f, "acao") === "sugerir" ? "Marcadas as obrigações do regime. Confira e ajuste." : "Obrigações do cliente salvas.");
+}
+
+/* ---------------- Cadastro: tipos de obrigação ---------------- */
+
+function dadosTipo(f: FormData) {
+  const per = txt(f, "periodicidade");
+  if (!["mensal", "trimestral", "anual"].includes(per)) throw new Error("Periodicidade inválida.");
+  const lim = (v: number | null, a: number, b: number, p: number) => (v === null || !Number.isFinite(v) ? p : Math.min(b, Math.max(a, Math.round(v))));
+  return {
+    sigla: txt(f, "sigla").slice(0, 20) || "Obrigação",
+    nome: txt(f, "nome").slice(0, 80) || txt(f, "sigla").slice(0, 80) || "Obrigação",
+    periodicidade: per,
+    dia: lim(num(f, "dia_prazo"), 1, 31, 20),
+    mes: per === "anual" ? lim(num(f, "mes_prazo"), 1, 12, 5) : null,
+    desl: per === "anual" ? 0 : lim(num(f, "deslocamento"), 0, 6, 1),
+    regimes: f.getAll("regimes").map(String).filter((r) => /^[a-z]{2,3}$/.test(r)).join(","),
+  };
+}
+
+export async function salvarTipo(f: FormData) {
+  await exigirPermissao("obrigacoes.editar");
+  const d = dadosTipo(f);
+  const db = getDb();
+  const id = num(f, "id");
+  if (id) {
+    db.prepare(`UPDATE obrigacoes_tipos SET sigla = ?, nome = ?, periodicidade = ?, dia_prazo = ?, mes_prazo = ?, deslocamento = ?, regimes = ?, ativo = ? WHERE id = ?`)
+      .run(d.sigla, d.nome, d.periodicidade, d.dia, d.mes, d.desl, d.regimes, txt(f, "ativo") === "1" ? 1 : 0, id);
+  } else {
+    db.prepare(`INSERT INTO obrigacoes_tipos (sigla, nome, periodicidade, dia_prazo, mes_prazo, deslocamento, regimes, ordem) VALUES (?, ?, ?, ?, ?, ?, ?, 200)`)
+      .run(d.sigla, d.nome, d.periodicidade, d.dia, d.mes, d.desl, d.regimes);
+  }
+  voltar("/obrigacoes?aba=tipos", id ? "Obrigação atualizada. Vale para as próximas tarefas geradas." : "Obrigação criada.");
+}
