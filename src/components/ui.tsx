@@ -1,6 +1,7 @@
 import { CampoMes } from "./campos";
 import { BotaoConfirmar } from "./acoes";
-import { brl, nomeMes } from "@/lib/util";
+import Link from "next/link";
+import { brl, nomeMes, somarMeses } from "@/lib/util";
 
 export function Aviso({ msg }: { msg?: string }) {
   if (!msg) return null;
@@ -113,13 +114,26 @@ export function Barras({ rotulos, series, empilhar = [], linha, formato, rotulo 
   );
 }
 
-export function SeletorMes({ caminho, competencia, extra }: { caminho: string; competencia: string; extra?: Record<string, string> }) {
+/**
+ * Seletor de mês único das telas: ← mês anterior · mês/ano (muda na hora, sem botão "Ver") · próximo mês →.
+ * `manter` leva junto os outros filtros da tela (aba, sistema, status…).
+ */
+export function SeletorMes({ caminho, competencia, nome = "competencia", rotulo = "Competência", manter = {} }: {
+  caminho: string; competencia: string; nome?: string; rotulo?: string; manter?: Record<string, string | undefined>;
+}) {
+  const extra = Object.entries(manter).filter((e): e is [string, string] => Boolean(e[1]));
+  const link = (mes: string) => `${caminho}?${new URLSearchParams([...extra, [nome, mes]])}`;
+  const ant = somarMeses(competencia, -1), prox = somarMeses(competencia, 1);
   return (
-    <form className="linha" action={caminho}>
-      {extra && Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <CampoMes rotulo="Competência" name="competencia" defaultValue={competencia} />
-      <button className="sec" type="submit">Ver</button>
-    </form>
+    <div className="acoes seletor-mes">
+      <Link className="btn sec" href={link(ant)} aria-label={`Mês anterior: ${nomeMes(ant)}`}>← {nomeMes(ant)}</Link>
+      <form className="linha" action={caminho}>
+        {extra.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+        <CampoMes rotulo={rotulo} name={nome} defaultValue={competencia} enviarAoMudar />
+        <noscript><button className="sec" type="submit">Ver</button></noscript>
+      </form>
+      <Link className="btn sec" href={link(prox)} aria-label={`Próximo mês: ${nomeMes(prox)}`}>{nomeMes(prox)} →</Link>
+    </div>
   );
 }
 

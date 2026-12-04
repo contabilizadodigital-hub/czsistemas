@@ -66,9 +66,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
         <div><h1>Faturamento</h1><p className="sub" style={{ margin: 0 }}>Faturas de {nomeMes(comp)} de todos os sistemas.</p></div>
         <div className="acoes">
           <Link className="btn sec" href="/cobranca">Cobrança →</Link>
-          <Link className="btn sec" href={qs({ competencia: somarMeses(comp, -1) })}>← {nomeMes(somarMeses(comp, -1))}</Link>
-          <SeletorMes caminho="/faturamento" competencia={comp} />
-          <Link className="btn sec" href={qs({ competencia: somarMeses(comp, 1) })}>{nomeMes(somarMeses(comp, 1))} →</Link>
+          <SeletorMes caminho="/faturamento" competencia={comp} manter={{ sistema: sp.sistema, status: sp.status, nota: sp.nota }} />
         </div>
       </div>
       <Aviso msg={sp.msg} />
