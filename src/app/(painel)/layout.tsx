@@ -67,6 +67,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
           <div className="sb-section">Financeiro</div>
           <ItemMenu href="/faturamento" icone="faturamento" rotulo="Faturamento" />
           <ItemMenu href="/cobranca" icone="cobranca" rotulo="Cobrança" />
+          <ItemMenu href="/conciliacao" icone="conciliacao" rotulo="Conciliação bancária" />
           <ItemMenu href="/despesas" icone="despesas" rotulo="Despesas" />
           <ItemMenu href="/projecao" icone="projecao" rotulo="Projeção" />
           <ItemMenu href="/rentabilidade" icone="rentabilidade" rotulo="Rentabilidade" />
