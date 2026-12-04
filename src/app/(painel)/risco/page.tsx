@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db";
 import { avaliarRisco, buscarAtividade, historicoConversas, mensagemContato, type ClienteRisco, type Sinal } from "@/lib/risco";
 import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
-import { Aviso, Kpi } from "@/components/ui";
+import { Ajuda, Aviso, Kpi } from "@/components/ui";
 import { PedidoTexto } from "@/components/documentos";
 import { registrarConversaRisco, tudoCertoRisco, voltarParaListaRisco } from "../acoes-risco";
 
@@ -16,6 +16,10 @@ const TIPO: Record<Sinal["tipo"], string> = { pagamento: "$", documentos: "▤",
 const LINK: Record<Sinal["tipo"], (id: number) => string> = {
   pagamento: () => "/cobranca?filtro=atraso", documentos: () => "/documentos", conversa: (id) => `/clientes?id=${id}`, plano: (id) => `/clientes?id=${id}`,
 };
+
+const COMO_SOMA = "Atraso agora: 20 (35 se passa de 30 dias). Pagou atrasado 2+ vezes em 6 meses: 15 a 25. Cobrado 2+ vezes sem pagar: 10. " +
+  "Documentos que não chegaram: 10 ou 20. Cancelou um plano em 90 dias: 25; suspenso: 20; valor reduzido em 6 meses: 15. " +
+  "Sem escrever no WhatsApp há 60+ dias: 15 (20 depois de 120); 3+ mensagens sem resposta: 10. Risco alto a partir de 40; atenção a partir de 20.";
 
 /**
  * Clientes em risco: quem mostra sinais de que pode sair (atraso, documentos que não chegam, silêncio no WhatsApp,
@@ -46,7 +50,6 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
       <h1>Clientes em risco</h1>
       <p className="sub">
         Quem mostra sinais de que pode sair: atraso, documentos que não chegam, silêncio no WhatsApp, plano reduzido ou cancelado.
-       
       </p>
       <Aviso msg={sp.msg} />
 
@@ -54,7 +57,7 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
         <Kpi rot="Risco alto" val={String(altos.length)} det={`${brl(altos.reduce((t, c) => t + c.mensal, 0))}/mês em honorários`} tom={altos.length ? "neg" : undefined} />
         <Kpi rot="Pedem atenção" val={String(emRisco.length - altos.length)} det={`${brl(emRisco.filter((c) => c.nivel === "medio").reduce((t, c) => t + c.mensal, 0))}/mês`} />
         <Kpi rot="Receita em risco" val={brl(emRisco.reduce((t, c) => t + c.mensal, 0))} det={`${todos.length ? Math.round((emRisco.length / todos.length) * 100) : 0}% dos clientes`} tom={emRisco.length ? "neg" : undefined} />
-        <Kpi rot="Conversa no WhatsApp" val={atv.dados ? "analisada" : "—"} det={atv.dados ? "pelo ZapFlow" : atv.erro ? "ZapFlow não respondeu" : "ZapFlow não conectado"} />
+        <Kpi rot="Conversa no WhatsApp" val={atv.dados ? "analisada" : "indisponível"} det={atv.dados ? "pelo ZapFlow" : atv.erro ? "ZapFlow não respondeu" : "ZapFlow não conectado"} />
       </div>
       {atv.erro && <div className="aviso erro">Não foi possível ler as conversas no ZapFlow: {atv.erro}. Os outros sinais continuam valendo.</div>}
 
@@ -67,7 +70,7 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
       <div className="card" style={{ marginBottom: 16 }}>
         {lista.length === 0 ? <p className="muted" style={{ margin: 0 }}>{ver === "" ? "Nenhum cliente com sinal de risco agora." : "Nada aqui."}</p> : (
           <div className="tabela"><table>
-            <thead><tr><th>Cliente</th><th className="num">Honorário/mês</th><th>Nível</th><th>Sinais</th><th>Última conversa</th><th></th></tr></thead>
+            <thead><tr><th>Cliente</th><th className="num">Honorário/mês</th><th>Nível <Ajuda rotulo="Como os pontos são somados" texto={COMO_SOMA} /></th><th>Sinais</th><th>Última conversa</th><th></th></tr></thead>
             <tbody>
               {lista.map((c) => (
                 <tr key={c.id} style={c.id === sel?.id ? { background: "var(--primary-weak)" } : undefined}>
@@ -77,8 +80,9 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
                     {c.tudoCertoAte && <div className="muted">tudo certo até {dataBR(c.tudoCertoAte)}</div>}</td>
                   <td>{c.sinais.length ? c.sinais.map((s) => (
                     <div key={s.texto} style={{ padding: "2px 0" }}><span className="muted" style={{ display: "inline-block", width: 16 }}>{TIPO[s.tipo]}</span>
-                      <Link href={LINK[s.tipo](c.id)} style={{ color: "inherit" }}>{s.texto}</Link></div>
-                  )) : <span className="muted">nenhum sinal</span>}</td>
+                      <Link href={LINK[s.tipo](c.id)} style={{ color: "inherit" }}>{s.texto}</Link> <span className="pontos">+{s.pontos}</span></div>
+                  )) : <span className="muted">nenhum sinal</span>}
+                    {!atv.dados && <div className="muted" style={{ padding: "2px 0" }}><span style={{ display: "inline-block", width: 16 }}>{TIPO.conversa}</span>conversa: indisponível — ZapFlow {atv.erro ? "não respondeu" : "não conectado"}</div>}</td>
                   <td className="muted">{c.ultimaConversa ? <>{dataBR(c.ultimaConversa.em)}{c.ultimaConversa.observacao && <div>{c.ultimaConversa.observacao}</div>}</> : "—"}</td>
                   <td><div className="acoes" style={{ justifyContent: "flex-end" }}>
                     {c.tudoCertoAte && editar
@@ -92,12 +96,6 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
         )}
       </div>
 
-      <p className="muted">
-        Como os pontos são somados: atraso agora (20, ou 35 se passa de 30 dias); pagou atrasado 2 ou mais vezes em 6 meses (15 a 25);
-        cobrado 2+ vezes sem pagar (10); documentos de meses anteriores que não chegaram (10 ou 20); cancelou um plano nos últimos 90 dias (25),
-        plano suspenso (20) ou valor reduzido em 6 meses (15); sem escrever no WhatsApp há mais de 60 dias (15, ou 20 depois de 120) e
-        3+ mensagens suas sem resposta (10). Risco alto a partir de 40 pontos; atenção a partir de 20.
-      </p>
     </>
   );
 }
