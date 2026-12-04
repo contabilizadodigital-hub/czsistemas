@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { CampoMes } from "@/components/campos";
 import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -10,7 +9,7 @@ import {
 } from "@/lib/obrigacoes";
 import { pode, temEquipe } from "@/lib/usuarios";
 import { dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
-import { Aviso, Kpi } from "@/components/ui";
+import { Aviso, Kpi, SeletorMes } from "@/components/ui";
 import { excluirTarefa, gerarTarefas, salvarObrigacoesCliente, salvarTarefa, salvarTipo, statusTarefa } from "../acoes-obrigacoes";
 
 type SP = Promise<{ mes?: string; aba?: string; t?: string; resp?: string; ver?: string; msg?: string }>;
@@ -64,15 +63,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
           <h1>Obrigações</h1>
           <p className="sub" style={{ margin: 0 }}>Obrigações com prazo em {nomeMes(mes)}. Você marca o andamento; nada é transmitido ou concluído sozinho.</p>
         </div>
-        <div className="acoes">
-          <Link className="btn sec" href={qs({ mes: somarMeses(mes, -1), t: undefined })}>← {nomeMes(somarMeses(mes, -1))}</Link>
-          <form className="linha" action="/obrigacoes">
-            {aba && <input type="hidden" name="aba" value={aba} />}
-            <CampoMes rotulo="Mês do prazo" name="mes" defaultValue={mes} />
-            <button className="sec" type="submit">Ver</button>
-          </form>
-          <Link className="btn sec" href={qs({ mes: somarMeses(mes, 1), t: undefined })}>{nomeMes(somarMeses(mes, 1))} →</Link>
-        </div>
+        <SeletorMes caminho="/obrigacoes" competencia={mes} nome="mes" rotulo="Mês do prazo" manter={{ aba, resp: resp ? String(resp) : undefined, ver: ver !== "abertas" ? ver : undefined }} />
       </div>
       <Aviso msg={sp.msg} />
 

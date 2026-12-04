@@ -51,11 +51,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
       <div className="barra">
         <div><h1>Despesas</h1><p className="sub" style={{ margin: 0 }}>Custos por sistema e da empresa.</p></div>
         {aba === "mes" && (
-          <div className="acoes">
-            <Link className="btn sec" href={`/despesas?competencia=${somarMeses(comp, -1)}`}>← {nomeMes(somarMeses(comp, -1))}</Link>
-            <SeletorMes caminho="/despesas" competencia={comp} />
-            <Link className="btn sec" href={`/despesas?competencia=${somarMeses(comp, 1)}`}>{nomeMes(somarMeses(comp, 1))} →</Link>
-          </div>
+          <SeletorMes caminho="/despesas" competencia={comp} />
         )}
       </div>
       <Aviso msg={sp.msg} />

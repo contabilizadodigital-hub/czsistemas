@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { CampoMes } from "@/components/campos";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { todasConfig } from "@/lib/config";
@@ -9,7 +8,7 @@ import { listaDoMes, montarPedido, nomeReferencia, pendentesAntesDe, referenciaE
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
 import { pode, temEquipe } from "@/lib/usuarios";
 import { dataBR, mesAtual, nomeMes, somarMeses, vencimentoNoMes } from "@/lib/util";
-import { Aviso, Kpi } from "@/components/ui";
+import { Aviso, Kpi, SeletorMes } from "@/components/ui";
 import { PedidoTexto } from "@/components/documentos";
 import {
   gerarListaDocumentos, recebiTudo, registrarPedidoDocs, salvarConfigDocumentos, salvarDocumentosCliente, salvarTipoDocumento, statusDocumento,
@@ -60,15 +59,7 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
             Nada é enviado sozinho: você revisa a mensagem, envia e marca o que chegou.
           </p>
         </div>
-        <div className="acoes">
-          <Link className="btn sec" href={qs({ mes: somarMeses(mes, -1), c: undefined })}>← {nomeMes(somarMeses(mes, -1))}</Link>
-          <form className="linha" action="/documentos">
-            {aba && <input type="hidden" name="aba" value={aba} />}
-            <CampoMes rotulo="Mês do pedido" name="mes" defaultValue={mes} />
-            <button className="sec" type="submit">Ver</button>
-          </form>
-          <Link className="btn sec" href={qs({ mes: somarMeses(mes, 1), c: undefined })}>{nomeMes(somarMeses(mes, 1))} →</Link>
-        </div>
+        <SeletorMes caminho="/documentos" competencia={mes} nome="mes" rotulo="Mês do pedido" manter={{ aba, ver }} />
       </div>
       <Aviso msg={sp.msg} />
 
