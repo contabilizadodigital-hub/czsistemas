@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Icone } from "@/components/icones";
-import { ItemMenu } from "@/components/menu";
+import { GrupoMenu, ItemMenu } from "@/components/menu";
+import { origemPainel } from "@/lib/crescimento";
+import { sistemaZapflow } from "@/lib/fechados";
 import { MenuUsuario } from "@/components/acoes";
 import { encerrarSessao, exigirLogin, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -40,6 +42,11 @@ export default async function Painel({ children }: { children: React.ReactNode }
   const zap = todos.find((s) => s.area === "zapflow");
   const abrirZap = zap?.app_url ? linkAbrir(zap) : null;
   const painelCrescimento = urlPainelCrescimento(todos);
+  const siteConectado = Boolean(origemPainel(getDb()));
+  const zapConectado = Boolean(sistemaZapflow(getDb()));
+  const conectar = !siteConectado && !zapConectado ? { href: "/integracoes#conectar", rotulo: "Conectar site/ZapFlow" }
+    : !siteConectado ? { href: "/integracoes#conectar", rotulo: "Conectar site" }
+    : !zapConectado ? { href: "/zapflow", rotulo: "Conectar ZapFlow" } : null;
   const db = getDb();
   const cor = CORES_DESTAQUE[lerConfig(db, "cor_destaque")] ?? CORES_DESTAQUE.roxo;
   const nome = lerConfig(db, "escritorio_nome");
@@ -64,41 +71,48 @@ export default async function Painel({ children }: { children: React.ReactNode }
       </header>
       <nav className="side" aria-label="Menu">
         <ItemMenu href="/" icone="painel" rotulo={pode(u, "financeiro.ver") ? "Painel" : "Início"} />
-        {pode(u, "obrigacoes.ver") && <>
-          <div className="sb-section">Escritório</div>
-          <ItemMenu href="/obrigacoes" icone="obrigacoes" rotulo="Obrigações" />
-          <ItemMenu href="/documentos" icone="documentos" rotulo="Documentos" />
-        </>}
+        {pode(u, "obrigacoes.ver") && (
+          <GrupoMenu id="escritorio" titulo="Escritório" rotas={["/obrigacoes", "/documentos"]}>
+            <ItemMenu href="/obrigacoes" icone="obrigacoes" rotulo="Obrigações" />
+            <ItemMenu href="/documentos" icone="documentos" rotulo="Documentos" />
+          </GrupoMenu>
+        )}
         {pode(u, "financeiro.ver") && <>
-          <div className="sb-section">Financeiro</div>
-          <ItemMenu href="/faturamento" icone="faturamento" rotulo="Faturamento" />
-          <ItemMenu href="/cobranca" icone="cobranca" rotulo="Cobrança" />
-          <ItemMenu href="/conciliacao" icone="conciliacao" rotulo="Conciliação bancária" />
-          <ItemMenu href="/despesas" icone="despesas" rotulo="Despesas" />
-          <ItemMenu href="/projecao" icone="projecao" rotulo="Projeção" />
-          <ItemMenu href="/rentabilidade" icone="rentabilidade" rotulo="Rentabilidade" />
-          <ItemMenu href="/reajustes" icone="reajuste" rotulo="Reajuste anual" />
-          <div className="sb-section">Crescimento</div>
-          <ItemMenu href="/crescimento" icone="crescimento" rotulo="Crescimento" />
-          <ItemMenu href="/risco" icone="risco" rotulo="Clientes em risco" />
-          <ItemMenu href="/indicacoes" icone="indicacoes" rotulo="Indicações" />
-          {zap && <ItemMenu href="/fechados" icone="fechados" rotulo="Fechados no ZapFlow" />}
-          {zap && <ItemMenu href="/origem" icone="origem" rotulo="Origem dos clientes" />}
-          {painelCrescimento && (
-            <a className="sb-item" href={painelCrescimento} target="_blank" rel="noopener noreferrer"><Icone n="externo" /><span>Painel no site ↗</span></a>
-          )}
+          <GrupoMenu id="financeiro" titulo="Financeiro" rotas={["/faturamento", "/cobranca", "/conciliacao", "/despesas", "/projecao", "/rentabilidade", "/reajustes"]}>
+            <ItemMenu href="/faturamento" icone="faturamento" rotulo="Faturamento" />
+            <ItemMenu href="/cobranca" icone="cobranca" rotulo="Cobrança" />
+            <ItemMenu href="/conciliacao" icone="conciliacao" rotulo="Conciliação bancária" />
+            <ItemMenu href="/despesas" icone="despesas" rotulo="Despesas" />
+            <ItemMenu href="/projecao" icone="projecao" rotulo="Projeção" />
+            <ItemMenu href="/rentabilidade" icone="rentabilidade" rotulo="Rentabilidade" />
+            <ItemMenu href="/reajustes" icone="reajuste" rotulo="Reajuste anual" />
+          </GrupoMenu>
+          <GrupoMenu id="crescimento" titulo="Crescimento" rotas={["/crescimento", "/risco", "/indicacoes", "/fechados", "/origem"]}>
+            {siteConectado && <ItemMenu href="/crescimento" icone="crescimento" rotulo="Crescimento" />}
+            <ItemMenu href="/risco" icone="risco" rotulo="Clientes em risco" />
+            <ItemMenu href="/indicacoes" icone="indicacoes" rotulo="Indicações" />
+            {zapConectado && <ItemMenu href="/fechados" icone="fechados" rotulo="Fechados no ZapFlow" />}
+            {zapConectado && <ItemMenu href="/origem" icone="origem" rotulo="Origem dos clientes" />}
+            {siteConectado && painelCrescimento && (
+              <a className="sb-item" href={painelCrescimento} target="_blank" rel="noopener noreferrer"><Icone n="externo" /><span>Painel no site ↗</span></a>
+            )}
+          </GrupoMenu>
         </>}
-        {(pode(u, "cadastros.ver") || pode(u, "integracoes")) && <div className="sb-section">Gestão</div>}
-        {pode(u, "cadastros.ver") && <ItemMenu href="/clientes" icone="clientes" rotulo="Clientes" />}
-        {pode(u, "integracoes") && <ItemMenu href="/configuracoes" icone="config" rotulo="Configurações" />}
+        {(pode(u, "cadastros.ver") || pode(u, "integracoes")) && (
+          <GrupoMenu id="gestao" titulo="Gestão" rotas={["/clientes", "/configuracoes", "/integracoes", "/sistemas"]}>
+            {pode(u, "cadastros.ver") && <ItemMenu href="/clientes" icone="clientes" rotulo="Clientes" />}
+            {pode(u, "integracoes") && <ItemMenu href="/configuracoes" icone="config" rotulo="Configurações" />}
+          </GrupoMenu>
+        )}
         <div className="sb-bottom">
-          {zap && <>
-            <div className="sb-section" style={{ marginTop: 0 }}>ZapFlow</div>
-            <ItemMenu href="/zapflow" icone="zap" rotulo="Painel do ZapFlow" />
-            {abrirZap && <a className="sb-item" href={abrirZap} target="_blank" rel="noopener noreferrer"><Icone n="externo" /><span>Abrir ZapFlow ↗</span></a>}
-          </>}
-          <ItemMenu href="/conta" icone="usuario" rotulo="Minha conta" />
-          <div className="sb-user">{u.nome}<small>{PAPEIS[u.papel].nome}</small></div>
+          {zap && zapConectado && (
+            <GrupoMenu id="zapflow" titulo="ZapFlow" rotas={["/zapflow"]}>
+              <ItemMenu href="/zapflow" icone="zap" rotulo="Painel do ZapFlow" />
+              {abrirZap && <a className="sb-item" href={abrirZap} target="_blank" rel="noopener noreferrer"><Icone n="externo" /><span>Abrir ZapFlow ↗</span></a>}
+            </GrupoMenu>
+          )}
+          {/* o que depende de integração fica escondido até conectar: um item só leva para a conexão */}
+          {pode(u, "integracoes") && conectar && <ItemMenu href={conectar.href} icone="externo" rotulo={conectar.rotulo} />}
         </div>
       </nav>
       <main>{children}</main>

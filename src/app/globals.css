@@ -43,6 +43,9 @@ h3.sub-titulo { font-size: 13px; font-weight: 600; color: var(--forte); }
 .side { background: var(--side); border-right: 1px solid rgba(255,255,255,.05); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px;
   position: sticky; top: 54px; height: calc(100vh - 54px); overflow-y: auto; }
 .sb-section { font-size: 9px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--apagado); padding: 0 8px; margin: 14px 0 5px; }
+.sb-alternar { display: flex; align-items: center; justify-content: space-between; width: 100%; background: transparent; border: 0; cursor: pointer; font-family: var(--fonte); text-align: left; }
+.sb-alternar:hover { color: var(--texto-2); }
+.sb-seta { font-size: 10px; letter-spacing: 0; }
 .sb-item { position: relative; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 12px; font: 500 12px var(--fonte);
   color: var(--muted); background: transparent; border: 0; width: 100%; text-align: left; cursor: pointer; transition: background .2s, transform .2s, color .2s; }
 .sb-item:hover { background: rgba(255,255,255,.04); color: var(--texto-2); transform: translateX(2px); }
@@ -68,6 +71,7 @@ main { animation: czUp .45s cubic-bezier(.2,.7,.2,1) both; }
   .side { position: sticky; top: 54px; z-index: 9; height: auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 8px; gap: 4px;
     border-right: 0; border-bottom: 1px solid rgba(255,255,255,.05); }
   .sb-section { display: none; }
+  .sb-grupo, .sb-grupo > div, .sb-grupo > div[hidden] { display: contents; } /* no celular o menu é uma faixa: mostra tudo */
   .sb-item { width: auto; white-space: nowrap; flex-shrink: 0; }
   .sb-item.on::before { display: none; }
   .sb-bottom { margin: 0; padding: 0; border: 0; display: flex; }
