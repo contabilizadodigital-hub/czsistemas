@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CampoMes } from "@/components/campos";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { lerConfig } from "@/lib/config";
@@ -67,11 +68,11 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
       <div className="card" style={{ marginBottom: 16 }}>
         <form className="linha" action="/projecao">
           <input type="hidden" name="cenario" value={cenario} />
-          <label>Início<input type="month" name="inicio" defaultValue={p.inicio} /></label>
+          <CampoMes rotulo="Início" name="inicio" defaultValue={p.inicio} />
           <label>Meses<input type="number" name="meses" min={1} max={36} defaultValue={p.meses} style={{ width: 70 }} /></label>
           <label>Saldo inicial (R$)<input name="saldo" placeholder={(saldoReal / 100).toFixed(2).replace(".", ",")} defaultValue={sp.saldo} size={10} /></label>
           <label>Crescimento %/mês<input name="crescimento" defaultValue={p.crescimento} size={4} /></label>
-          <label>Churn %/mês<input name="churn" defaultValue={p.churn} size={4} /></label>
+          <label>Cancelamentos %/mês<input name="churn" defaultValue={p.churn} size={4} /></label>
           <label>Inadimplência %<input name="inadimplencia" defaultValue={p.inadimplencia} size={4} /></label>
           <label>Reajuste despesas %/mês<input name="reajuste" defaultValue={p.reajusteDespesas} size={4} /></label>
           <button type="submit">Recalcular</button>
@@ -115,7 +116,7 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
               </tr>))}
             </tbody>
           </table></div>
-          <p className="muted">Os cenários mudam crescimento, churn, inadimplência e reajuste; os demais campos são mantidos.</p>
+          <p className="muted">Os cenários mudam crescimento, cancelamentos, inadimplência e reajuste; os demais campos são mantidos.</p>
         </div>
         <div className="card">
           <h2>Como é calculado</h2>

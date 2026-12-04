@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CampoMes } from "@/components/campos";
 import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
@@ -146,7 +147,7 @@ function Painel({ l, sp, cfg, editar, voltar, fechar, hojeISO }: {
       <form action="/reajustes" className="linha" style={{ marginBottom: 12 }}>
         <input type="hidden" name="a" value={l.assinatura_id} />
         <label>Valor novo (R$)<input name="v" defaultValue={reais(novo)} inputMode="decimal" style={{ width: 120 }} /></label>
-        <label>A partir de<input type="month" name="m" defaultValue={aplicarEm} /></label>
+        <CampoMes rotulo="A partir de" name="m" defaultValue={aplicarEm} />
         <button className="sec" type="submit">Atualizar mensagem</button>
         <span className="muted">{pct >= 0 ? "+" : ""}{pct.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% · {pct >= 0 ? "+" : "−"}{brl(Math.abs(novo - l.valor))} por {l.ciclo === "mensal" ? "mês" : l.ciclo === "anual" ? "ano" : "trimestre"}</span>
       </form>
@@ -170,7 +171,7 @@ function Painel({ l, sp, cfg, editar, voltar, fechar, hojeISO }: {
           <summary className="muted">Adiar este reajuste</summary>
           <form action={adiarReajusteAcao} className="linha" style={{ marginTop: 8 }}>
             <input type="hidden" name="assinatura_id" value={l.assinatura_id} /><input type="hidden" name="voltar" value={voltar} />
-            <label>Até<input type="month" name="ate" defaultValue={somarMeses(hojeISO.slice(0, 7), 3)} /></label>
+            <CampoMes rotulo="Até" name="ate" defaultValue={somarMeses(hojeISO.slice(0, 7), 3)} />
             <label style={{ flex: 1, minWidth: 220 }}>Motivo (opcional)<input name="motivo" placeholder="Ex.: cliente pediu para conversar em março" /></label>
             <button className="sec" type="submit">Adiar</button>
           </form>
