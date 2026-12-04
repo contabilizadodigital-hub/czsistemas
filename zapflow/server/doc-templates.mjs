@@ -252,6 +252,52 @@ const DEFAULT_TEMPLATES = [
     </div>`,
   },
   {
+    id: 'tpl_proposta_contabil',
+    doc_type: 'proposta',
+    theme: 'executivo',
+    is_default: 0,
+    name: 'Proposta de Honorários Contábeis',
+    description: 'Para escritório contábil: diagnóstico da empresa, serviços incluídos, honorário mensal, o que não está incluído e próximos passos.',
+    header_html: `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:6px;font-size:8.5pt;color:#475569;">
+      <strong style="color:#0f172a;letter-spacing:-0.01em;">{{empresa.nome}}</strong>
+      <span>PROPOSTA DE HONORÁRIOS · {{proposta.codigo}} · {{proposta.data}}</span>
+    </div>`,
+    body_html: `<div class="a4-banner">
+      <div class="a4-banner-sub">PROPOSTA DE SERVIÇOS CONTÁBEIS · REF. {{proposta.codigo}}</div>
+      <div class="a4-banner-title">{{proposta.titulo}}</div>
+    </div>
+    <div class="a4-meta-grid">
+      <div class="a4-meta-card"><span>Preparada para</span><strong>{{cliente.nome}}</strong></div>
+      <div class="a4-meta-card"><span>Validade</span><strong>Até {{proposta.validade}}</strong></div>
+      <div class="a4-meta-card"><span>Honorário mensal</span><strong>{{proposta.valor}}</strong></div>
+    </div>
+    <h3>1. O que entendemos da sua empresa</h3>
+    <div class="a4-callout"><p style="margin:0;">{{cliente.dor}}</p></div>
+    <h3>2. Serviços incluídos</h3>
+    <div>{{ia.escopo}}</div>
+    <ul style="margin:6px 0 12px 18px;padding:0;">
+      <li><strong>Fiscal:</strong> apuração dos tributos do regime, emissão das guias e entrega das declarações obrigatórias.</li>
+      <li><strong>Departamento pessoal:</strong> folha de pagamento, pró-labore, eSocial e FGTS (conforme o número de funcionários combinado).</li>
+      <li><strong>Contábil:</strong> escrituração, balancetes e demonstrações anuais.</li>
+      <li><strong>Atendimento:</strong> dúvidas pelo WhatsApp e reunião de acompanhamento quando precisar.</li>
+    </ul>
+    <h3>3. Não incluído (orçado à parte)</h3>
+    <p style="margin:0 0 10px;">Abertura, alteração ou baixa de empresa, regularização de períodos anteriores, certidões e serviços extraordinários.</p>
+    <div class="a4-price-strip">
+      <div>
+        <div style="font-size:8pt;letter-spacing:0.08em;text-transform:uppercase;opacity:0.75;">HONORÁRIO MENSAL</div>
+        <div style="font-size:9pt;opacity:0.88;margin-top:2px;">Reajuste anual pelo IPCA · Pagamento via Pix: {{pix.chave}}</div>
+      </div>
+      <strong>{{proposta.valor}}</strong>
+    </div>
+    <h3>4. Próximos passos</h3>
+    <p style="margin:0;">Respondendo <strong>“De acordo”</strong> no WhatsApp, enviamos o contrato e a lista de documentos para começar. Proposta válida até {{proposta.validade}}.</p>`,
+    footer_html: `<div style="display:flex;justify-content:space-between;border-top:1px solid #cbd5e1;padding-top:6px;font-size:8pt;color:#64748b;">
+      <span>{{empresa.nome}} · {{operador.nome}}</span>
+      <span>Proposta de honorários · {{cliente.nome}}</span>
+    </div>`,
+  },
+  {
     id: 'tpl_contrato_padrao',
     doc_type: 'contrato',
     theme: 'juridico',
@@ -360,7 +406,7 @@ function seedDefaultTemplates() {
         tpl.footer_html,
         JSON.stringify(DEFAULT_MARGINS),
         tpl.theme,
-        1,
+        tpl.is_default === 0 ? 0 : 1,
         now,
         now
       );

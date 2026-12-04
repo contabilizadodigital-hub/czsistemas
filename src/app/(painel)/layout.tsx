@@ -72,6 +72,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
           <ItemMenu href="/rentabilidade" icone="rentabilidade" rotulo="Rentabilidade" />
           <div className="sb-section">Crescimento</div>
           <ItemMenu href="/crescimento" icone="crescimento" rotulo="Crescimento" />
+          {zap && <ItemMenu href="/fechados" icone="fechados" rotulo="Fechados no ZapFlow" />}
           {painelCrescimento && (
             <a className="sb-item" href={painelCrescimento} target="_blank" rel="noopener noreferrer"><Icone n="externo" /><span>Painel no site ↗</span></a>
           )}

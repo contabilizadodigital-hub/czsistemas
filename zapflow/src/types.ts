@@ -57,6 +57,8 @@ export interface NichePlaybook {
   promise: string;
   tracking: string[];
   stages: string[];
+  /** etapas prontas para aplicar ao funil comercial (opcional) */
+  funnel?: { id: string; label: string }[];
   modules: string[];
   apis: string[];
   kpis: string[];

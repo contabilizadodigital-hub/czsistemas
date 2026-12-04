@@ -7,6 +7,7 @@
  *   GET /api/central/faturas       contas a receber (fin_entries income)
  *   GET /api/central/despesas      contas a pagar (fin_entries expense)
  *   GET /api/central/resumo        números do atendimento (contatos, conversas, funil, pedidos, agenda)
+ *   GET /api/central/fechados      leads na etapa "fechado" do funil (a Central lista para cadastrar como cliente, à mão)
  *
  * Autenticação: Authorization: Bearer <CENTRAL_TOKEN> (variável de ambiente do ZapFlow).
  * Na Central: Integrações > ZapFlow > URL base = http://<host-do-zapflow>:4180/api , token = CENTRAL_TOKEN.
@@ -156,9 +157,34 @@ export function resumoAtendimento() {
   };
 }
 
+/** Leads na etapa "Fechado" do funil comercial, com o que ajuda a cadastrar o cliente na Central. */
+export function listarFechados() {
+  const col = (c) => (temColuna('contacts', c) ? `c.${c}` : "''");
+  const rows = db.prepare(`
+    SELECT c.id, c.name, c.phone, ${col('email')} AS email, ${col('doc')} AS doc, ${col('city')} AS city, ${col('notes')} AS notes,
+           c.deal_value, c.dossier_json, c.created_at,
+           (SELECT MAX(h.created_at) FROM kanban_history h WHERE h.entity_id = c.id AND h.to_stage = 'fechado') AS fechado_em,
+           (SELECT p.amount FROM proposals p WHERE p.contact_id = c.id ORDER BY (p.status = 'accepted') DESC, p.created_at DESC LIMIT 1) AS proposta_valor,
+           (SELECT p.title FROM proposals p WHERE p.contact_id = c.id ORDER BY (p.status = 'accepted') DESC, p.created_at DESC LIMIT 1) AS proposta_titulo
+    FROM contacts c WHERE c.stage = 'fechado'
+    ORDER BY COALESCE(fechado_em, c.created_at) DESC
+  `).all();
+  return rows.map((r) => {
+    let dossie = {};
+    try { dossie = JSON.parse(r.dossier_json || '{}'); } catch { /* dossiê inválido: ignora */ }
+    const valor = Number(r.proposta_valor || r.deal_value || 0);
+    return {
+      id: r.id, nome: r.name, telefone: r.phone || null, email: r.email || null, documento: r.doc || null,
+      cidade: r.city || null, observacao: r.notes || dossie.summary || dossie.pain || null,
+      valor_centavos: Math.round(valor * 100), proposta: r.proposta_titulo || null,
+      fechado_em: dia(r.fechado_em) || dia(r.created_at),
+    };
+  });
+}
+
 export function registerCentralBridgeRoutes(app) {
   app.get('/api/central/resumo', (_req, res) => res.json(resumoAtendimento()));
-  const rotas = { clientes: listarClientes, assinaturas: listarAssinaturas, faturas: listarFaturas, despesas: listarDespesas };
+  const rotas = { clientes: listarClientes, assinaturas: listarAssinaturas, faturas: listarFaturas, despesas: listarDespesas, fechados: listarFechados };
   for (const [nome, fn] of Object.entries(rotas)) {
     app.get(`/api/central/${nome}`, (_req, res) => res.json({ data: fn() }));
   }

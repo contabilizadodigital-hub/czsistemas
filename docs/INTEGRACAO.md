@@ -79,6 +79,8 @@ Com `SYNC_INTERVAL_MIN` no `.env` da Central, isso roda sozinho a cada N minutos
 
 O **ZapFlow** já implementa essas rotas (`zapflow/server/central-bridge.mjs`): contatos, contratos de cliente, contas a receber e contas a pagar. Veja o README.
 
+O ZapFlow também responde `GET {url_base}/central/fechados`: os leads na etapa **Fechado** do funil comercial (`id`, `nome`, `telefone`, `email`, `documento`, `cidade`, `observacao`, `valor_centavos` da proposta aceita ou do negócio, `proposta`, `fechado_em`). A Central só lê essa lista na tela **Fechados no ZapFlow**; o cadastro do cliente e da assinatura é feito à mão, no clique. Essa rota não entra na sincronização.
+
 Para testar sem o Portal real: `npm run portal-mock` e use `http://localhost:4010` / token `teste`.
 
 ---

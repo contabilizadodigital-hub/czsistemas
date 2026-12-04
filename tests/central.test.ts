@@ -439,3 +439,48 @@ test("obrigações: catálogo, sugestão por regime e geração manual sem dupli
   gerarTarefasDoMes(db, "2027-03");
   assert.equal(tarefasDoMes(db, "2027-03", "2027-03-21").find((x) => x.id === pgdas.id)!.status, "concluida");
 });
+
+import { buscarFechados, cadastrarFechado, ignorarFechado } from "../src/lib/fechados.ts";
+
+test("fechados no ZapFlow: lista, cadastra cliente + assinatura só no clique e não repete", async () => {
+  const db = novo();
+  // sem conexão configurada: avisa
+  await assert.rejects(() => buscarFechados(db), /não conectado/);
+  db.prepare("UPDATE sistemas SET api_url = 'http://zap/api', api_token = 't' WHERE slug = 'zapflow'").run();
+  const existente = Number(db.prepare("INSERT INTO clientes (nome, documento) VALUES ('Padaria Antiga', '12345678000190')").run().lastInsertRowid);
+  const pedidos: string[] = [];
+  const fake = async (url: string) => {
+    pedidos.push(url);
+    return new Response(JSON.stringify({ data: [
+      { id: "c1", nome: "Oficina Nova", telefone: "11999990000", documento: "98.765.432/0001-10", valor_centavos: 45000, proposta: "Plano Simples" },
+      { id: "c2", nome: "Padaria", documento: "12345678000190", valor_centavos: 30000 },
+      { id: "c3", nome: "Desistiu" },
+    ] }), { status: 200 });
+  };
+  const r = await buscarFechados(db, fake);
+  assert.equal(pedidos[0], "http://zap/api/central/fechados");
+  assert.deepEqual(r.leads.map((l) => l.id), ["c1", "c2", "c3"]);
+  assert.equal(r.leads[0].documento, "98765432000110");
+  assert.equal(r.leads[1].existente?.id, existente);
+  // nada foi cadastrado só por listar
+  assert.equal((db.prepare("SELECT COUNT(*) n FROM assinaturas").get() as any).n, 0);
+
+  const base = { email: null, telefone: null, sistemaId: 2, plano: "Honorários", ciclo: "mensal" as const, diaVencimento: 10, inicio: "2026-12-01", usuario: "Ana" };
+  const a = cadastrarFechado(db, { ...base, contatoId: "c1", nome: "Oficina Nova", documento: "98765432000110", regime: "sn", valorCentavos: 45000, marcarObrigacoes: true });
+  assert.ok(a.novoCliente);
+  const b = cadastrarFechado(db, { ...base, contatoId: "c2", nome: "Padaria", documento: "12.345.678/0001-90", regime: null, valorCentavos: 30000, marcarObrigacoes: false });
+  assert.equal(b.clienteId, existente);
+  assert.ok(!b.novoCliente);
+  assert.throws(() => cadastrarFechado(db, { ...base, contatoId: "c1", nome: "x", documento: null, regime: null, valorCentavos: 100, marcarObrigacoes: false }), /já foi/);
+  assert.throws(() => cadastrarFechado(db, { ...base, contatoId: "c9", nome: "x", documento: null, regime: null, valorCentavos: 100, sistemaId: 4, marcarObrigacoes: false }), /sistema do escritório/);
+  ignorarFechado(db, "c3", "Ana");
+
+  const ass = db.prepare("SELECT cliente_id, valor_centavos, sistema_id FROM assinaturas ORDER BY id").all() as any[];
+  assert.deepEqual(ass.map((x) => [x.cliente_id, x.valor_centavos, x.sistema_id]), [[a.clienteId, 45000, 2], [existente, 30000, 2]]);
+  assert.ok((db.prepare("SELECT COUNT(*) n FROM obrigacoes_cliente WHERE cliente_id = ?").get(a.clienteId) as any).n > 0);
+  // a assinatura entra no faturamento do mês
+  assert.equal(gerarFaturasDoMes(db, "2026-12"), 2);
+  const depois = await buscarFechados(db, fake);
+  assert.equal(depois.leads.length, 0);
+  assert.equal(depois.ocultos, 3);
+});

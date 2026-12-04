@@ -144,6 +144,14 @@ CREATE TABLE IF NOT EXISTS cobranca_contatos (
 );
 CREATE INDEX IF NOT EXISTS idx_cobranca_fatura ON cobranca_contatos(fatura_id);
 
+CREATE TABLE IF NOT EXISTS leads_zapflow (
+  contato_id TEXT PRIMARY KEY,
+  situacao TEXT NOT NULL CHECK (situacao IN ('cadastrado','ignorado')),
+  cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+  usuario_nome TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS eventos_integracao (
   id INTEGER PRIMARY KEY,
   sistema_id INTEGER REFERENCES sistemas(id),

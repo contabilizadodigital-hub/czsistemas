@@ -254,3 +254,39 @@ export async function salvarConfigCobranca(f: FormData) {
   gravarConfig(db, "cobranca_modelos", { lembrete: modelo("lembrete"), hoje: modelo("hoje"), atraso: modelo("atraso") });
   await ok("/cobranca", "Configurações da cobrança salvas.");
 }
+
+/* ---------------- Fechados no ZapFlow (cadastro manual) ---------------- */
+
+export async function cadastrarLeadFechado(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const { cadastrarFechado } = await import("@/lib/fechados");
+  const ciclo = escolha(f, "ciclo", ["mensal", "trimestral", "anual"]) as "mensal" | "trimestral" | "anual";
+  const regime = txt(f, "regime");
+  try {
+    const r = cadastrarFechado(getDb(), {
+      contatoId: txt(f, "contato_id")!, nome: txt(f, "nome") ?? "", documento: txt(f, "documento"), email: txt(f, "email"),
+      telefone: txt(f, "telefone"), regime: regime && ["mei", "sn", "lp", "lr", "pf"].includes(regime) ? regime : null,
+      sistemaId: int(f, "sistema_id") ?? 0, plano: txt(f, "plano") ?? "", valorCentavos: paraCentavos(txt(f, "valor")),
+      ciclo, diaVencimento: int(f, "dia_vencimento") ?? 10, inicio: txt(f, "inicio") ?? hoje(),
+      marcarObrigacoes: txt(f, "marcar_obrigacoes") === "1", usuario: u.nome,
+    });
+    await ok(`/clientes?id=${r.clienteId}`, r.novoCliente ? "Cliente e assinatura cadastrados." : "Assinatura adicionada ao cliente que já existia com este CPF/CNPJ.");
+  } catch (e) {
+    if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
+    await ok("/fechados", `Erro: ${(e as Error).message}`);
+  }
+}
+
+export async function ignorarLeadFechado(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const { ignorarFechado } = await import("@/lib/fechados");
+  ignorarFechado(getDb(), txt(f, "contato_id")!, u.nome);
+  await ok("/fechados", "Lead ocultado desta lista.");
+}
+
+export async function mostrarIgnorados() {
+  await exigirPermissao("financeiro.editar");
+  const { voltarIgnorados } = await import("@/lib/fechados");
+  const n = voltarIgnorados(getDb());
+  await ok("/fechados", `${n} lead(s) voltaram para a lista.`);
+}

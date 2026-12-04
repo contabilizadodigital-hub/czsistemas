@@ -485,3 +485,22 @@ export function updateBoardStages({ kind, stages }) {
 
   return clean;
 }
+
+/**
+ * Troca as etapas do funil comercial pelas de um playbook (só quando a pessoa clica).
+ * Etapas atuais que ainda têm leads e não existem no playbook são mantidas no fim, para nenhum lead ficar sem etapa.
+ */
+export function applyPlaybookStages(funnel) {
+  if (!Array.isArray(funnel) || funnel.length === 0) {
+    const err = new Error('Este playbook não tem etapas de funil.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const atuais = getValidStages('commercial');
+  const ids = new Set(funnel.map((s) => s.id));
+  const usadas = db.prepare('SELECT DISTINCT stage FROM contacts').all().map((r) => r.stage).filter(Boolean);
+  const mantidas = usadas
+    .filter((id) => !ids.has(id))
+    .map((id) => atuais.find((s) => s.id === id) || { id, label: id });
+  return { stages: updateBoardStages({ kind: 'commercial', stages: [...funnel, ...mantidas] }), mantidas };
+}
