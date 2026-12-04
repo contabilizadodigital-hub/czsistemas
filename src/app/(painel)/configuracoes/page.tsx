@@ -110,6 +110,15 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           <label style={{ flex: 1, minWidth: 260 }}>Categorias de despesa (uma por linha)
             <textarea name="categorias" rows={6} defaultValue={c.categorias_despesa.join("\n")} />
           </label>
+          <fieldset style={{ flexBasis: "100%", border: 0, padding: 0, margin: 0 }}>
+            <legend style={{ fontWeight: 600, marginBottom: 4 }}>Horas por mês, estimadas por regime</legend>
+            <p className="muted" style={{ margin: "0 0 8px", fontSize: 12 }}>Usadas na Rentabilidade quando o cliente não tem as horas dele (aparece como “estimado”). Vazio = sem estimativa.</p>
+            <div className="linha">
+              {([["mei", "MEI", "1"], ["sn", "Simples Nacional", "4"], ["lp", "Lucro Presumido", "8"], ["lr", "Lucro Real", "12"], ["pf", "Pessoa física", "1"]] as const).map(([k, nome, ex]) => (
+                <label key={k}>{nome}<input name={`horas_${k}`} inputMode="decimal" defaultValue={c.horas_padrao_regime[k] ? String(c.horas_padrao_regime[k]).replace(".", ",") : ""} placeholder={`ex.: ${ex}`} style={{ width: 90 }} /></label>
+              ))}
+            </div>
+          </fieldset>
           <button type="submit" style={{ alignSelf: "flex-end" }}>Salvar</button>
         </form>
       </Secao>

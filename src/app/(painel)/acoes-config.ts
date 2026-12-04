@@ -45,6 +45,12 @@ export async function salvarFinanceiro(f: FormData) {
   const cats = [...new Set(txt(f, "categorias").split(/\r?\n/).map((c) => c.trim().slice(0, 40)).filter(Boolean))].slice(0, 40);
   gravarConfig(db, "categorias_despesa", cats.length ? cats : PADRAO.categorias_despesa);
   gravarConfig(db, "aliquota_imposto", limitar(String(f.get("aliquota") ?? "").replace(",", "."), 0, 40, PADRAO.aliquota_imposto));
+  const horas: Record<string, number> = {};
+  for (const r of ["mei", "sn", "lp", "lr", "pf"]) {
+    const v = limitar(String(f.get(`horas_${r}`) ?? "").replace(",", ".") || "0", 0, 744, 0);
+    if (v > 0) horas[r] = v;
+  }
+  gravarConfig(db, "horas_padrao_regime", horas);
   gravarConfig(db, "meta_lucro_mensal", Math.round(limitar(String(f.get("meta_lucro") ?? "").replace(/\./g, "").replace(",", "."), 0, 10_000_000, 0)));
   auditar(db, "config_alterada", { usuarioId: u.id, email: u.email, detalhe: "financeiro" });
   await voltar("financeiro", "Configurações do financeiro salvas.");

@@ -34,6 +34,7 @@ export type Configuracoes = {
   documentos_prazo_dia: number;   // até que dia do mês o cliente deve mandar os documentos
   documentos_modelo: string;      // mensagem de pedido de documentos (tela Documentos)
   reajuste_modelo: string;        // aviso de reajuste (tela Reajustes)
+  horas_padrao_regime: Record<string, number>; // horas/mês estimadas por regime quando o cliente não tem as dele (0 = sem estimativa)
 };
 
 /** Textos padrão da tela Cobrança (editáveis lá). */
@@ -89,6 +90,7 @@ export const PADRAO: Configuracoes = {
   documentos_prazo_dia: 5,
   documentos_modelo: MODELO_DOCUMENTOS,
   reajuste_modelo: MODELO_REAJUSTE,
+  horas_padrao_regime: {},
 };
 
 export function garantirTabela(db: DB) {
