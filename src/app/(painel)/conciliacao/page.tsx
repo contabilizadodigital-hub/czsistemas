@@ -3,7 +3,7 @@ import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { alvoDe, candidatos, confianca, contagem, lancamentos, sugestaoDespesa, ultimasImportacoes } from "@/lib/conciliacao";
 import { lerConfig } from "@/lib/config";
-import { pode } from "@/lib/usuarios";
+import { pode, temEquipe } from "@/lib/usuarios";
 import { brl, dataBR } from "@/lib/util";
 import { Aviso, Kpi } from "@/components/ui";
 import { EscolhaAlvo, MarcarSugestoes } from "@/components/conciliacao";
@@ -28,6 +28,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
   const tipo = sp.tipo ?? "";
   const db = getDb();
   const cont = contagem(db);
+  const equipe = temEquipe(db);
   const lista = lancamentos(db, aba).filter((l) => !tipo || (tipo === "entradas" ? l.valor_centavos > 0 : l.valor_centavos < 0));
   const comSugestao = aba === "pendente" ? lista.map((l) => {
     const c = candidatos(db, l);
@@ -75,7 +76,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
           </p>
           {imps.length > 0 && (
             <p className="muted" style={{ margin: "8px 0 0" }}>
-              Últimas importações: {imps.map((i) => `${dataBR(i.criado_em)} ${i.arquivo ?? ""} (${i.novos} de ${i.lidos} novos${i.usuario_nome ? `, ${i.usuario_nome}` : ""})`).join(" · ")}
+              Últimas importações: {imps.map((i) => `${dataBR(i.criado_em)} ${i.arquivo ?? ""} (${i.novos} de ${i.lidos} novos${equipe && i.usuario_nome ? `, ${i.usuario_nome}` : ""})`).join(" · ")}
             </p>
           )}
         </div>
@@ -161,7 +162,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
             {editar && <div className="barra" style={{ marginTop: 12, marginBottom: 0 }}><span className="muted">A baixa usa a data do extrato como data de pagamento. Pode ser desfeita na aba Conciliados.</span><button>Dar baixa nas marcadas</button></div>}
           </>) : (
             <div className="tabela"><table>
-              <thead><tr><th>Data</th><th>No extrato</th><th className="num">Valor</th><th>{aba === "conciliado" ? "Pagou" : ""}</th><th>Quem</th>{editar && <th></th>}</tr></thead>
+              <thead><tr><th>Data</th><th>No extrato</th><th className="num">Valor</th><th>{aba === "conciliado" ? "Pagou" : ""}</th><th>{equipe ? "Quem" : "Quando"}</th>{editar && <th></th>}</tr></thead>
               <tbody>
                 {lista.map((l) => (
                   <tr key={l.id}>
@@ -169,7 +170,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
                     <td style={{ maxWidth: 320 }}>{l.descricao}</td>
                     <td className="num"><Valor v={l.valor_centavos} /></td>
                     <td>{aba === "conciliado" ? <>{alvoDe(db, l)}{l.baixou === 0 && <div className="muted">já estava baixada; só ligada ao extrato</div>}{l.baixou === 2 && <div className="muted">despesa criada a partir do extrato</div>}</> : ""}</td>
-                    <td className="muted">{l.usuario_nome ?? "—"}{l.conciliado_em ? ` · ${dataBR(l.conciliado_em)}` : ""}</td>
+                    <td className="muted">{equipe ? (l.usuario_nome ?? "—") : ""}{l.conciliado_em ? `${equipe ? " · " : ""}${dataBR(l.conciliado_em)}` : ""}</td>
                     {editar && <td>{aba === "conciliado"
                       ? <button className="mini sec" name="desfazer" value={l.id}>Desfazer</button>
                       : <button className="mini sec" name="restaurar" value={l.id}>Voltar para a conciliar</button>}</td>}
