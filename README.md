@@ -43,7 +43,7 @@ Desenvolvimento só da Central: `npm run dev`. Dados de demonstração: `npm run
 | **Ficha do cliente** (Clientes → clicar no nome) | Tudo do cliente numa tela: honorário mensal, valor em atraso (com botão para a Cobrança), quanto pagou em 12 meses e a pontualidade, obrigações em aberto, a etapa e a origem no ZapFlow com a última mensagem, reuniões e propostas, uma linha do tempo (cadastro, assinaturas, pagamentos, cobranças feitas, obrigações concluídas) e anotações internas. Botões de WhatsApp e Abrir ZapFlow só abrem a conversa; nada é enviado sozinho. Quem não tem acesso ao financeiro não vê valores. |
 | **Despesas** | Lançamentos por sistema ou da empresa, por categoria; despesas fixas lançadas mês a mês; contas a pagar vindas do ZapFlow. |
 | **Projeção** | Fluxo de caixa de 1 a 36 meses, cenários pessimista/base/otimista e alerta de caixa negativo. |
-| **Clientes** | Base unificada dos clientes de todos os sistemas, receita por cliente e histórico. |
+| **Clientes** | Base unificada dos clientes de todos os sistemas, receita por cliente e histórico. O cadastro já pede regime, WhatsApp (com máscara), CPF/CNPJ (validado), e-mail, endereço (o CEP preenche pelo ViaCEP, no navegador) e horas/mês, e marca as obrigações do regime. Filtros “Sem regime / WhatsApp / obrigações / horas / dados p/ nota” e edição em lote: definir regime, aplicar as obrigações do regime (sem duplicar) e definir horas/mês. O Dashboard mostra o card **Completar cadastro** enquanto faltar algo. |
 | **Sistemas** | Status, receita, custo e margem de cada sistema; endereço e login unificado. |
 | **Integrações** | Webhook assinado, sincronização por API (manual e automática), API para o Portal e log. Ver [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md). |
 | **Usuários e acessos** | Login por pessoa, papéis, sistemas liberados por pessoa, bloqueio, senha temporária e registro de acessos. |
@@ -111,6 +111,15 @@ SSO_SECRET=... CENTRAL_URL=http://localhost:3000 CENTRAL_TOKEN=... npm run zapfl
 Depois, na Central:
 1. Em **Integrações → ZapFlow**, coloque a URL `http://127.0.0.1:4180/api` e o token.
 2. Em **Sistemas → ZapFlow**, coloque o endereço `http://127.0.0.1:4180` e marque **Login unificado**.
+
+## Banco de dados e migrações
+
+As mudanças novas no banco vêm por migrações reversíveis (`src/lib/migracoes.ts`), que rodam sozinhas ao abrir a Central.
+
+```bash
+npm run migracao                     # lista as migrações e quando rodaram
+npm run migracao -- desfazer <id>    # desfaz <id> e as posteriores (faça backup de data/ antes)
+```
 
 ## Estrutura
 
