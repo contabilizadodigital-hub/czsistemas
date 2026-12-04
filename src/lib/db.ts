@@ -9,6 +9,7 @@ import { prepararDocumentos } from "./documentos.ts";
 import { prepararReajustes } from "./reajuste.ts";
 import { prepararRisco } from "./risco.ts";
 import { prepararIndicacoes } from "./indicacoes.ts";
+import { aplicarMigracoes } from "./migracoes.ts";
 
 /**
  * Banco da Central. SQLite (node:sqlite) para rodar sem configuração.
@@ -218,6 +219,7 @@ function abrir(arquivo: string): DatabaseSync {
   prepararReajustes(db);
   prepararRisco(db);
   prepararIndicacoes(db);
+  aplicarMigracoes(db);
   const ins = db.prepare(
     "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor, sso, area) VALUES (?, ?, ?, ?, ?, ?, ?)"
   );
