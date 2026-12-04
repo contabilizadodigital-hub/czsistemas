@@ -9,6 +9,7 @@
  *   GET /api/central/resumo        números do atendimento (contatos, conversas, funil, pedidos, agenda)
  *   GET /api/central/fechados      leads na etapa "fechado" do funil (a Central lista para cadastrar como cliente, à mão)
  *   GET /api/central/origens       origem de cada lead (canal, fonte, campanha), etapa e gasto com anúncios por canal
+ *   GET /api/central/contato       resumo de um contato (por id, CPF/CNPJ ou telefone) para a ficha do cliente na Central
  *
  * Autenticação: Authorization: Bearer <CENTRAL_TOKEN> (variável de ambiente do ZapFlow).
  * Na Central: Integrações > ZapFlow > URL base = http://<host-do-zapflow>:4180/api , token = CENTRAL_TOKEN.
@@ -221,7 +222,48 @@ export function listarOrigens(de = null) {
   return { leads, gastos: Object.entries(gastos).map(([canal, centavos]) => ({ canal, gasto_centavos: centavos })) };
 }
 
+/**
+ * Resumo de um contato para a ficha única do cliente na Central. Procura pelo id do contato, depois pelo CPF/CNPJ
+ * e por fim pelo telefone (últimos 8 dígitos). Só leitura.
+ */
+export function resumoContato({ id = '', doc = '', tel = '' } = {}) {
+  const col = (c) => (temColuna('contacts', c) ? `c.${c}` : "''");
+  const sel = `SELECT c.id, c.name, c.phone, c.stage, c.deal_value, c.last_message_at, c.created_at,
+    ${col('origin_source')} AS source, ${col('origin_medium')} AS medium, ${col('origin_campaign')} AS campaign, ${col('origin_gclid')} AS gclid,
+    ${col('doc')} AS doc FROM contacts c`;
+  let c = id ? db.prepare(`${sel} WHERE c.id = ?`).get(String(id)) : null;
+  const d = String(doc || '').replace(/\D/g, '');
+  if (!c && d.length >= 11 && temColuna('contacts', 'doc')) {
+    c = db.prepare(`${sel} WHERE replace(replace(replace(replace(c.doc, '.', ''), '-', ''), '/', ''), ' ', '') = ? ORDER BY c.last_message_at DESC LIMIT 1`).get(d);
+  }
+  const t = String(tel || '').replace(/\D/g, '').slice(-8);
+  if (!c && t.length === 8) {
+    c = db.prepare(`${sel} WHERE substr(replace(replace(replace(replace(replace(c.phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), -8) = ? ORDER BY c.last_message_at DESC LIMIT 1`).get(t);
+  }
+  if (!c) return null;
+  const etapas = getSetting('commercial_stages', []) || [];
+  const msgs = db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN sender = 'client' THEN 1 ELSE 0 END) AS recebidas FROM messages WHERE contact_id = ?`).get(c.id);
+  const ultima = db.prepare(`SELECT sender, body, created_at FROM messages WHERE contact_id = ? ORDER BY created_at DESC LIMIT 1`).get(c.id);
+  const agenda = db.prepare(`SELECT title, scheduled_at, status FROM meetings WHERE contact_id = ? ORDER BY scheduled_at DESC LIMIT 5`).all(c.id);
+  const propostas = db.prepare(`SELECT title, amount, status, created_at FROM proposals WHERE contact_id = ? ORDER BY created_at DESC LIMIT 5`).all(c.id);
+  return {
+    id: c.id, nome: c.name, telefone: c.phone || null,
+    etapa: c.stage, etapa_nome: (etapas.find((e) => e.id === c.stage) || {}).label || c.stage,
+    canal: channelOf({ source: c.source, medium: c.medium, gclid: c.gclid }), campanha: c.campaign || null,
+    criado_em: dia(c.created_at), ultima_mensagem_em: c.last_message_at || (ultima ? ultima.created_at : null),
+    mensagens: Number(msgs?.total || 0), recebidas: Number(msgs?.recebidas || 0),
+    ultima_mensagem: ultima ? { de: ultima.sender === 'client' ? 'cliente' : 'escritório', texto: String(ultima.body || '').slice(0, 280), em: ultima.created_at } : null,
+    agenda: agenda.map((m) => ({ titulo: m.title, quando: m.scheduled_at, status: m.status })),
+    propostas: propostas.map((p) => ({ titulo: p.title, valor_centavos: Math.round(Number(p.amount || 0) * 100), status: p.status, em: dia(p.created_at) })),
+  };
+}
+
 export function registerCentralBridgeRoutes(app) {
+  app.get('/api/central/contato', (req, res) => {
+    const r = resumoContato({ id: req.query.id, doc: req.query.doc, tel: req.query.tel });
+    if (!r) return res.status(404).json({ error: 'Contato não encontrado no ZapFlow.' });
+    res.json({ data: r });
+  });
   app.get('/api/central/origens', (req, res) => res.json({ data: listarOrigens(req.query.de) }));
   app.get('/api/central/resumo', (_req, res) => res.json(resumoAtendimento()));
   const rotas = { clientes: listarClientes, assinaturas: listarAssinaturas, faturas: listarFaturas, despesas: listarDespesas, fechados: listarFechados };

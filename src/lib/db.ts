@@ -184,6 +184,7 @@ const MIGRACOES: [string, string, string, string?][] = [
   ["clientes", "regime", "TEXT"],
   ["clientes", "horas_mes", "REAL"],
   ["sistemas", "area", "TEXT NOT NULL DEFAULT 'escritorio'", "UPDATE sistemas SET area = 'zapflow' WHERE slug = 'zapflow'"],
+  ["clientes", "anotacoes", "TEXT"],
 ];
 
 function migrar(db: DatabaseSync) {
