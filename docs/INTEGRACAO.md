@@ -85,6 +85,8 @@ E `GET {url_base}/central/origens?de=AAAA-MM-DD`: `{ data: { leads: [...], gasto
 
 E `GET {url_base}/central/contato?id=&doc=&tel=`: `{ data: { id, nome, telefone, etapa, etapa_nome, canal, campanha, criado_em, ultima_mensagem_em, mensagens, recebidas, ultima_mensagem, agenda, propostas } }` (404 se não achar). Procura pelo id do contato (lead que originou o cliente), depois pelo CPF/CNPJ e por fim pelos 8 últimos dígitos do telefone. A Central usa na **ficha do cliente**. Só leitura.
 
+E `GET {url_base}/central/atividade`: `{ data: [{ id, documento, telefone, ultima_recebida_em, ultima_enviada_em, sem_resposta }] }`, um item por contato com mensagens: quando o cliente escreveu pela última vez, quando o escritório escreveu e quantas mensagens do escritório estão sem resposta. A Central usa em **Clientes em risco** (casa pelo lead, CPF/CNPJ ou 8 últimos dígitos do telefone). Só leitura.
+
 Para testar sem o Portal real: `npm run portal-mock` e use `http://localhost:4010` / token `teste`.
 
 ---

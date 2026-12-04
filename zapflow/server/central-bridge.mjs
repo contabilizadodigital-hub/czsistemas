@@ -10,6 +10,7 @@
  *   GET /api/central/fechados      leads na etapa "fechado" do funil (a Central lista para cadastrar como cliente, à mão)
  *   GET /api/central/origens       origem de cada lead (canal, fonte, campanha), etapa e gasto com anúncios por canal
  *   GET /api/central/contato       resumo de um contato (por id, CPF/CNPJ ou telefone) para a ficha do cliente na Central
+ *   GET /api/central/atividade     última mensagem do cliente e do escritório por contato (Clientes em risco)
  *
  * Autenticação: Authorization: Bearer <CENTRAL_TOKEN> (variável de ambiente do ZapFlow).
  * Na Central: Integrações > ZapFlow > URL base = http://<host-do-zapflow>:4180/api , token = CENTRAL_TOKEN.
@@ -258,7 +259,28 @@ export function resumoContato({ id = '', doc = '', tel = '' } = {}) {
   };
 }
 
+/**
+ * Atividade de conversa de todos os contatos (para "Clientes em risco" na Central): quando o cliente escreveu
+ * pela última vez, quando o escritório escreveu e quantas mensagens do escritório estão sem resposta. Só leitura.
+ */
+export function listarAtividade() {
+  const doc = temColuna('contacts', 'doc') ? 'c.doc' : "''";
+  return db.prepare(`
+    SELECT c.id, ${doc} AS doc, c.phone,
+      (SELECT MAX(m.created_at) FROM messages m WHERE m.contact_id = c.id AND m.sender = 'client') AS ultima_recebida_em,
+      (SELECT MAX(m.created_at) FROM messages m WHERE m.contact_id = c.id AND m.sender != 'client') AS ultima_enviada_em
+    FROM contacts c WHERE EXISTS (SELECT 1 FROM messages m WHERE m.contact_id = c.id)`).all().map((r) => {
+    const semResposta = db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE contact_id = ? AND sender != 'client' AND created_at > COALESCE(?, '')`)
+      .get(r.id, r.ultima_recebida_em).n;
+    return {
+      id: r.id, documento: String(r.doc || '').replace(/\D/g, '') || null, telefone: String(r.phone || '').replace(/\D/g, '') || null,
+      ultima_recebida_em: r.ultima_recebida_em || null, ultima_enviada_em: r.ultima_enviada_em || null, sem_resposta: Number(semResposta || 0),
+    };
+  });
+}
+
 export function registerCentralBridgeRoutes(app) {
+  app.get('/api/central/atividade', (_req, res) => res.json({ data: listarAtividade() }));
   app.get('/api/central/contato', (req, res) => {
     const r = resumoContato({ id: req.query.id, doc: req.query.doc, tel: req.query.tel });
     if (!r) return res.status(404).json({ error: 'Contato não encontrado no ZapFlow.' });

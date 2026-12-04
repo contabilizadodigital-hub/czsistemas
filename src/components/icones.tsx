@@ -10,6 +10,7 @@ const P: Record<string, React.ReactNode> = {
   fechados: <><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-6 7-6 1.6 0 3 .3 4.2 1" /><path d="M15 18l2 2 5-5" /></>,
   origem: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" /></>,
   reajuste: <><path d="M12 19V5M6 11l6-6 6 6" /><path d="M5 21h14" /></>,
+  risco: <><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18h.01" /></>,
   projecao: <><path d="M3 17l6-6 4 4 8-8" /><path d="M14 7h7v7" /></>,
   crescimento: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   rentabilidade: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
