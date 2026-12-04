@@ -944,3 +944,71 @@ test("indicações: registro, ranking, agradecimento e a quem pedir", () => {
   c = candidatosAPedir(db, new Date().toISOString().slice(0, 10));
   assert.ok(!c.some((x) => x.id === maria));
 });
+
+test("cadastro: CPF/CNPJ, máscara de telefone e CEP", async () => {
+  const { cpfValido, cnpjValido, tipoDocumento, mascaraTelefone, mascaraCep, telefoneValido } = await import("../src/lib/formatos.ts");
+  assert.ok(cpfValido("529.982.247-25"));
+  assert.ok(!cpfValido("529.982.247-24"));
+  assert.ok(!cpfValido("111.111.111-11"));
+  assert.ok(cnpjValido("11.222.333/0001-81"));
+  assert.ok(!cnpjValido("11.222.333/0001-82"));
+  assert.equal(tipoDocumento("11222333000181"), "cnpj");
+  assert.equal(tipoDocumento("12345678000190"), null);
+  assert.equal(mascaraTelefone("27999998888"), "(27) 99999-8888");
+  assert.equal(mascaraTelefone("2733334444"), "(27) 3333-4444");
+  assert.equal(mascaraTelefone("+55 27 99999 8888"), "(27) 99999-8888");
+  assert.equal(mascaraTelefone("279"), "(27) 9");
+  assert.equal(mascaraCep("29100000"), "29100-000");
+  assert.ok(telefoneValido("(27) 99999-8888"));
+  assert.ok(!telefoneValido("9999-8888"));
+});
+
+test("cadastro: o que falta, edição em lote sem duplicar obrigações e horas por regime", async () => {
+  const { aplicarObrigacoesPadrao, clientesComFaltas, definirHoras, definirRegime, pendenciasCadastro } = await import("../src/lib/cadastro.ts");
+  const { rentabilidade } = await import("../src/lib/analise.ts");
+  const db = novo();
+  const ins = db.prepare(`INSERT INTO clientes (nome, documento, email, telefone) VALUES (?, ?, ?, ?)`);
+  const a = Number(ins.run("Padaria", "11222333000181", "p@x.com", "27999998888").lastInsertRowid);
+  const b = Number(ins.run("Ana", "52998224725", null, null).lastInsertRowid);
+  db.prepare(`UPDATE clientes SET cep='29100000', logradouro='Rua A', numero='10', bairro='Centro', municipio_ibge='3205200' WHERE id = ?`).run(a);
+  const port = portal(db);
+  for (const [c, v] of [[a, 50000], [b, 10000]]) db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, inicio) VALUES (?, ?, 'p', ?, '2026-01-01')`).run(c, port.id, v);
+
+  let p = Object.fromEntries(pendenciasCadastro(db, {}).map((i) => [i.chave, i.qtd]));
+  assert.deepEqual(p, { regime: 2, whatsapp: 1, obrigacoes: 2, horas: 2, nota: 1 });
+
+  assert.equal(definirRegime(db, [a, b], "sn"), 2);
+  assert.throws(() => definirRegime(db, [a], "xx"));
+  // marca uma obrigação à mão; aplicar o padrão não duplica nem apaga
+  const tipoSn = (db.prepare(`SELECT id FROM obrigacoes_tipos WHERE sigla = 'PGDAS-D'`).get() as { id: number }).id;
+  const extra = (db.prepare(`SELECT id FROM obrigacoes_tipos WHERE sigla = 'IRPF'`).get() as { id: number }).id;
+  db.prepare(`INSERT INTO obrigacoes_cliente VALUES (?, ?), (?, ?)`).run(a, tipoSn, a, extra);
+  const r1 = aplicarObrigacoesPadrao(db, [a, b]);
+  const nSn = (db.prepare(`SELECT COUNT(*) n FROM obrigacoes_tipos WHERE ativo = 1 AND ',' || regimes || ',' LIKE '%,sn,%'`).get() as { n: number }).n;
+  assert.equal(r1.acrescentadas, (nSn - 1) + nSn);
+  assert.equal(aplicarObrigacoesPadrao(db, [a, b]).acrescentadas, 0);
+  assert.equal((db.prepare(`SELECT COUNT(*) n FROM obrigacoes_cliente WHERE cliente_id = ?`).get(a) as { n: number }).n, nSn + 1);
+
+  // horas: estimativa do regime vale quando o cliente não tem as dele
+  p = Object.fromEntries(pendenciasCadastro(db, { sn: 4 }).map((i) => [i.chave, i.qtd]));
+  assert.equal(p.horas, undefined);
+  definirHoras(db, [a], 10);
+  const rent = rentabilidade(db, { valorHoraMeta: 0, indicePct: 0, horasPadrao: { sn: 4 } });
+  const la = rent.linhas.find((l) => l.id === a)!, lb = rent.linhas.find((l) => l.id === b)!;
+  assert.equal(la.horas, 10); assert.equal(la.horasEstimadas, false);
+  assert.equal(lb.horas, 4); assert.equal(lb.horasEstimadas, true); assert.equal(lb.porHora, 2500);
+  assert.deepEqual(clientesComFaltas(db, { sn: 4 }).find((c) => c.id === b)!.faltas, ["whatsapp", "nota"]);
+});
+
+test("migrações reversíveis: sobem uma vez e desfazem", async () => {
+  const { aplicarMigracoes, desfazerMigracao, listarMigracoes } = await import("../src/lib/migracoes.ts");
+  const db = novo();
+  const cols = () => (db.prepare(`PRAGMA table_info(clientes)`).all() as { name: string }[]).map((c) => c.name);
+  assert.ok(cols().includes("municipio_ibge"));
+  assert.ok(listarMigracoes(db).every((m) => m.aplicada_em));
+  assert.deepEqual(desfazerMigracao(db, "001-endereco-clientes"), ["001-endereco-clientes"]);
+  assert.ok(!cols().includes("cep"));
+  aplicarMigracoes(db);
+  assert.ok(cols().includes("cep"));
+  aplicarMigracoes(db); // de novo: não faz nada
+});

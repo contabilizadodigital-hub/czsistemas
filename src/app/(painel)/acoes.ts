@@ -7,6 +7,8 @@ import { getDb } from "@/lib/db";
 import { gerarFaturasDoMes, lancarDespesasDoMes, type Sistema } from "@/lib/financeiro";
 import { novoSegredo, registrarEvento, sincronizar } from "@/lib/integracoes";
 import { hoje, paraCentavos } from "@/lib/util";
+import { aplicarObrigacoesPadrao, definirHoras, definirRegime, REGIMES_VALIDOS } from "@/lib/cadastro";
+import { soDigitos, tipoDocumento } from "@/lib/formatos";
 
 const txt = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -98,17 +100,62 @@ export async function statusDespesa(f: FormData) {
 
 /* ---------------- Clientes / assinaturas ---------------- */
 
+/** Endereço e dados para a nota, do formulário do cliente (vazio vira null). */
+function enderecoDoForm(f: FormData) {
+  const cep = soDigitos(txt(f, "cep")).slice(0, 8);
+  const ibge = soDigitos(txt(f, "municipio_ibge")).slice(0, 7);
+  const t = (k: string, max: number) => txt(f, k)?.slice(0, max) ?? null;
+  return { cep: cep || null, logradouro: t("logradouro", 120), numero: t("numero", 20), complemento: t("complemento", 60),
+    bairro: t("bairro", 60), municipio: t("municipio", 60), uf: txt(f, "uf")?.toUpperCase().slice(0, 2) ?? null, municipio_ibge: ibge || null };
+}
+
+/** CPF/CNPJ do formulário: só dígitos; erro quando foi digitado algo que não confere. */
+function documentoDoForm(f: FormData): { doc: string | null; erro?: string } {
+  const d = soDigitos(txt(f, "documento"));
+  if (!d) return { doc: null };
+  return tipoDocumento(d) ? { doc: d } : { doc: null, erro: "CPF/CNPJ não confere. Confira os números." };
+}
+
+function horasDoTexto(v: string | null): { horas: number | null; erro?: string } {
+  const bruto = (v ?? "").trim().replace(",", ".");
+  if (bruto === "") return { horas: null };
+  const n = Number(bruto);
+  if (!Number.isFinite(n) || n < 0) return { horas: null, erro: "Horas inválidas." };
+  return { horas: Math.min(744, n) || null };
+}
+
+const regimeDoForm = (f: FormData) => { const r = txt(f, "regime"); return r && (REGIMES_VALIDOS as readonly string[]).includes(r) ? r : null; };
+
 export async function novoCliente(f: FormData) {
   await exigirPermissao("cadastros.editar");
   const db = getDb();
-  const r = db.prepare(`INSERT INTO clientes (nome, documento, email, telefone, sistema_origem_id) VALUES (?, ?, ?, ?, ?)`)
-    .run(txt(f, "nome"), txt(f, "documento")?.replace(/\D/g, "") ?? null, txt(f, "email"), txt(f, "telefone"), int(f, "sistema_id"));
-  if (txt(f, "plano") && txt(f, "valor")) {
-    db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(Number(r.lastInsertRowid), int(f, "sistema_id"), txt(f, "plano"), paraCentavos(txt(f, "valor")),
-           txt(f, "ciclo") ?? "mensal", int(f, "dia_vencimento") ?? 10, txt(f, "inicio") ?? hoje());
-  }
-  await ok("/clientes", "Cliente cadastrado.");
+  const nome = txt(f, "nome");
+  if (!nome) { await ok("/clientes", "Erro: informe o nome."); return; }
+  const { doc, erro } = documentoDoForm(f);
+  if (erro) { await ok("/clientes", `Erro: ${erro}`); return; }
+  const h = horasDoTexto(txt(f, "horas_mes"));
+  if (h.erro) { await ok("/clientes", `Erro: ${h.erro}`); return; }
+  const e = enderecoDoForm(f);
+  const regime = regimeDoForm(f);
+  const tel = (txt(f, "telefone") ?? "").replace(/[^\d+()\s-]/g, "").slice(0, 25) || null;
+  let id = 0, obrig = 0;
+  db.exec("BEGIN");
+  try {
+    const r = db.prepare(`INSERT INTO clientes (nome, documento, email, telefone, sistema_origem_id, regime, horas_mes,
+        cep, logradouro, numero, complemento, bairro, municipio, uf, municipio_ibge) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(nome.slice(0, 120), doc, txt(f, "email"), tel, int(f, "sistema_id"), regime, h.horas,
+        e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.municipio, e.uf, e.municipio_ibge);
+    id = Number(r.lastInsertRowid);
+    if (txt(f, "plano") && txt(f, "valor")) {
+      db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, int(f, "sistema_id"), txt(f, "plano"), paraCentavos(txt(f, "valor")),
+             txt(f, "ciclo") ?? "mensal", int(f, "dia_vencimento") ?? 10, txt(f, "inicio") ?? hoje());
+    }
+    db.exec("COMMIT");
+  } catch (err) { db.exec("ROLLBACK"); throw err; }
+  // obrigações só quando a pessoa deixou marcado "aplicar as obrigações do regime"
+  if (regime && txt(f, "aplicar_obrigacoes") === "1") obrig = aplicarObrigacoesPadrao(db, [id]).acrescentadas;
+  await ok(`/clientes?id=${id}`, `Cliente cadastrado.${obrig ? ` ${obrig} obrigação(ões) do regime marcadas.` : ""}`);
 }
 
 export async function novaAssinatura(f: FormData) {
@@ -205,13 +252,14 @@ export async function conectarSite(f: FormData) {
 
 /* ---------------- Rentabilidade ---------------- */
 
-export async function salvarHoras(f: FormData) {
+/** Horas/mês na própria linha da Rentabilidade (salva ao sair do campo). Vazio volta para a estimativa do regime. */
+export async function salvarHorasCliente(id: number, valor: string): Promise<{ ok: boolean; erro?: string }> {
   await exigirPermissao("financeiro.editar");
-  const bruto = (txt(f, "horas") ?? "").replace(",", ".");
-  const horas = bruto === "" ? null : Math.min(744, Math.max(0, Number(bruto)));
-  if (horas !== null && !Number.isFinite(horas)) { await ok("/rentabilidade", "Erro: horas inválidas."); return; }
-  getDb().prepare(`UPDATE clientes SET horas_mes = ? WHERE id = ?`).run(horas || null, int(f, "id"));
-  await ok("/rentabilidade");
+  const h = horasDoTexto(valor);
+  if (h.erro) return { ok: false, erro: h.erro };
+  getDb().prepare(`UPDATE clientes SET horas_mes = ? WHERE id = ?`).run(h.horas, Number(id));
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function salvarMetas(f: FormData) {
@@ -296,14 +344,42 @@ export async function mostrarIgnorados() {
 export async function salvarCliente(f: FormData) {
   await exigirPermissao("cadastros.editar");
   const id = int(f, "id");
-  const regime = txt(f, "regime");
-  const horas = (txt(f, "horas_mes") ?? "").replace(",", ".");
   const nome = txt(f, "nome");
   if (!nome) { await ok(`/clientes?id=${id}`, "Erro: informe o nome."); return; }
-  getDb().prepare(`UPDATE clientes SET nome = ?, documento = ?, email = ?, telefone = ?, regime = ?, horas_mes = ?, ativo = ?, anotacoes = ? WHERE id = ?`).run(
-    nome.slice(0, 120), txt(f, "documento")?.replace(/\D/g, "") || null, txt(f, "email"), txt(f, "telefone"),
-    regime && ["mei", "sn", "lp", "lr", "pf"].includes(regime) ? regime : null,
-    horas && Number.isFinite(Number(horas)) ? Math.min(744, Math.max(0, Number(horas))) || null : null,
-    txt(f, "ativo") === "1" ? 1 : 0, (txt(f, "anotacoes") ?? "").slice(0, 4000) || null, id);
+  const { doc, erro } = documentoDoForm(f);
+  if (erro) { await ok(`/clientes?id=${id}`, `Erro: ${erro}`); return; }
+  const h = horasDoTexto(txt(f, "horas_mes"));
+  if (h.erro) { await ok(`/clientes?id=${id}`, `Erro: ${h.erro}`); return; }
+  const e = enderecoDoForm(f);
+  const tel = (txt(f, "telefone") ?? "").replace(/[^\d+()\s-]/g, "").slice(0, 25) || null;
+  getDb().prepare(`UPDATE clientes SET nome = ?, documento = ?, email = ?, telefone = ?, regime = ?, horas_mes = ?, ativo = ?, anotacoes = ?,
+      cep = ?, logradouro = ?, numero = ?, complemento = ?, bairro = ?, municipio = ?, uf = ?, municipio_ibge = ? WHERE id = ?`).run(
+    nome.slice(0, 120), doc, txt(f, "email"), tel, regimeDoForm(f), h.horas,
+    txt(f, "ativo") === "1" ? 1 : 0, (txt(f, "anotacoes") ?? "").slice(0, 4000) || null,
+    e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.municipio, e.uf, e.municipio_ibge, id);
   await ok(`/clientes?id=${id}`, "Cadastro atualizado.");
+}
+
+/** Edição em lote na tela Clientes: definir regime, aplicar obrigações do regime (sem duplicar) ou definir horas/mês. */
+export async function clientesEmLote(f: FormData) {
+  await exigirPermissao("cadastros.editar");
+  const db = getDb();
+  const ids = f.getAll("ids").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const voltar = txt(f, "voltar") ?? "/clientes";
+  if (!ids.length) { await ok(voltar, "Erro: marque pelo menos um cliente."); return; }
+  const acao = escolha(f, "acao", ["regime", "obrigacoes", "horas"]);
+  if (acao === "regime") {
+    const r = regimeDoForm(f);
+    if (!r) { await ok(voltar, "Erro: escolha o regime."); return; }
+    const n = definirRegime(db, ids, r);
+    await ok(voltar, `Regime definido para ${n} cliente(s).`);
+  } else if (acao === "obrigacoes") {
+    const r = aplicarObrigacoesPadrao(db, ids);
+    await ok(voltar, `${r.acrescentadas} obrigação(ões) acrescentada(s), sem repetir as que já existiam.${r.semRegime ? ` ${r.semRegime} cliente(s) sem regime ficaram de fora: defina o regime primeiro.` : ""}`);
+  } else {
+    const h = horasDoTexto(txt(f, "horas_mes"));
+    if (h.erro || h.horas === null) { await ok(voltar, "Erro: informe as horas por mês."); return; }
+    const n = definirHoras(db, ids, h.horas);
+    await ok(voltar, `Horas/mês definidas para ${n} cliente(s).`);
+  }
 }

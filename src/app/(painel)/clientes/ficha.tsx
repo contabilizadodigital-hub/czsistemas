@@ -10,6 +10,8 @@ import { linkAbrir } from "@/lib/sso";
 import { pode, temEquipe, type Usuario } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, Tag, statusFatura } from "@/components/ui";
+import { CampoDocumento, CampoTelefone, CamposEndereco } from "@/components/cadastro";
+import { FALTAS, faltasDoCliente, type ClienteCadastro } from "@/lib/cadastro";
 import { novaAssinatura, salvarCliente, statusAssinatura } from "../acoes";
 
 export function formatarDoc(d: string | null) {
@@ -43,6 +45,8 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   const sisZap = db.prepare(`SELECT slug, app_url, sso FROM sistemas WHERE slug = 'zapflow'`).get() as { slug: string; app_url: string | null; sso: number } | undefined;
   const abrirZap = sisZap ? linkAbrir(sisZap) : null;
   const wa = telefoneWhatsApp(c.telefone);
+  const horasPadrao = lerConfig(db, "horas_padrao_regime");
+  const faltas = c.ativo ? faltasDoCliente({ ...c, obrigacoes: (db.prepare(`SELECT COUNT(*) n FROM obrigacoes_cliente WHERE cliente_id = ?`).get(c.id) as { n: number }).n } as ClienteCadastro, horasPadrao) : [];
   const equipe = temEquipe(db);
   const indic = indicacoesDoCliente(db, c.id);
   const eventos = linhaDoTempo(db, c.id, 25, equipe).filter((e) => verFin || (e.tipo !== "pagamento" && e.tipo !== "cobranca" && e.tipo !== "assinatura"));
@@ -85,7 +89,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
         </>}
         {obr && <Kpi rot="Obrigações em aberto" val={String(obr.abertas.length)} tom={obr.abertas.some((o) => o.prazo < d) ? "neg" : undefined}
           det={`${obr.abertas.filter((o) => o.prazo < d).length} atrasada(s)`} />}
-        <Kpi rot="Cliente desde" val={fin?.clienteDesde ? dataBR(fin.clienteDesde) : dataBR(c.criado_em)} det={c.horas_mes ? `${String(c.horas_mes).replace(".", ",")} h/mês estimadas` : "horas/mês não informadas"} />
+        <Kpi rot="Cliente desde" val={fin?.clienteDesde ? dataBR(fin.clienteDesde) : dataBR(c.criado_em)} det={c.horas_mes ? `${String(c.horas_mes).replace(".", ",")} h/mês` : c.regime && horasPadrao[c.regime] ? `${String(horasPadrao[c.regime]).replace(".", ",")} h/mês (estimado pelo regime)` : "horas/mês não informadas"} />
       </div>
 
       <div className="grid duas" style={{ marginBottom: 16, alignItems: "start" }}>
@@ -159,19 +163,22 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
             )}
           </div>
 
-          <details className="card" open={c.anotacoes ? true : undefined}>
-            <summary><h2 style={{ display: "inline" }}>Cadastro e anotações</h2></summary>
+          <details className="card" id="cadastro" open={c.anotacoes || faltas.length ? true : undefined} style={{ scrollMarginTop: 16 }}>
+            <summary><h2 style={{ display: "inline" }}>Cadastro e anotações</h2>
+              {faltas.length > 0 && <span style={{ marginLeft: 8 }}>{faltas.map((x) => <span key={x} className="tag warn" style={{ marginRight: 4 }}>sem {FALTAS[x].curto}</span>)}</span>}</summary>
             {editarCad ? (
               <form action={salvarCliente} className="linha" style={{ marginTop: 10 }}>
                 <input type="hidden" name="id" value={c.id} />
                 <label>Nome<input name="nome" defaultValue={c.nome} required size={26} /></label>
-                <label>CPF/CNPJ<input name="documento" defaultValue={c.documento ?? ""} size={16} /></label>
+                <CampoDocumento defaultValue={c.documento} />
                 <label>E-mail<input name="email" type="email" defaultValue={c.email ?? ""} /></label>
-                <label>Telefone<input name="telefone" defaultValue={c.telefone ?? ""} size={15} /></label>
+                <CampoTelefone defaultValue={c.telefone} />
                 <label>Regime<select name="regime" defaultValue={c.regime ?? ""}>
                   <option value="">—</option>{Object.entries(REGIMES_OBRIG).map(([k, r]) => <option key={k} value={k}>{r}</option>)}
                 </select></label>
-                <label>Horas/mês<input name="horas_mes" inputMode="decimal" defaultValue={c.horas_mes ?? ""} size={5} /></label>
+                <label>Horas/mês<input name="horas_mes" inputMode="decimal" defaultValue={c.horas_mes ? String(c.horas_mes).replace(".", ",") : ""}
+                  placeholder={c.regime && horasPadrao[c.regime] ? `${horasPadrao[c.regime]} (estim.)` : ""} size={7} /></label>
+                <CamposEndereco inicial={{ cep: c.cep, logradouro: c.logradouro, numero: c.numero, complemento: c.complemento, bairro: c.bairro, municipio: c.municipio, uf: c.uf, municipio_ibge: c.municipio_ibge }} />
                 <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="ativo" value="1" defaultChecked={!!c.ativo} /> Ativo</label>
                 <label style={{ flexBasis: "100%" }}>Anotações (só aparecem aqui)
                   <textarea name="anotacoes" rows={5} defaultValue={c.anotacoes ?? ""} placeholder="Ex.: sócio responsável, senha do portal fica no cofre, prefere contato à tarde…" style={{ width: "100%" }} />
