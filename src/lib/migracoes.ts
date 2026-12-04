@@ -31,6 +31,61 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       ["bairro", "TEXT"], ["municipio", "TEXT"], ["uf", "TEXT"], ["municipio_ibge", "TEXT"],
     ]),
   },
+  {
+    id: "002-nfse",
+    descricao: "NFS-e: notas, numeração da DPS, certificado e descrição do serviço por cliente/assinatura",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS nfse_certificado (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        pfx_cifrado BLOB NOT NULL,
+        senha_cifrada BLOB NOT NULL,
+        titular TEXT, documento TEXT, valido_de TEXT, valido_ate TEXT, emissor TEXT,
+        enviado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE TABLE IF NOT EXISTS nfse_sequencia (
+        ambiente TEXT NOT NULL, serie TEXT NOT NULL, proximo INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (ambiente, serie))`,
+      `CREATE TABLE IF NOT EXISTS nfse_notas (
+        id INTEGER PRIMARY KEY,
+        fatura_id INTEGER NOT NULL REFERENCES faturas(id) ON DELETE CASCADE,
+        cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+        ambiente TEXT NOT NULL CHECK (ambiente IN ('1','2')),
+        serie TEXT NOT NULL,
+        numero_dps INTEGER NOT NULL,
+        id_dps TEXT NOT NULL,
+        chave_acesso TEXT,
+        numero_nfse TEXT,
+        emitida_em TEXT,
+        valor_centavos INTEGER NOT NULL,
+        iss_centavos INTEGER,
+        status TEXT NOT NULL DEFAULT 'preparada'
+          CHECK (status IN ('preparada','emitindo','emitida','rejeitada','erro','cancelando','cancelada')),
+        xml_enviado TEXT,
+        xml_autorizado TEXT,
+        xml_cancelamento TEXT,
+        erros TEXT,
+        motivo_cancelamento TEXT,
+        pdf BLOB,
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        atualizado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (ambiente, serie, numero_dps))`,
+      // uma nota "viva" por fatura e ambiente: impede emitir duas vezes
+      `CREATE UNIQUE INDEX IF NOT EXISTS uq_nfse_fatura_viva ON nfse_notas(fatura_id, ambiente)
+        WHERE status IN ('preparada','emitindo','emitida','rejeitada','erro','cancelando')`,
+      `CREATE INDEX IF NOT EXISTS idx_nfse_cliente ON nfse_notas(cliente_id)`,
+      coluna("clientes", "descricao_nota", "TEXT").sobe,
+      coluna("assinaturas", "descricao_nota", "TEXT").sobe,
+    ],
+    desce: [
+      coluna("assinaturas", "descricao_nota", "TEXT").desce,
+      coluna("clientes", "descricao_nota", "TEXT").desce,
+      `DROP INDEX IF EXISTS idx_nfse_cliente`,
+      `DROP INDEX IF EXISTS uq_nfse_fatura_viva`,
+      `DROP TABLE IF EXISTS nfse_notas`,
+      `DROP TABLE IF EXISTS nfse_sequencia`,
+      `DROP TABLE IF EXISTS nfse_certificado`,
+    ],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
