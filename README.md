@@ -33,6 +33,7 @@ Desenvolvimento só da Central: `npm run dev`. Dados de demonstração: `npm run
 | **Obrigações** | Quadro de obrigações por cliente (DAS, PGDAS-D, folha, FGTS, DCTFWeb, Reinf, PIS/COFINS, ECD, ECF, IRPF…). Você marca quais obrigações cada cliente tem, gera as tarefas do mês com um clique e marca o andamento, com responsável, prazo e observação. Nada é transmitido ou concluído sozinho. Os prazos padrão são uma referência e podem ser ajustados. |
 | **Documentos** | Pendências de documentos dos clientes: você marca o que cada um manda (notas de venda e compra, extratos, movimento dos funcionários, maquininha, faturamento do MEI, inventário, documentos do IR…; catálogo editável, com sugestão por regime), gera a lista do mês e, para cada cliente, a Central monta a mensagem só com o que falta e o prazo. Você abre no WhatsApp, envia, registra o pedido e marca o que chegou (ou “não precisa”). Mostra quem ainda não foi pedido e o que ficou de meses anteriores. Nada é enviado sozinho. |
 | **Faturamento** | Faturas de todos os sistemas por mês; gera as cobranças das assinaturas sem duplicar; fatura avulsa; baixa e cancelamento. |
+| **NFS-e Nacional** | Nota dos honorários pelo Emissor Nacional (Sefin Nacional), com o certificado A1 do escritório. No Faturamento: coluna **Nota**, “Emitir NFS-e” por fatura e “Emitir notas selecionadas” em lote, sempre com prévia e **Confirmar emissão** (faixa “AMBIENTE DE TESTES” em produção restrita). Rejeições aparecem em português com o link para corrigir e “Tentar novamente” (reaproveita o número da DPS). Nota emitida: DANFSe, XML, copiar chave, mensagem pronta para WhatsApp/e-mail e cancelamento com motivo e confirmação. Opção “preparar ao dar baixa / ao gerar a fatura” (desligada por padrão) só monta a fila **Notas para emitir**. Ver a seção NFS-e abaixo. |
 | **Cobrança** | Lista do que está atrasado, vence hoje ou vence nos próximos dias, com a mensagem pronta e o Pix copia e cola da fatura. Nada é automático: você revisa, abre no WhatsApp, envia e registra o contato; a baixa continua manual. Chave Pix e textos em **Cobrança → Configurações da cobrança**. |
 | **Conciliação bancária** | Importa o extrato do banco (OFX ou CSV, em UTF-8 ou Latin-1) e sugere qual fatura de cliente (entradas) ou despesa (saídas) cada lançamento paga, pelo valor, pela data e pelo nome ou CPF/CNPJ que aparece no extrato, com o nível de confiança. Nada é baixado sozinho: você marca, confere a escolha de cada linha e clica em “Dar baixa nas marcadas” (a data do extrato vira a data de pagamento). Reimportar o mesmo período não duplica; tarifas e transferências podem ser ignoradas; uma saída sem conta cadastrada (tarifa, compra avulsa) vira despesa em “Lançar como despesa”, com data, valor, fornecedor e categoria já sugeridos para conferir; toda conciliação pode ser desfeita. |
 | **Reajuste anual** | Mostra as assinaturas há 12 meses ou mais com o mesmo valor e calcula o novo pelo índice (IPCA, IGP-M…; você informa o acumulado). Para cada uma: mensagem de aviso pronta para o WhatsApp, “Registrar que avisei”, “Aplicar” escolhendo a partir de que mês vale (faturas anteriores ficam com o valor antigo), “Adiar” até uma data com motivo e “Desfazer” no histórico. Assinaturas que vêm do site só são registradas (o valor muda no admin do site). Nada muda sozinho. |
@@ -112,6 +113,17 @@ Depois, na Central:
 1. Em **Integrações → ZapFlow**, coloque a URL `http://127.0.0.1:4180/api` e o token.
 2. Em **Sistemas → ZapFlow**, coloque o endereço `http://127.0.0.1:4180` e marque **Login unificado**.
 
+## NFS-e Nacional
+
+Configurar em **Configurações › Fiscal**: CNPJ, município (IBGE), Simples Nacional, código de tributação nacional, % aproximado dos tributos do Simples, CST/cClassTrib do IBS/CBS, série e próximo número da DPS, e o certificado A1 (.pfx + senha).
+
+- **Ambiente:** começa em **produção restrita** (testes). Só você troca para Produção, na mesma tela, marcando a confirmação; o botão só libera depois de emitir **e** cancelar pelo menos uma nota de teste. O código nunca troca sozinho.
+- **Certificado e senha** ficam criptografados (AES-256-GCM) no banco. A chave mestra vem de `NFSE_CHAVE` (32 bytes em hex ou base64) ou é gerada em `data/.chave-nfse` (fora do git). **Guarde esse arquivo junto com o backup**: sem ele o certificado guardado não abre (basta enviar o .pfx de novo).
+- **Sem duplicar:** uma nota “viva” por fatura (índice único), trava antes de enviar, número da DPS reservado só depois de os dados estarem conferidos e reaproveitado em rejeição; se o envio ficar sem resposta, a próxima tentativa consulta a DPS na Sefin antes de reenviar.
+- **Validação local:** a DPS é conferida nos esquemas XSD oficiais (`nfse-xsd/`) antes de assinar e de novo antes de enviar. Produção restrita usa o leiaute da reforma tributária (IBS/CBS); produção, o 1.01.
+- **Registro:** cada chamada aparece em **Integrações** (filtro “NFS-e”), sem XML, certificado ou senha.
+- Para testar sem a Sefin: `NFSE_SEFIN_URL`, `NFSE_ADN_URL` e `NFSE_CA` apontam para outro servidor (os testes usam um servidor falso com mTLS).
+
 ## Banco de dados e migrações
 
 As mudanças novas no banco vêm por migrações reversíveis (`src/lib/migracoes.ts`), que rodam sozinhas ao abrir a Central.
@@ -131,6 +143,8 @@ src/lib/usuarios.ts         usuários, papéis, permissões, senhas e auditoria
 src/lib/auth.ts             sessão por usuário e chave da API
 src/lib/sso.ts              login unificado (passes assinados, saída única)
 src/lib/sync-automatico.ts  sincronização periódica (SYNC_INTERVAL_MIN)
+src/lib/nfse/*              NFS-e: DPS, XSD, assinatura, certificado, provedor Sefin e serviço (emitir/cancelar)
+nfse-xsd/                   esquemas XSD oficiais da NFS-e (produção e produção restrita)
 src/app/(painel)/*          telas
 src/app/sso, src/app/sair   entrada e saída do login unificado
 src/app/api/webhooks/*      entrada de eventos dos sistemas
