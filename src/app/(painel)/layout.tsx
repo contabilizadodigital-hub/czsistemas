@@ -55,11 +55,12 @@ export default async function Painel({ children }: { children: React.ReactNode }
               <span className="dot" style={{ background: s.cor }} />{s.nome.split(" (")[0]} ↗
             </a>
           ))}
-          <MenuUsuario nome={u.nome} papel={PAPEIS[u.papel].nome} sair={sair} links={[
-            { href: "/conta", rotulo: "Minha conta" },
-            ...(pode(u, "usuarios") ? [{ href: "/usuarios", rotulo: "Usuários e acessos" }] : []),
-          ]} />
         </div>
+        {/* fora do .t-right (que rola na horizontal) para o menu não ser cortado */}
+        <MenuUsuario nome={u.nome} papel={PAPEIS[u.papel].nome} sair={sair} links={[
+          { href: "/conta", rotulo: "Minha conta" },
+          ...(pode(u, "usuarios") ? [{ href: "/usuarios", rotulo: "Usuários e acessos" }] : []),
+        ]} />
       </header>
       <nav className="side" aria-label="Menu">
         <ItemMenu href="/" icone="painel" rotulo={pode(u, "financeiro.ver") ? "Dashboard" : "Início"} />
