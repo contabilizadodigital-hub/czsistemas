@@ -37,7 +37,7 @@ export default async function Fechados({ searchParams }: { searchParams: Promise
       <h1>Fechados no ZapFlow</h1>
       <p className="sub">
         Contatos na etapa “Fechado” do funil do ZapFlow que ainda não viraram cliente aqui. Confira os dados, escolha o plano e o valor
-        e clique em cadastrar: a Central cria o cliente e a assinatura (que entra no faturamento do mês). Nada é cadastrado sozinho.
+        e clique em cadastrar: a Central cria o cliente e a assinatura (que entra no faturamento do mês).
       </p>
       <Aviso msg={msg} />
 

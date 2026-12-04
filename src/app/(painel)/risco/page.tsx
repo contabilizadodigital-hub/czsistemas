@@ -46,7 +46,7 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
       <h1>Clientes em risco</h1>
       <p className="sub">
         Quem mostra sinais de que pode sair: atraso, documentos que não chegam, silêncio no WhatsApp, plano reduzido ou cancelado.
-        É só um alerta: você decide falar com o cliente. Nada é enviado sozinho.
+       
       </p>
       <Aviso msg={sp.msg} />
 

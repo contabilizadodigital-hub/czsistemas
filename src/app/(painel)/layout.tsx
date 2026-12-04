@@ -4,7 +4,7 @@ import { Icone } from "@/components/icones";
 import { GrupoMenu, ItemMenu } from "@/components/menu";
 import { origemPainel } from "@/lib/crescimento";
 import { sistemaZapflow } from "@/lib/fechados";
-import { MenuUsuario } from "@/components/acoes";
+import { AvisoPrimeiroAcesso, MenuUsuario } from "@/components/acoes";
 import { encerrarSessao, exigirLogin, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { CORES_DESTAQUE, lerConfig } from "@/lib/config";
@@ -115,7 +115,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
           {pode(u, "integracoes") && conectar && <ItemMenu href={conectar.href} icone="externo" rotulo={conectar.rotulo} />}
         </div>
       </nav>
-      <main>{children}</main>
+      <main><AvisoPrimeiroAcesso />{children}</main>
     </div>
   );
 }

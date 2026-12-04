@@ -43,7 +43,7 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
   return (
     <>
       <h1>Indicações</h1>
-      <p className="sub">Quem te indica clientes, quanto isso trouxe de honorário, quem falta agradecer e a quem pedir indicação. Nada é enviado sozinho.</p>
+      <p className="sub">Quem te indica clientes, quanto isso trouxe de honorário, quem falta agradecer e a quem pedir indicação.</p>
       <Aviso msg={sp.msg} />
 
       <div className="grid kpis">

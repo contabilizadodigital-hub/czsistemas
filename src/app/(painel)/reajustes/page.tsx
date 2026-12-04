@@ -49,7 +49,7 @@ export default async function Reajustes({ searchParams }: { searchParams: SP }) 
       <h1>Reajuste anual</h1>
       <p className="sub">
         Quem está há 12 meses ou mais com o mesmo honorário e quanto fica pelo {cfg.indice_reajuste_nome}. Você avisa o cliente,
-        escolhe a partir de que mês vale e aplica. Nada muda sozinho, e todo reajuste pode ser desfeito.
+        escolhe a partir de que mês vale e aplica. Todo reajuste pode ser desfeito.
       </p>
       <Aviso msg={sp.msg} />
 
