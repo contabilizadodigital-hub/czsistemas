@@ -813,3 +813,73 @@ test("reajuste anual: lista, aviso, aplicar a partir de um mês, adiar e desfaze
   cancelarAdiamento(db, outra);
   assert.equal(listaReajustes(db, "2026-12-04", 4.5).find((x) => x.assinatura_id === outra)!.situacao, "reajustar");
 });
+
+import { avaliarRisco, buscarAtividade, marcarTudoCerto, mensagemContato, registrarConversa, voltarParaLista } from "../src/lib/risco.ts";
+
+test("clientes em risco: sinais de pagamento, documentos, plano e conversa", async () => {
+  const db = novo();
+  const cli = (nome: string, doc: string | null, tel: string | null) => Number(db.prepare("INSERT INTO clientes (nome, documento, telefone) VALUES (?, ?, ?)").run(nome, doc, tel).lastInsertRowid);
+  const ass = (c: number, plano: string, v: number, status = "ativa", fim: string | null = null) =>
+    Number(db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio, status, fim) VALUES (?, 2, ?, ?, 'mensal', '2025-01-01', ?, ?)").run(c, plano, v, status, fim).lastInsertRowid);
+  const fat = db.prepare("INSERT INTO faturas (cliente_id, sistema_id, assinatura_id, descricao, competencia, valor_centavos, vencimento, status, pago_em) VALUES (?, 2, ?, 'Hon', ?, ?, ?, ?, ?)");
+
+  const ruim = cli("Padaria Pão Bom", "12345678000190", "(11) 98765-4321");
+  const a1 = ass(ruim, "Simples", 45000);
+  fat.run(ruim, a1, "2026-08", 45000, "2026-08-10", "paga", "2026-08-25");
+  fat.run(ruim, a1, "2026-09", 45000, "2026-09-10", "paga", "2026-09-20");
+  fat.run(ruim, a1, "2026-10", 40000, "2026-10-10", "paga", "2026-10-10");
+  const venc = Number(fat.run(ruim, a1, "2026-11", 40000, "2026-11-01", "pendente", null).lastInsertRowid);
+  registrarContato(db, venc, { id: 1, nome: "Eu" }, "whatsapp", null);
+  registrarContato(db, venc, { id: 1, nome: "Eu" }, "whatsapp", null);
+  const tipo = (db.prepare("SELECT id FROM documentos_tipos LIMIT 1").get() as { id: number }).id;
+  db.prepare("INSERT INTO documentos_itens (cliente_id, tipo_id, mes, referencia) VALUES (?, ?, '2026-10', '2026-09')").run(ruim, tipo);
+
+  const bom = cli("Maria Silva", "12345678901", "11911112222");
+  const a2 = ass(bom, "IRPF", 20000);
+  fat.run(bom, a2, "2026-11", 20000, "2026-11-10", "paga", "2026-11-05");
+  const saindo = cli("Oficina Torque", null, null);
+  ass(saindo, "Folha", 30000, "cancelada", "2026-11-20");
+  ass(saindo, "Simples", 30000);
+  const antigo = cli("Ex-cliente", null, null);
+  ass(antigo, "Simples", 30000, "cancelada", "2025-03-01");
+
+  const atividade = [
+    { id: "ct_1", documento: "12345678000190", telefone: "5511987654321", ultima_recebida_em: "2026-08-01 10:00:00", ultima_enviada_em: "2026-12-01", sem_resposta: 4 },
+    { id: "ct_2", documento: null, telefone: "5511911112222", ultima_recebida_em: "2026-12-01 09:00:00", ultima_enviada_em: "2026-12-01", sem_resposta: 0 },
+  ];
+  const r = avaliarRisco(db, "2026-12-10", atividade);
+  assert.deepEqual(r.map((c) => c.nome), ["Padaria Pão Bom", "Oficina Torque", "Maria Silva"], "ex-cliente antigo fica de fora");
+  const p = r[0];
+  assert.equal(p.nivel, "alto");
+  const textos = p.sinais.map((s) => s.texto).join(" | ");
+  assert.match(textos, /1 fatura\(s\) em atraso há 39 dia\(s\)/);
+  assert.match(textos, /pagou com atraso 3 de 4 faturas/);
+  assert.match(textos, /cobrado 2 vezes sem pagar/);
+  assert.match(textos, /1 documento\(s\) que não chegaram \(pedido desde out\/26\)/);
+  assert.match(textos, /Simples baixou de R\$\s?450,00 para R\$\s?400,00 em out\/26/);
+  assert.match(textos, /não escreve no WhatsApp há 131 dias/);
+  assert.match(textos, /4 mensagens suas sem resposta/);
+  assert.deepEqual([r[1].nivel, r[1].sinais[0].texto], ["medio", "cancelou Folha em 20/11/2026"]);
+  assert.deepEqual([r[2].nivel, r[2].pontos], ["baixo", 0]);
+  // sem ZapFlow: os outros sinais continuam
+  assert.ok(!avaliarRisco(db, "2026-12-10", null)[0].sinais.some((s) => s.tipo === "conversa"));
+
+  registrarConversa(db, ruim, "vai pagar dia 20", "Eu");
+  marcarTudoCerto(db, ruim, "2027-01-31", "combinado", "Eu");
+  const depois = avaliarRisco(db, "2026-12-10", atividade)[0];
+  assert.equal(depois.tudoCertoAte, "2027-01-31");
+  assert.equal(depois.ultimaConversa?.observacao, "vai pagar dia 20");
+  assert.equal(avaliarRisco(db, "2027-02-01", atividade)[0].tudoCertoAte, null, "passou a data: volta");
+  voltarParaLista(db, ruim);
+  assert.equal(avaliarRisco(db, "2026-12-10", atividade)[0].tudoCertoAte, null);
+  assert.match(mensagemContato({ nome: "Maria Silva", documento: "12345678901" }), /^Olá, Maria!/);
+
+  // ZapFlow: sem conexão não consulta; endpoint antigo (404) avisa
+  assert.deepEqual(await buscarAtividade(db), { dados: null, erro: null });
+  db.prepare("UPDATE sistemas SET api_url = 'http://zap/api', api_token = 't' WHERE slug = 'zapflow'").run();
+  assert.match((await buscarAtividade(db, async () => new Response("{}", { status: 404 }))).erro ?? "", /Atualize o ZapFlow/);
+  let url = "";
+  const ok = await buscarAtividade(db, async (u: string) => { url = u; return new Response(JSON.stringify({ data: atividade })); });
+  assert.equal(url, "http://zap/api/central/atividade");
+  assert.equal(ok.dados?.length, 2);
+});

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { listaReajustes } from "@/lib/reajuste";
+import { avaliarRisco } from "@/lib/risco";
 import { getDb } from "@/lib/db";
 import { historico, projetar, resumoDoMes, saldoRealizado, type Sistema } from "@/lib/financeiro";
 import { lerConfig, todasConfig } from "@/lib/config";
@@ -81,6 +82,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     ...listaReajustes(db, d, cfg.indice_reajuste_pct).filter((l) => l.situacao === "reajustar").slice(0, 5).map((l) => ({ chave: `r${l.assinatura_id}`,
       href: `/reajustes?a=${l.assinatura_id}`, nome: l.cliente,
       motivo: `${l.meses} meses sem reajuste${l.avisadoEm ? " · já avisado" : ""}`, valor: l.sugerido !== l.valor ? `+${brl(l.sugerido - l.valor)}` : "—" })),
+    ...avaliarRisco(db, d, null).filter((c) => c.nivel === "alto" && !c.tudoCertoAte).slice(0, 3).map((c) => ({ chave: `k${c.id}`, href: `/risco?c=${c.id}`,
+      nome: c.nome, motivo: `risco de sair: ${c.sinais[0]?.texto ?? ""}`, valor: `${brl(c.mensal)}/mês`, tom: "neg" as const })),
     ...rent.linhas.filter((l) => l.abaixoDaMeta).slice(0, 5).map((l) => ({ chave: `h${l.id}`, href: "/rentabilidade", nome: l.nome,
       motivo: "hora abaixo da meta", valor: `${brl(l.porHora!)}/h` })),
     // diagnóstico (financeiro da Central + redes/site do Painel de crescimento): só o que está "para agir"
