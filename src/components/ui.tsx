@@ -1,3 +1,4 @@
+import { CampoMes } from "./campos";
 import { BotaoConfirmar } from "./acoes";
 import { brl, nomeMes } from "@/lib/util";
 
@@ -21,8 +22,8 @@ const TAGS: Record<string, [string, string]> = {
   paga: ["ok", "Paga"], pendente: ["info", "Pendente"], atrasada: ["bad", "Atrasada"], cancelada: ["", "Cancelada"],
   a_pagar: ["warn", "A pagar"], ativa: ["ok", "Ativa"], suspensa: ["warn", "Suspensa"],
   producao: ["ok", "Produção"], homologacao: ["warn", "Homologação"], desenvolvimento: ["info", "Desenvolvimento"],
-  pausado: ["", "Pausado"], ok: ["ok", "OK"], erro: ["bad", "Erro"], ignorado: ["", "Ignorado"],
-  bom: ["ok", "Bom"], atencao: ["warn", "Atenção"], ruim: ["bad", "Agir"], info: ["info", "Info"],
+  pausado: ["", "Pausado"], ok: ["ok", "Certo"], erro: ["bad", "Erro"], ignorado: ["", "Ignorado"],
+  bom: ["ok", "Bom"], atencao: ["warn", "Atenção"], ruim: ["bad", "Agir"], info: ["info", "Informação"],
 };
 export function Tag({ s }: { s: string }) {
   const [cls, rot] = TAGS[s] ?? ["", s];
@@ -42,7 +43,7 @@ export function Barras({ rotulos, series, empilhar = [], linha, formato, rotulo 
   /** formata o rótulo do eixo x (padrão: competência "2026-12" → "dez/26") */ rotulo?: (r: string) => string;
 }) {
   const fmt = formato ?? ((v: number) => brl(v));
-  const fmtEixo = formato ?? ((t: number) => (Math.abs(t) >= 100000 ? `${(t / 100000).toFixed(1)}k` : brl(t).replace(",00", "")));
+  const fmtEixo = formato ?? ((t: number) => (Math.abs(t) >= 100000 ? `${(t / 100000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : brl(t).replace(",00", "")));
   const rot = rotulo ?? nomeMes;
   const passo = Math.max(1, Math.ceil(rotulos.length / 12)); // não amontoa os rótulos em séries diárias
   const W = 760, H = 240, PAD_L = 64, PAD_B = 26, PAD_T = 10;
@@ -116,7 +117,7 @@ export function SeletorMes({ caminho, competencia, extra }: { caminho: string; c
   return (
     <form className="linha" action={caminho}>
       {extra && Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <label>Competência<input type="month" name="competencia" defaultValue={competencia} /></label>
+      <CampoMes rotulo="Competência" name="competencia" defaultValue={competencia} />
       <button className="sec" type="submit">Ver</button>
     </form>
   );

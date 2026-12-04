@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CampoMes } from "@/components/campos";
 import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -67,7 +68,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
           <Link className="btn sec" href={qs({ mes: somarMeses(mes, -1), t: undefined })}>← {nomeMes(somarMeses(mes, -1))}</Link>
           <form className="linha" action="/obrigacoes">
             {aba && <input type="hidden" name="aba" value={aba} />}
-            <label>Mês do prazo<input type="month" name="mes" defaultValue={mes} /></label>
+            <CampoMes rotulo="Mês do prazo" name="mes" defaultValue={mes} />
             <button className="sec" type="submit">Ver</button>
           </form>
           <Link className="btn sec" href={qs({ mes: somarMeses(mes, 1), t: undefined })}>{nomeMes(somarMeses(mes, 1))} →</Link>

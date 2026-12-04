@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CampoMes } from "@/components/campos";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { todasConfig } from "@/lib/config";
@@ -63,7 +64,7 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
           <Link className="btn sec" href={qs({ mes: somarMeses(mes, -1), c: undefined })}>← {nomeMes(somarMeses(mes, -1))}</Link>
           <form className="linha" action="/documentos">
             {aba && <input type="hidden" name="aba" value={aba} />}
-            <label>Mês do pedido<input type="month" name="mes" defaultValue={mes} /></label>
+            <CampoMes rotulo="Mês do pedido" name="mes" defaultValue={mes} />
             <button className="sec" type="submit">Ver</button>
           </form>
           <Link className="btn sec" href={qs({ mes: somarMeses(mes, 1), c: undefined })}>{nomeMes(somarMeses(mes, 1))} →</Link>
