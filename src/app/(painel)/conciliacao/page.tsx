@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CampoArquivo } from "@/components/campos";
 import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -68,7 +69,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
         <div className="card" style={{ marginBottom: 16 }}>
           <h2>Importar extrato</h2>
           <form action={importarArquivoExtrato} className="barra" style={{ justifyContent: "flex-start", marginBottom: 8 }}>
-            <input type="file" name="arquivo" accept=".ofx,.qfx,.csv,.txt" required />
+            <CampoArquivo name="arquivo" accept=".ofx,.qfx,.csv,.txt" required />
             <button>Importar</button>
           </form>
           <p className="muted" style={{ margin: 0 }}>
