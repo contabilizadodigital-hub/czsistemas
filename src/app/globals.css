@@ -257,3 +257,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .so-leitor:focus-visible + .btn { outline: 2px solid var(--primary-2); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 .topo .acoes, .barra .acoes, .seletor-mes { align-items: flex-end; }
+/* Ficha do cliente: cards do topo clicáveis */
+.ficha-topo a.card { color: var(--text); text-decoration: none; transition: border-color .2s; }
+.ficha-topo a.card:hover { border-color: var(--border-2); }
+.ficha-topo .val { font-size: 22px; }
