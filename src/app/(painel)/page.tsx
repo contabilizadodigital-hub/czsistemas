@@ -115,7 +115,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       <Aviso msg={msg} />
 
       <div className="grid kpis">
-        <Kpi rot="MRR (receita recorrente)" val={brl(r.mrr)} det={`${r.clientesAtivos} clientes ativos`} />
+        <Kpi rot="Receita recorrente (mês)" val={brl(r.mrr)} det={`${r.clientesAtivos} clientes ativos`} />
         <Kpi rot="Faturado no mês" val={brl(r.faturado)} det={`Recebido ${brl(r.recebido)}`} />
         <Kpi rot="Despesas do mês" val={brl(r.despesasTotal)} det={`A pagar ${brl(r.despesasAPagar)}`} />
         <Kpi rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado >= 0 ? "pos" : "neg"} det="Faturado − despesas" />
@@ -172,7 +172,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         <div className="card">
           <h2>Sistemas</h2>
           <div className="tabela"><table>
-            <thead><tr><th>Sistema</th><th>Status</th><th className="num">Assinaturas</th><th className="num">MRR</th></tr></thead>
+            <thead><tr><th>Sistema</th><th>Situação</th><th className="num">Assinaturas</th><th className="num">Receita mensal</th></tr></thead>
             <tbody>
               {sistemas.map((s) => (
                 <tr key={s.id}>

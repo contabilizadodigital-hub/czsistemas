@@ -54,7 +54,7 @@ function Visao({ d }: { d: Snapshot }) {
         <Num rot="Cliques no WhatsApp" a={a.wa} b={b.wa} det={a.sessoes > 20 ? `${n1((a.wa / a.sessoes) * 100)}% das visitas` : undefined} />
         <Num rot="Google Meu Negócio" a={a.gmb_acoes} b={b.gmb_acoes} det={`ações · ${n0(a.gmb_impr)} aparições`} />
         <Num rot="Gasto em anúncios" a={a.ads_gasto} b={b.ads_gasto} fmt={reais} bomSubir={false}
-             det={a.ads_leads ? `${n0(a.ads_leads)} leads · ${reais(a.ads_cpl)} cada` : "sem leads"} />
+             det={a.ads_leads ? `${n0(a.ads_leads)} contatos · ${reais(a.ads_cpl)} cada` : "sem contatos"} />
       </div>
 
       <div className="grid duas" style={{ marginBottom: 16 }}>

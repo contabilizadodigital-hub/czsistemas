@@ -94,7 +94,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
           <thead><tr><th>Uso</th><th>Endpoint</th></tr></thead>
           <tbody>
             <tr><td>Área do cliente: faturas e assinaturas do cliente</td><td><code>GET {base}/api/v1/clientes/{"{cpf_cnpj}"}/financeiro</code></td></tr>
-            <tr><td>Admin: indicadores do mês (MRR, faturado, atraso, despesas)</td><td><code>GET {base}/api/v1/resumo?competencia=AAAA-MM</code></td></tr>
+            <tr><td>Admin: indicadores do mês (receita recorrente, faturado, atraso, despesas)</td><td><code>GET {base}/api/v1/resumo?competencia=AAAA-MM</code></td></tr>
             <tr><td>Admin: lista de inadimplentes</td><td><code>GET {base}/api/v1/inadimplentes</code></td></tr>
             <tr><td>Admin: dar baixa numa fatura</td><td><code>POST {base}/api/v1/faturas/{"{id}"}/baixa</code></td></tr>
             <tr><td>Monitoramento</td><td><code>GET {base}/api/v1/saude</code></td></tr>
@@ -146,7 +146,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
 
       <div className="card">
         <div className="barra">
-          <h2 style={{ margin: 0 }}>Log de eventos</h2>
+          <h2 style={{ margin: 0 }}>Registro de eventos</h2>
           <div className="acoes">
             <form className="linha" action="/integracoes">
               <select name="sistema" defaultValue={sp.sistema ?? ""}><option value="">Todos</option>
@@ -158,7 +158,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
           </div>
         </div>
         <div className="tabela"><table>
-          <thead><tr><th>Quando</th><th>Sistema</th><th>Direção</th><th>Evento</th><th>Status</th><th>Mensagem</th></tr></thead>
+          <thead><tr><th>Quando</th><th>Sistema</th><th>Direção</th><th>Evento</th><th>Situação</th><th>Mensagem</th></tr></thead>
           <tbody>
             {log.length === 0 && <tr><td colSpan={6} className="muted">Nenhum evento ainda.</td></tr>}
             {log.map((e) => (
@@ -168,7 +168,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
                 <td>{e.direcao}</td>
                 <td><code>{e.tipo}</code></td>
                 <td><Tag s={e.status} /></td>
-                <td>{e.mensagem}{e.payload && <details><summary className="muted" style={{ fontWeight: 400 }}>payload</summary><pre>{e.payload}</pre></details>}</td>
+                <td>{e.mensagem}{e.payload && <details><summary className="muted" style={{ fontWeight: 400 }}>dados enviados</summary><pre>{e.payload}</pre></details>}</td>
               </tr>
             ))}
           </tbody>

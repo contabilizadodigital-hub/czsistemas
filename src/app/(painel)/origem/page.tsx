@@ -49,7 +49,7 @@ export default async function Origem({ searchParams }: { searchParams: Promise<{
     <>
       <h1>Origem dos clientes</h1>
       <p className="sub">
-        De qual canal vêm os leads que viram cliente e quanto de receita mensal cada canal trouxe. A origem é o primeiro toque registrado
+        De qual canal vêm os contatos que viram cliente e quanto de receita mensal cada canal trouxe. A origem é o primeiro toque registrado
         no ZapFlow (link rastreado, UTM, anúncio ou indicação); a receita é a das assinaturas ativas dos clientes cadastrados em “Fechados no ZapFlow”.
       </p>
 
@@ -64,7 +64,7 @@ export default async function Origem({ searchParams }: { searchParams: Promise<{
 
       {r && (<>
         <div className="grid kpis">
-          <Kpi rot="Leads no período" val={String(r.total.leads)} det={`${r.total.avancaram} chegaram a reunião ou proposta`} />
+          <Kpi rot="Contatos no período" val={String(r.total.leads)} det={`${r.total.avancaram} chegaram a reunião ou proposta`} />
           <Kpi rot="Viraram cliente" val={String(r.total.fechados)} det={`conversão de ${pct(r.total.fechados, r.total.leads)}`} tom="pos" />
           <Kpi rot="Receita mensal trazida" val={brl(r.total.receitaMensal)} det={r.total.receitaEstimada ? `+ ${brl(r.total.receitaEstimada)} estimada (ainda não cadastrada)` : "assinaturas ativas"} />
           <Kpi rot="Gasto com anúncios" val={brl(r.total.gasto)} det={r.total.gasto && r.total.fechados ? `${brl(Math.round(r.total.gasto / r.total.fechados))} por cliente` : "lançado no Rastreamento do ZapFlow"} />
@@ -79,11 +79,11 @@ export default async function Origem({ searchParams }: { searchParams: Promise<{
 
         <div className="card" style={{ marginBottom: 16 }}>
           <h2>Por canal</h2>
-          {r.canais.length === 0 ? <p className="muted">Nenhum lead no período.</p> : (
+          {r.canais.length === 0 ? <p className="muted">Nenhum contato no período.</p> : (
             <div className="tabela"><table>
               <thead><tr>
-                <th>Canal</th><th className="num">Leads</th><th className="num">Reunião / proposta</th><th className="num">Viraram cliente</th><th className="num">Perdidos</th>
-                <th className="num">Receita mensal</th><th className="num">Ticket médio</th><th className="num">Gasto</th><th className="num">Custo por cliente</th><th className="num">Dias até fechar</th>
+                <th>Canal</th><th className="num">Contatos</th><th className="num">Reunião / proposta</th><th className="num">Viraram cliente</th><th className="num">Perdidos</th>
+                <th className="num">Receita mensal</th><th className="num">Valor médio</th><th className="num">Gasto</th><th className="num">Custo por cliente</th><th className="num">Dias até fechar</th>
               </tr></thead>
               <tbody><Linhas linhas={r.canais} /></tbody>
             </table></div>
@@ -95,8 +95,8 @@ export default async function Origem({ searchParams }: { searchParams: Promise<{
             <h2>Por campanha</h2>
             <div className="tabela"><table>
               <thead><tr>
-                <th>Campanha</th><th className="num">Leads</th><th className="num">Reunião / proposta</th><th className="num">Viraram cliente</th><th className="num">Perdidos</th>
-                <th className="num">Receita mensal</th><th className="num">Ticket médio</th><th className="num">Dias até fechar</th>
+                <th>Campanha</th><th className="num">Contatos</th><th className="num">Reunião / proposta</th><th className="num">Viraram cliente</th><th className="num">Perdidos</th>
+                <th className="num">Receita mensal</th><th className="num">Valor médio</th><th className="num">Dias até fechar</th>
               </tr></thead>
               <tbody><Linhas linhas={r.campanhas.slice(0, 20)} campanha /></tbody>
             </table></div>
@@ -104,7 +104,7 @@ export default async function Origem({ searchParams }: { searchParams: Promise<{
         )}
 
         <p className="muted">
-          Como ler: “Viraram cliente” conta os leads na etapa Fechado do ZapFlow e os já cadastrados aqui. “Receita mensal” soma as assinaturas
+          Como ler: “Viraram cliente” conta os contatos na etapa Fechado do ZapFlow e os já cadastrados aqui. “Receita mensal” soma as assinaturas
           ativas desses clientes (anual e trimestral divididas por mês); quando o fechado ainda não foi cadastrado, o valor do negócio no ZapFlow aparece
           como estimativa. O gasto vem das métricas de campanha lançadas ou importadas no Rastreamento do ZapFlow. Clientes cadastrados direto na Central,
           sem passar pelo ZapFlow, não entram neste relatório.

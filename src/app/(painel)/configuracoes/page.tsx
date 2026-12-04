@@ -51,7 +51,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
     { href: "/usuarios", titulo: "Usuários e acessos", desc: "Equipe, papéis, sistemas liberados, bloqueio e registro de acessos." },
     { href: "/sistemas", titulo: "Sistemas", desc: "Portal, Contábil e Minhas Finanças: situação, endereço e login unificado." },
     { href: "/integracoes", titulo: "Integrações e site", desc: "Conectar o site, baixar o central-config.php e sincronizar." },
-    { href: "/zapflow", titulo: "ZapFlow", desc: "Dashboard e conexão do atendimento (fica separado do escritório)." },
+    { href: "/zapflow", titulo: "ZapFlow", desc: "Painel e conexão do atendimento (fica separado do escritório)." },
     { href: "/conta", titulo: "Minha conta", desc: "Sua senha e seus dispositivos." },
   ];
 
@@ -130,7 +130,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       <Secao id="projecao" titulo="Cenários da projeção" desc="Percentuais por mês usados nos botões Pessimista, Base e Otimista da Projeção e no saldo previsto da Visão geral.">
         <form action={salvarCenarios}>
           <div className="tabela"><table>
-            <thead><tr><th>Cenário</th><th>Crescimento %</th><th>Cancelamentos (churn) %</th><th>Inadimplência %</th><th>Reajuste das despesas %</th></tr></thead>
+            <thead><tr><th>Cenário</th><th>Crescimento %</th><th>Cancelamentos %</th><th>Inadimplência %</th><th>Reajuste das despesas %</th></tr></thead>
             <tbody>
               {(Object.keys(nomesCen) as (keyof typeof nomesCen)[]).map((k) => (
                 <tr key={k}>
@@ -199,7 +199,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       <Secao id="diagnostico" titulo="Diagnóstico">
         <div className="tabela"><table><tbody>
           {diag.map(([nome, ok, det]) => (
-            <tr key={nome}><td>{nome}</td><td>{ok ? <span className="tag ok">OK</span> : <span className="tag warn">Atenção</span>}</td><td className="muted">{det}</td></tr>
+            <tr key={nome}><td>{nome}</td><td>{ok ? <span className="tag ok">Certo</span> : <span className="tag warn">Atenção</span>}</td><td className="muted">{det}</td></tr>
           ))}
         </tbody></table></div>
         <p className="muted" style={{ margin: "10px 0 0", fontSize: 12 }}>Node {process.version} · padrão de sincronização: {PADRAO.sync_intervalo_min} min</p>
