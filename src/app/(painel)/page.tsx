@@ -15,6 +15,7 @@ import { carteiraPorRegime, concentracao, equilibrio, inadimplenciaPorIdade, mov
 import { lerCache } from "@/lib/crescimento";
 import { diagnosticoFinanceiro } from "@/lib/diagnostico";
 import { pendenciasCadastro } from "@/lib/cadastro";
+import { faltasFiscais, lerFiscal, resumoNotas } from "@/lib/nfse/servico";
 import { PainelAtrasos, PainelConcentracao, PainelEquilibrio, PainelRegime } from "@/components/analise";
 
 /** "há 4 min", "há 2 h", "em 01/12". */
@@ -74,6 +75,10 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const cfg = todasConfig(db);
   const cresc = lerCache(db, "30d");
   const cadastro = pendenciasCadastro(db, cfg.horas_padrao_regime);
+  // NFS-e: só aparece depois que o CNPJ do escritório foi preenchido em Configurações › Fiscal
+  const fiscalIniciado = Boolean(lerFiscal(db).cnpj);
+  const faltaFiscal = fiscalIniciado ? faltasFiscais(db) : [];
+  const nf = resumoNotas(db);
   const rent = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct, horasPadrao: cfg.horas_padrao_regime });
   // "Precisa de atenção": o que pede ação hoje, do mais urgente ao menos
   const atencao: { chave: string; href: string; nome: string; motivo: string; valor: string; tom?: "neg" }[] = [
@@ -91,6 +96,10 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     // diagnóstico (financeiro da Central + redes/site do Painel de crescimento): só o que está "para agir"
     ...[diagnosticoFinanceiro(db), ...(cresc?.dados.diagnostico ?? [])].flatMap((a) => a.itens.filter((i) => i.status === "ruim" && a.area !== "Dados")
       .map((i, k) => ({ chave: `g${a.area}${k}`, href: "/crescimento?aba=diagnostico", nome: `${a.area} · ${i.nome}`, motivo: i.acao, valor: i.valor }))),
+    ...(nf.rejeitadas + nf.semResposta ? [{ chave: "nfse-rej", href: "/faturamento#fila", nome: "Notas fiscais",
+      motivo: `${nf.rejeitadas + nf.semResposta} nota(s) rejeitada(s) ou sem resposta${nf.ambiente === "2" ? " · ambiente de testes" : ""}`, valor: "corrigir", tom: "neg" as const }] : []),
+    ...(nf.pagasSemNota ? [{ chave: "nfse-sem", href: "/faturamento?status=paga&nota=sem", nome: "Notas fiscais",
+      motivo: `${nf.pagasSemNota} fatura(s) paga(s) sem nota`, valor: "emitir" }] : []),
     ...(errosInteg ? [{ chave: "integ", href: "/integracoes", nome: "Integrações", motivo: `${errosInteg} evento(s) com erro nas últimas 24h`, valor: "ver", tom: "neg" as const }] : []),
   ];
 
@@ -116,7 +125,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
              det="Cenário base" />
       </div>
 
-      {cadastro.length > 0 && (
+      {(cadastro.length > 0 || faltaFiscal.length > 0) && (
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="barra" style={{ marginBottom: 6 }}>
             <h2 style={{ margin: 0 }}>Completar cadastro</h2>
@@ -127,6 +136,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             {cadastro.map((i) => (
               <li key={i.chave}><Link href={i.href}><strong>{i.qtd}</strong> {i.qtd === 1 ? "cliente" : "clientes"} {i.rotulo} →</Link></li>
             ))}
+            {faltaFiscal.length > 0 && <li><Link href="/configuracoes#fiscal">Escritório: falta {faltaFiscal.join(", ")} para emitir nota →</Link></li>}
           </ul>
         </div>
       )}
