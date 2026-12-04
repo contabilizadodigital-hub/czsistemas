@@ -26,6 +26,20 @@ export type Configuracoes = {
   cor_destaque: string;           // chave de CORES_DESTAQUE
   aliquota_imposto: number;       // % do faturamento que vai para imposto (diagnóstico e simulador)
   meta_lucro_mensal: number;      // R$ de lucro por mês que você quer (0 = sem meta)
+  pix_chave: string;              // chave Pix do escritório (tela Cobrança); vazio = não mostra Pix
+  pix_nome: string;               // nome do recebedor como está no banco
+  pix_cidade: string;
+  cobranca_dias_antes: number;    // a lista de cobrança mostra o que vence nos próximos N dias
+  cobranca_modelos: ModelosCobranca;
+};
+
+/** Textos padrão da tela Cobrança (editáveis lá). */
+export type ModelosCobranca = { lembrete: string; hoje: string; atraso: string };
+
+export const MODELOS_PADRAO: ModelosCobranca = {
+  lembrete: "Olá, {nome}! Tudo bem? Passando para lembrar que a fatura de {descricao}, no valor de {valor}, vence em {vencimento}.{pix}\n\nQualquer dúvida, estou à disposição.",
+  hoje: "Olá, {nome}! Tudo bem? A fatura de {descricao}, no valor de {valor}, vence hoje ({vencimento}).{pix}\n\nSe já pagou, por favor desconsidere.",
+  atraso: "Olá, {nome}! Tudo bem? Não identificamos o pagamento da fatura de {descricao}, no valor de {valor}, que venceu em {vencimento} ({dias} dia(s) de atraso).{pix}\n\nSe já pagou, pode me enviar o comprovante? Obrigado!",
 };
 
 /** Cores de destaque (o padrão é o roxo do admin do site) (tela Configurações → Aparência). */
@@ -56,6 +70,11 @@ export const PADRAO: Configuracoes = {
   cor_destaque: "roxo",
   aliquota_imposto: 6,
   meta_lucro_mensal: 0,
+  pix_chave: "",
+  pix_nome: "",
+  pix_cidade: "",
+  cobranca_dias_antes: 3,
+  cobranca_modelos: MODELOS_PADRAO,
 };
 
 export function garantirTabela(db: DB) {

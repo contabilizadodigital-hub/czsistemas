@@ -132,6 +132,17 @@ CREATE TABLE IF NOT EXISTS auditoria (
 );
 CREATE INDEX IF NOT EXISTS idx_auditoria_data ON auditoria(criado_em);
 
+CREATE TABLE IF NOT EXISTS cobranca_contatos (
+  id INTEGER PRIMARY KEY,
+  fatura_id INTEGER NOT NULL REFERENCES faturas(id) ON DELETE CASCADE,
+  usuario_id INTEGER,
+  usuario_nome TEXT,
+  canal TEXT NOT NULL DEFAULT 'whatsapp',
+  observacao TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_cobranca_fatura ON cobranca_contatos(fatura_id);
+
 CREATE TABLE IF NOT EXISTS eventos_integracao (
   id INTEGER PRIMARY KEY,
   sistema_id INTEGER REFERENCES sistemas(id),

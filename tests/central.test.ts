@@ -324,3 +324,62 @@ test("análises: equilíbrio, atrasos, concentração, regime e reajuste", async
   assert.equal(p.abaixoDaMeta, true);       // R$ 300 / 4 h = R$ 75/h < meta R$ 100/h
   void hoje;
 });
+
+import { crc16, linkWhatsApp, listaParaCobrar, montarMensagem, pixCopiaECola, registrarContato, telefoneWhatsApp } from "../src/lib/cobranca.ts";
+import { MODELOS_PADRAO } from "../src/lib/config.ts";
+
+test("cobrança: Pix copia e cola no padrão do Banco Central", () => {
+  assert.equal(crc16("123456789"), "29B1");
+  // exemplo do manual do BR Code (sem valor)
+  assert.equal(
+    pixCopiaECola({ chave: "123e4567-e12b-12d1-a456-426655440000", nome: "Fulano de Tal", cidade: "BRASILIA" }),
+    "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D",
+  );
+  const comValor = pixCopiaECola({ chave: "12345678000199", nome: "Escritório Ação", cidade: "São Paulo", valorCentavos: 18990, txid: "FAT-12" });
+  assert.match(comValor, /540[0-9]189\.90/);
+  assert.match(comValor, /5915Escritorio Acao6009Sao Paulo/);
+  assert.match(comValor, /0505FAT12/);
+  assert.equal(comValor.slice(-4), crc16(comValor.slice(0, -4)));
+  assert.throws(() => pixCopiaECola({ chave: " ", nome: "x", cidade: "y" }));
+});
+
+test("cobrança: telefone e link do WhatsApp", () => {
+  assert.equal(telefoneWhatsApp("(11) 98765-4321"), "5511987654321");
+  assert.equal(telefoneWhatsApp("+55 11 3333-4444"), "551133334444");
+  assert.equal(telefoneWhatsApp("123"), null);
+  assert.equal(telefoneWhatsApp(null), null);
+  assert.equal(linkWhatsApp("11987654321", "Olá & tchau"), "https://wa.me/5511987654321?text=Ol%C3%A1%20%26%20tchau");
+});
+
+test("cobrança: lista o que cobrar, monta a mensagem e registra o contato só quando pedido", () => {
+  const db = novo();
+  const c = db.prepare("INSERT INTO clientes (nome, documento, telefone) VALUES ('Maria Souza', '12345678901', '11987654321')").run().lastInsertRowid;
+  const ins = db.prepare("INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento, status) VALUES (?, ?, ?, '2026-12', ?, ?, ?)");
+  ins.run(c, 1, "Honorários dez", 30000, "2026-12-01", "pendente");   // atrasada
+  ins.run(c, 1, "Avulsa", 5000, "2026-12-10", "pendente");            // vence hoje
+  ins.run(c, 1, "Futura", 7000, "2026-12-12", "pendente");            // em 2 dias
+  ins.run(c, 1, "Longe", 7000, "2026-12-30", "pendente");             // fora da janela
+  ins.run(c, 1, "Paga", 7000, "2026-12-01", "paga");                  // já paga
+  ins.run(c, 4, "ZapFlow", 7000, "2026-12-01", "pendente");           // outra área (ZapFlow)
+
+  const l = listaParaCobrar(db, "2026-12-10", 3);
+  assert.deepEqual(l.map((i) => [i.descricao, i.situacao, i.dias]), [
+    ["Honorários dez", "atraso", 9], ["Avulsa", "hoje", 0], ["Futura", "lembrete", -2],
+  ]);
+  assert.ok(l.every((i) => i.contatos === 0));
+
+  const msg = montarMensagem(MODELOS_PADRAO.atraso, l[0], "PIXCODE");
+  assert.match(msg, /^Olá, Maria!/);
+  assert.match(msg, /R\$\s?300,00/);
+  assert.match(msg, /01\/12\/2026 \(9 dia\(s\) de atraso\)/);
+  assert.match(msg, /Pix copia e cola:\nPIXCODE/);
+  assert.doesNotMatch(montarMensagem(MODELOS_PADRAO.atraso, l[0], null), /Pix/);
+  assert.match(montarMensagem("Olá, {nome}!", { ...l[0], cliente: "Padaria Pão Dourado Ltda", documento: "12345678000190" }, null), /Olá, Padaria Pão Dourado Ltda!/);
+
+  registrarContato(db, l[0].id, { id: 1, nome: "Ana" }, "whatsapp", "prometeu sexta");
+  const depois = listaParaCobrar(db, "2026-12-10", 3);
+  assert.equal(depois[0].contatos, 1);
+  assert.equal(depois[0].ultimo_por, "Ana");
+  // registrar contato não muda o status da fatura
+  assert.equal((db.prepare("SELECT status FROM faturas WHERE id = ?").get(l[0].id) as any).status, "pendente");
+});
