@@ -126,6 +126,27 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       `DROP TABLE IF EXISTS inter_credenciais`,
     ],
   },
+  {
+    id: "004-projecao",
+    descricao: "Projeção: lançamentos anuais/sazonais e saldo final do extrato importado",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS lancamentos_anuais (
+        id INTEGER PRIMARY KEY,
+        tipo TEXT NOT NULL CHECK (tipo IN ('receita','despesa')),
+        descricao TEXT NOT NULL,
+        categoria TEXT,
+        mes INTEGER NOT NULL CHECK (mes BETWEEN 1 AND 12),
+        valor_centavos INTEGER NOT NULL CHECK (valor_centavos > 0),
+        ativo INTEGER NOT NULL DEFAULT 1,
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      ...colunas("extrato_importacoes", [["saldo_centavos", "INTEGER"], ["saldo_data", "TEXT"]]).sobe,
+    ],
+    desce: [
+      ...colunas("extrato_importacoes", [["saldo_centavos", "INTEGER"], ["saldo_data", "TEXT"]]).desce,
+      `DROP TABLE IF EXISTS lancamentos_anuais`,
+    ],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
