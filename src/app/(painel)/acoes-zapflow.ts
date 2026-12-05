@@ -8,7 +8,7 @@ import { danfse } from "@/lib/nfse/servico";
 import { auditar, pode } from "@/lib/usuarios";
 import { enviarPeloZapflow, type ResultadoEnvio } from "@/lib/zapflow-envio";
 
-const ORIGENS = ["cobranca", "documentos", "risco", "reajustes", "indicacoes", "nota"] as const;
+const ORIGENS = ["cobranca", "documentos", "risco", "reajustes", "indicacoes", "nota", "oportunidades", "orcamentos"] as const;
 
 export type Anexo = { tipo: "boleto" | "danfse"; id: number };
 
