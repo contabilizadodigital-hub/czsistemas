@@ -49,7 +49,11 @@ Nenhum endpoint, campo ou código será inventado; o que não estiver claro vira
 
 ---
 
-## 2. Envio de mensagens pelo ZapFlow (em vez de abrir o WhatsApp)
+## 2. Envio de mensagens pelo ZapFlow (em vez de abrir o WhatsApp) — ✅ feito (texto)
+
+> Implementado: botão **Enviar pelo ZapFlow** em Cobrança, Documentos, Risco, Reajustes, Indicações e no menu da nota fiscal,
+> com janela de confirmação, uma mensagem por clique e chave contra envio duplicado. Rota `POST /central/enviar` no ZapFlow
+> (ver `docs/INTEGRACAO.md`). Na Cobrança, o envio registra o contato na fatura. **Falta:** anexos (passo 6).
 
 **Hoje:** Cobrança, Documentos, Risco, Reajustes e Notas montam a mensagem e o botão abre o
 WhatsApp (wa.me) com o texto pronto. A Central já lê do ZapFlow (fechados, origem, conversas para o Risco).
