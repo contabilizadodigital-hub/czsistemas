@@ -8,6 +8,8 @@ import { REGIMES } from "@/lib/analise";
 import {
   definirObrigacoesDoCliente, gerarTarefasDoMes, mudarStatus, STATUS_TAREFA, sugeridosPara, type StatusTarefa,
 } from "@/lib/obrigacoes";
+import { incluirVencimento, removerVencimento, renovarVencimento, type TipoVencimento } from "@/lib/vencimentos";
+import { auditar } from "@/lib/usuarios";
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string) => { const v = txt(f, k); return v === "" ? null : Number(v); };
@@ -104,4 +106,42 @@ export async function salvarTipo(f: FormData) {
       .run(d.sigla, d.nome, d.periodicidade, d.dia, d.mes, d.desl, d.regimes);
   }
   voltar("/obrigacoes?aba=tipos", id ? "Obrigação atualizada. Vale para as próximas tarefas geradas." : "Obrigação criada.");
+}
+
+/* ---------------- Vencimentos ---------------- */
+
+const VENC = "/obrigacoes?aba=vencimentos";
+
+export async function incluirVencimentoAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const db = getDb();
+  const cid = num(f, "cliente_id");
+  let msg = "Vencimento incluído.";
+  try {
+    const id = incluirVencimento(db, {
+      cliente_id: cid && cid > 0 ? cid : null, tipo: txt(f, "tipo") as TipoVencimento, descricao: txt(f, "descricao"),
+      orgao: txt(f, "orgao"), vence_em: txt(f, "vence_em"), observacao: txt(f, "observacao"),
+    }, u.nome);
+    auditar(db, "vencimento", { usuarioId: u.id, email: u.email, detalhe: `incluído #${id}: ${txt(f, "descricao")} (${txt(f, "vence_em")})` });
+  } catch (e) { msg = `Erro: ${(e as Error).message}`; }
+  voltar(`${VENC}${txt(f, "ver") ? `&ver=${txt(f, "ver")}` : ""}`, msg);
+}
+
+export async function renovarVencimentoAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const db = getDb();
+  let msg = "Renovação registrada: nova data de vencimento salva.";
+  try {
+    renovarVencimento(db, Number(txt(f, "id")), txt(f, "vence_em"), u.nome);
+    auditar(db, "vencimento", { usuarioId: u.id, email: u.email, detalhe: `renovado #${txt(f, "id")} até ${txt(f, "vence_em")}` });
+  } catch (e) { msg = `Erro: ${(e as Error).message}`; }
+  voltar(VENC, msg);
+}
+
+export async function removerVencimentoAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const db = getDb();
+  removerVencimento(db, Number(txt(f, "id")));
+  auditar(db, "vencimento", { usuarioId: u.id, email: u.email, detalhe: `removido #${txt(f, "id")}` });
+  voltar(VENC, "Vencimento tirado da lista.");
 }
