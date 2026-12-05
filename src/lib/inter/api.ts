@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import https from "node:https";
 
 /**
@@ -86,7 +87,11 @@ export function mensagemDoProblema(status: number, corpo: string): string {
 
 type OpcoesInter = {
   ambiente: AmbienteInter; clientId: string; clientSecret: string; transporte: Transporte; contaCorrente?: string | null; agora?: () => number;
+  /** Reaproveita o token entre cliques (o Inter limita a 5 pedidos de token por minuto). Só em memória, nunca em disco ou log. */
+  compartilharToken?: boolean;
 };
+
+const tokensEmMemoria = new Map<string, { valor: string; ate: number }>();
 
 export class InterApi {
   private token: { valor: string; ate: number } | null = null;
@@ -95,10 +100,15 @@ export class InterApi {
   constructor(o: OpcoesInter) { this.o = o; }
 
   private agora() { return this.o.agora ? this.o.agora() : Date.now(); }
+  /** Chave do token compartilhado: ambiente + Client ID + hash do segredo (troca de credencial = token novo). */
+  private get chaveToken() {
+    return `${this.o.ambiente}|${this.o.clientId}|${crypto.createHash("sha256").update(this.o.clientSecret).digest("hex")}`;
+  }
   private get base() { return HOSTS[this.o.ambiente]; }
 
   /** POST /oauth/v2/token (client_credentials). O token vale 1 hora; renovamos 1 minuto antes. */
   async obterToken(): Promise<string> {
+    if (!this.token && this.o.compartilharToken) this.token = tokensEmMemoria.get(this.chaveToken) ?? null;
     if (this.token && this.token.ate > this.agora()) return this.token.valor;
     const corpo = new URLSearchParams({
       client_id: this.o.clientId, client_secret: this.o.clientSecret, grant_type: "client_credentials", scope: ESCOPOS,
@@ -111,6 +121,7 @@ export class InterApi {
     const j = JSON.parse(r.corpo) as { access_token?: string; expires_in?: number };
     if (!j.access_token) throw new ErroInter("O Inter não devolveu o token.", r.status);
     this.token = { valor: j.access_token, ate: this.agora() + Math.max(60, Number(j.expires_in) || 3600) * 1000 - 60_000 };
+    if (this.o.compartilharToken) tokensEmMemoria.set(this.chaveToken, this.token);
     return j.access_token;
   }
 
@@ -121,6 +132,7 @@ export class InterApi {
     const conta = (this.o.contaCorrente ?? "").replace(/\D/g, "").replace(/^0+/, "");
     if (conta) cabecalhos["x-conta-corrente"] = conta;
     const r = await this.o.transporte({ metodo, url: `${this.base}/cobranca/v3${caminho}`, cabecalhos, corpo: corpo === undefined ? undefined : JSON.stringify(corpo) });
+    if (r.status === 401) { this.token = null; if (this.o.compartilharToken) tokensEmMemoria.delete(this.chaveToken); }
     if (r.status < 200 || r.status >= 300) throw new ErroInter(mensagemDoProblema(r.status, r.corpo), r.status);
     return r;
   }
@@ -143,7 +155,10 @@ export class InterApi {
   async listarPorEmissao(dataInicial: string, dataFinal: string): Promise<CobrancaInter[]> {
     const todas: CobrancaInter[] = [];
     for (let pagina = 0; pagina < 50; pagina++) {
-      const q = new URLSearchParams({ dataInicial, dataFinal, filtrarDataPor: "EMISSAO", itensPorPagina: "1000", paginaAtual: String(pagina) });
+      // nomes conforme components.parameters da especificação: paginacao.itensPorPagina e paginacao.paginaAtual
+      const q = new URLSearchParams({
+        dataInicial, dataFinal, filtrarDataPor: "EMISSAO", "paginacao.itensPorPagina": "1000", "paginacao.paginaAtual": String(pagina),
+      });
       const r = await this.chamar("GET", `/cobrancas?${q}`);
       const j = JSON.parse(r.corpo) as { cobrancas?: CobrancaInter[]; ultimaPagina?: boolean; totalPaginas?: number };
       todas.push(...(j.cobrancas ?? []));
