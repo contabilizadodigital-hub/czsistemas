@@ -21,6 +21,7 @@ import { diagnosticoFinanceiro } from "@/lib/diagnostico";
 import { pendenciasCadastro } from "@/lib/cadastro";
 import { faltasFiscais, lerFiscal, resumoNotas } from "@/lib/nfse/servico";
 import { resumoInter } from "@/lib/inter/servico";
+import { listaPropostas } from "@/lib/propostas";
 import { PainelAtrasos, PainelConcentracao, PainelEquilibrio, PainelRegime } from "@/components/analise";
 
 /** "há 4 min", "há 2 h", "em 01/12". */
@@ -54,7 +55,7 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
   const comAcao = itens.some((x) => x.acao);
   const verTodos: Record<string, string> = {
     "Cobrança": "/cobranca", "Contas vencidas": "/despesas", "Reajustes": "/analises/reajuste", "Risco de sair": "/relacionamento/risco",
-    "Hora abaixo da meta": "/analises/rentabilidade", "Caixa": "/analises/projecao", "Obrigações": "/obrigacoes", "Documentos": "/documentos", "Vencimentos": "/obrigacoes?aba=vencimentos", "Oportunidades": "/oportunidades/sugestoes", "Diagnóstico": "/marketing/crescimento?aba=diagnostico",
+    "Hora abaixo da meta": "/analises/rentabilidade", "Caixa": "/analises/projecao", "Obrigações": "/obrigacoes", "Documentos": "/documentos", "Vencimentos": "/obrigacoes?aba=vencimentos", "Oportunidades": "/oportunidades/sugestoes", "Propostas": "/oportunidades/propostas", "Diagnóstico": "/marketing/crescimento?aba=diagnostico",
   };
   return (
     <div className="card">
@@ -152,6 +153,9 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     ...(nf.pagasSemNota ? [{ tipo: "operacional" as const, grupo: "Notas fiscais", chave: "nfse-sem", href: "/faturamento?status=paga&nota=sem", nome: "Pagas sem nota",
       motivo: `${nf.pagasSemNota} fatura(s) para emitir`, valor: brl(nf.valorSemNota), impacto: nf.valorSemNota, acao: "Emitir" }] : []),
     ...itensMeuDia(db, d).map((x) => ({ ...x, tipo: "operacional" as const })),
+    ...listaPropostas(db, d).filter((p) => p.status === "aceita" && p.contrato_status !== "pendente").map((p) => ({ tipo: "operacional" as const, grupo: "Propostas",
+      chave: `prop${p.id}`, href: `/oportunidades/propostas?p=${p.id}`, nome: p.nome, motivo: p.etapa, valor: brl(p.valor_centavos), impacto: p.valor_centavos, urgencia: 1,
+      acao: "Abrir" })),
     ...onboardingsAbertos(db).map((o) => ({ tipo: "operacional" as const, grupo: "Boas-vindas", chave: `onb${o.cliente_id}`, href: `/clientes?id=${o.cliente_id}`,
       nome: o.nome, motivo: `cliente novo · ${o.feitos} de ${o.total} passos feitos`, valor: `${o.total - o.feitos} faltam`, impacto: 0, urgencia: 1, acao: "Abrir" })),
     ...(() => {
