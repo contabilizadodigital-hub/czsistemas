@@ -87,6 +87,8 @@ E `GET {url_base}/central/contato?id=&doc=&tel=`: `{ data: { id, nome, telefone,
 
 E `GET {url_base}/central/atividade`: `{ data: [{ id, documento, telefone, ultima_recebida_em, ultima_enviada_em, sem_resposta }] }`, um item por contato com mensagens: quando o cliente escreveu pela última vez, quando o escritório escreveu e quantas mensagens do escritório estão sem resposta. A Central usa em **Clientes em risco** (casa pelo lead, CPF/CNPJ ou 8 últimos dígitos do telefone). Só leitura.
 
+E `POST {url_base}/central/enviar` (a única rota que escreve): corpo `{ telefone, documento, texto, chave }`. Envia **uma** mensagem de texto pelo WhatsApp conectado ao ZapFlow e a registra na conversa do contato (procurado pelo CPF/CNPJ ou pelos 8 últimos dígitos do telefone) como enviada por "Central do Escritório". A Central só chama depois que a pessoa clica em **Enviar pelo ZapFlow** e confirma o texto na janela. `chave` é única por janela: a mesma chave em até 10 minutos responde `409` e não envia de novo. Respostas: `200 { ok, contato, provider }`, `400` (texto vazio, maior que 4096 caracteres ou telefone inválido), `409` (já enviada), `502` (o WhatsApp não confirmou o envio). Não existe envio em lote nem agendado.
+
 Para testar sem o Portal real: `npm run portal-mock` e use `http://localhost:4010` / token `teste`.
 
 ---
