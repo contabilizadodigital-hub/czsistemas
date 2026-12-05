@@ -225,7 +225,7 @@ export function MenuNota({ nota, mensagem, whatsapp, email, prazo, zap }: {
           <a href={`/nfse/${nota.id}/xml`}>Baixar XML</a>
           {nota.chave && <Copiar texto={nota.chave} rotulo="Copiar chave de acesso" />}
           {emitida && whatsapp && <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(mensagem)}`} target="_blank" rel="noopener noreferrer">Abrir mensagem no WhatsApp ↗</a>}
-          {emitida && zap && <EnviarZapflow texto={mensagem} telefone={whatsapp} zap={zap} />}
+          {emitida && zap && <EnviarZapflow texto={mensagem} telefone={whatsapp} zap={{ ...zap, anexo: { tipo: "danfse", id: nota.id, rotulo: "o DANFSe" } }} />}
           {emitida && email && <a href={`mailto:${email}?subject=${encodeURIComponent(`Nota fiscal${nota.numero ? ` nº ${nota.numero}` : ""}`)}&body=${encodeURIComponent(mensagem)}`}>Abrir e-mail</a>}
           {emitida && <Copiar texto={mensagem} rotulo="Copiar mensagem" />}
           {emitida && <button type="button" className="mini perigo" onClick={() => { setCancelar(true); setRes(null); }}>Cancelar nota…</button>}
