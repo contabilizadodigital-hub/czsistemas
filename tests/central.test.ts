@@ -1006,7 +1006,7 @@ test("migrações reversíveis: sobem uma vez e desfazem", async () => {
   const cols = () => (db.prepare(`PRAGMA table_info(clientes)`).all() as { name: string }[]).map((c) => c.name);
   assert.ok(cols().includes("municipio_ibge"));
   assert.ok(listarMigracoes(db).every((m) => m.aplicada_em));
-  assert.deepEqual(desfazerMigracao(db, "001-endereco-clientes"), ["002-nfse", "001-endereco-clientes"]); // desfaz a pedida e as posteriores
+  assert.deepEqual(desfazerMigracao(db, "001-endereco-clientes"), ["003-inter", "002-nfse", "001-endereco-clientes"]); // desfaz a pedida e as posteriores
   assert.ok(!cols().includes("cep"));
   aplicarMigracoes(db);
   assert.ok(cols().includes("cep"));

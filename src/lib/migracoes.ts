@@ -86,6 +86,46 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       `DROP TABLE IF EXISTS nfse_certificado`,
     ],
   },
+  {
+    id: "003-inter",
+    descricao: "Banco Inter: credenciais (criptografadas) e cobranças (boleto com Pix) geradas por fatura",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS inter_credenciais (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        client_id TEXT NOT NULL,
+        secret_cifrado BLOB NOT NULL,
+        cert_cifrado BLOB NOT NULL,
+        chave_cifrada BLOB NOT NULL,
+        cert_titular TEXT, cert_valido_ate TEXT,
+        enviado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE TABLE IF NOT EXISTS inter_cobrancas (
+        id INTEGER PRIMARY KEY,
+        fatura_id INTEGER NOT NULL REFERENCES faturas(id) ON DELETE CASCADE,
+        ambiente TEXT NOT NULL CHECK (ambiente IN ('sandbox','producao')),
+        codigo_solicitacao TEXT NOT NULL UNIQUE,
+        seu_numero TEXT NOT NULL,
+        situacao TEXT NOT NULL DEFAULT 'EM_PROCESSAMENTO',
+        valor_nominal_centavos INTEGER NOT NULL,
+        valor_recebido_centavos INTEGER,
+        origem_recebimento TEXT,
+        data_situacao TEXT,
+        linha_digitavel TEXT,
+        pix_copia_e_cola TEXT,
+        txid TEXT,
+        motivo_cancelamento TEXT,
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        atualizado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      // uma cobrança "viva" por fatura e ambiente: impede gerar duas vezes
+      `CREATE UNIQUE INDEX IF NOT EXISTS uq_inter_fatura_viva ON inter_cobrancas(fatura_id, ambiente)
+        WHERE situacao NOT IN ('CANCELADO','EXPIRADO','FALHA_EMISSAO')`,
+    ],
+    desce: [
+      `DROP INDEX IF EXISTS uq_inter_fatura_viva`,
+      `DROP TABLE IF EXISTS inter_cobrancas`,
+      `DROP TABLE IF EXISTS inter_credenciais`,
+    ],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
