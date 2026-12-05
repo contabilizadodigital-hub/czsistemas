@@ -12,6 +12,7 @@ import { Aviso, Tag } from "@/components/ui";
 import { gerarChaveApi, restaurarCenarios, revogarChaveApi, salvarConfiguracoes, sincronizarTudoAgora } from "../acoes-config";
 import { BarraSalvar, CampoChips } from "@/components/campos";
 import { SecaoFiscal } from "./fiscal";
+import { SecaoInter } from "./inter";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       </div>
 
       <div className="abas">
-        {[["escritorio", "Escritório"], ["financeiro", "Financeiro"], ["fiscal", "Fiscal"], ["projecao", "Projeção"], ["sincronizacao", "Sincronização"],
+        {[["escritorio", "Escritório"], ["financeiro", "Financeiro"], ["fiscal", "Fiscal"], ["inter", "Banco Inter"], ["projecao", "Projeção"], ["sincronizacao", "Sincronização"],
           ["seguranca", "Segurança"], ["api", "API do Portal"], ["backup", "Backup"], ["diagnostico", "Diagnóstico"]].map(([id, nome]) => (
           <a key={id} href={`#${id}`}>{nome}</a>
         ))}
@@ -118,6 +119,8 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       </Secao>
 
       <SecaoFiscal db={db} />
+
+      <SecaoInter db={db} />
 
       <Secao id="projecao" titulo="Cenários da projeção" desc="Percentuais por mês usados nos botões Pessimista, Base e Otimista da Projeção e no saldo previsto da Visão geral.">
         <div>
