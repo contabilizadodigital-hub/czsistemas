@@ -8,7 +8,7 @@ import { chaveApiPortal, CORES_DESTAQUE, lerConfig, PADRAO, todasConfig } from "
 import { getDb } from "@/lib/db";
 import { ssoAtivo } from "@/lib/sso";
 import { pode } from "@/lib/usuarios";
-import { Aviso, Tag } from "@/components/ui";
+import { Ajuda, Aviso, Tag } from "@/components/ui";
 import { gerarChaveApi, restaurarCenarios, revogarChaveApi, salvarConfiguracoes, sincronizarTudoAgora } from "../acoes-config";
 import { BarraSalvar, CampoChips } from "@/components/campos";
 import { SecaoFiscal } from "./fiscal";
@@ -105,6 +105,10 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           <label>Dia de vencimento padrão<input form="cfg" type="number" name="dia" min={1} max={28} defaultValue={c.dia_vencimento_padrao} style={{ width: 90 }} /></label>
           <label>Imposto sobre o faturamento (%)<input form="cfg" name="aliquota" inputMode="decimal" defaultValue={String(c.aliquota_imposto).replace(".", ",")} style={{ width: 110 }} /></label>
           <label>Meta de lucro por mês (R$)<input form="cfg" name="meta_lucro" inputMode="decimal" defaultValue={c.meta_lucro_mensal || ""} placeholder="ex.: 10000" style={{ width: 130 }} /></label>
+          <label>Reserva mínima (meses de despesa fixa) <Ajuda texto="Quanto deixar sempre em caixa. A Projeção desenha essa linha no gráfico e o Painel avisa quando o saldo previsto fica abaixo." />
+            <input form="cfg" name="reserva_meses" inputMode="decimal" defaultValue={String(c.reserva_meses).replace(".", ",")} style={{ width: 90 }} /></label>
+          <label>Retirada mensal planejada (R$) <Ajuda texto="Quanto você tira por mês (pró-labore e lucros). Entra como saída na Projeção." />
+            <input form="cfg" name="retirada" inputMode="decimal" defaultValue={c.retirada_mensal ? (c.retirada_mensal / 100).toFixed(2).replace(".", ",") : ""} placeholder="ex.: 5000" style={{ width: 130 }} /></label>
           <CampoChips name="categorias" form="cfg" rotulo="Categorias de despesa" inicial={c.categorias_despesa} />
           <fieldset style={{ flexBasis: "100%", border: 0, padding: 0, margin: 0 }}>
             <legend style={{ fontWeight: 600, marginBottom: 4 }}>Horas por mês, estimadas por regime</legend>
@@ -122,7 +126,15 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
 
       <SecaoInter db={db} />
 
-      <Secao id="projecao" titulo="Cenários da projeção" desc="Percentuais por mês usados nos botões Pessimista, Base e Otimista da Projeção e no saldo previsto da Visão geral.">
+      <Secao id="projecao" titulo="Cenários da projeção" desc="Como a Projeção monta os cenários Pessimista, Base e Otimista.">
+        <div className="linha campos" style={{ marginBottom: 12 }}>
+          <label>Base dos cenários <Ajuda texto="Histórico: crescimento, cancelamentos e inadimplência saem dos últimos 6 a 12 meses reais (precisa de 3 meses ou mais). Fixo: usa a tabela abaixo." />
+            <select form="cfg" name="projecao_modo" defaultValue={c.projecao_modo}>
+              <option value="historico">Histórico real</option><option value="manual">Valores fixos (tabela)</option>
+            </select></label>
+          <label>Variação do pessimista e do otimista (%) <Ajuda texto="No modo histórico: quanto o pessimista piora e o otimista melhora em relação ao Base. Ex.: 50% com cancelamento de 2% dá 3% no pessimista e 1% no otimista." />
+            <input form="cfg" name="projecao_variacao" type="number" min={0} max={100} defaultValue={c.projecao_variacao_pct} style={{ width: 90 }} /></label>
+        </div>
         <div>
           <div className="tabela"><table>
             <thead><tr><th>Cenário</th><th>Crescimento %</th><th>Cancelamentos %</th><th>Inadimplência %</th><th>Reajuste das despesas %</th></tr></thead>

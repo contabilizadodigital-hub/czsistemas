@@ -7,6 +7,7 @@ import { cookieSeguro, exigirPermissao } from "@/lib/auth";
 import { CORES_DESTAQUE, gravarConfig, lerConfig, limitar, novaChaveApi, PADRAO, type Cenario } from "@/lib/config";
 import { getDb, type DB } from "@/lib/db";
 import { sincronizarTodos } from "@/lib/sync-automatico";
+import { paraCentavos } from "@/lib/util";
 import { auditar } from "@/lib/usuarios";
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -41,6 +42,10 @@ function aplicarFinanceiro(db: DB, f: FormData) {
     if (v > 0) horas[r] = v;
   }
   gravarConfig(db, "horas_padrao_regime", horas);
+  gravarConfig(db, "reserva_meses", limitar(String(f.get("reserva_meses") ?? "").replace(",", "."), 0, 24, PADRAO.reserva_meses));
+  let retirada = 0;
+  try { retirada = txt(f, "retirada") ? paraCentavos(txt(f, "retirada")) : 0; } catch { retirada = lerConfig(db, "retirada_mensal"); }
+  gravarConfig(db, "retirada_mensal", Math.max(0, Math.min(100_000_000, retirada)));
   gravarConfig(db, "meta_lucro_mensal", Math.round(limitar(String(f.get("meta_lucro") ?? "").replace(/\./g, "").replace(",", "."), 0, 10_000_000, 0)));
 }
 
@@ -53,6 +58,8 @@ function aplicarCenarios(db: DB, f: FormData) {
     reajusteDespesas: limitar(f.get(`${nome}_reajuste`), -10, 20, atual[nome].reajusteDespesas),
   });
   gravarConfig(db, "cenarios", { pessimista: ler("pessimista"), base: ler("base"), otimista: ler("otimista") });
+  gravarConfig(db, "projecao_modo", txt(f, "projecao_modo") === "manual" ? "manual" : "historico");
+  gravarConfig(db, "projecao_variacao_pct", Math.round(limitar(f.get("projecao_variacao"), 0, 100, PADRAO.projecao_variacao_pct)));
 }
 
 export async function restaurarCenarios() {
