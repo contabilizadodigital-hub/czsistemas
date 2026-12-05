@@ -5,6 +5,7 @@ import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { alvoDe, candidatos, confianca, contagem, lancamentos, sugestaoDespesa, ultimasImportacoes } from "@/lib/conciliacao";
 import { lerConfig } from "@/lib/config";
+import { resumoInter } from "@/lib/inter/servico";
 import { pode, temEquipe } from "@/lib/usuarios";
 import { brl, dataBR } from "@/lib/util";
 import { Aviso, Kpi } from "@/components/ui";
@@ -38,6 +39,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
   }) : [];
   const altas = comSugestao.filter((x) => x.conf === "alta").length;
   const imps = ultimasImportacoes(db);
+  const inter = resumoInter(db);
   const aLancar = editar && aba === "pendente" && sp.lancar ? comSugestao.find((x) => String(x.l.id) === sp.lancar && x.l.valor_centavos < 0)?.l : undefined;
   const categorias = aLancar ? lerConfig(db, "categorias_despesa") : [];
   const sug = aLancar ? sugestaoDespesa(aLancar, categorias) : null;
@@ -57,6 +59,13 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
         pela data e pelo nome ou CPF/CNPJ que aparece no extrato.
       </p>
       <Aviso msg={sp.msg} />
+      {inter.confirmados.length > 0 && (
+        <div className="aviso" role="status" style={{ marginBottom: 16 }}>
+          O Banco Inter já confirmou {inter.confirmados.length} pagamento(s) de boleto/Pix
+          ({brl(inter.confirmados.reduce((t, x) => t + x.valor_centavos, 0))}). Dê a baixa por lá, com a data e a forma vindas do banco:{" "}
+          <Link href="/faturamento#inter">ver no Faturamento</Link>. Depois, ao importar o extrato, o crédito aparece aqui ligado à fatura já paga.
+        </div>
+      )}
 
       <div className="grid kpis">
         <Kpi rot="A conciliar" val={String(cont.pendente.n)} det={`${brl(cont.pendente.entradas)} em entradas · ${brl(cont.pendente.saidas)} em saídas`} />
