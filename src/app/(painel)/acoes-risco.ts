@@ -8,8 +8,8 @@ import { marcarTudoCerto, registrarConversa, voltarParaLista } from "@/lib/risco
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 function voltar(f: FormData, msg: string): never {
-  revalidatePath("/risco");
-  const v = txt(f, "voltar").startsWith("/risco") ? txt(f, "voltar") : "/risco";
+  revalidatePath("/relacionamento/risco");
+  const v = txt(f, "voltar").startsWith("/relacionamento/risco") ? txt(f, "voltar") : "/relacionamento/risco";
   redirect(`${v}${v.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`);
 }
 
