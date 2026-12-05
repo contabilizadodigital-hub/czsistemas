@@ -1,4 +1,4 @@
-# Próximos passos (só plano — nada disto está implementado)
+# Próximos passos
 
 Regra que vale para tudo abaixo: **a Central sugere e prepara; você confere e clica.**
 Nada é enviado, baixado, emitido ou cancelado sozinho. Toda automação nova precisa de confirmação explícita
@@ -9,7 +9,16 @@ Nenhum endpoint, campo ou código será inventado; o que não estiver claro vira
 
 ---
 
-## 1. Baixa de pagamento com confirmação do banco (gateway / Pix / webhook)
+## 1. Baixa de pagamento com confirmação do banco — ✅ feito (Banco Inter)
+
+> Implementado com a API Cobrança (Boleto com Pix) v3 do **Banco Inter**, seguindo a especificação oficial em `docs/inter/`.
+> Em Configurações › Banco Inter: Client ID, Client Secret, certificado (.crt) e chave (.key) da integração, guardados
+> criptografados; começa no **sandbox** e só você troca para produção (com confirmação). No Faturamento, menu ⋯ da fatura:
+> **Gerar boleto com Pix no Inter** (com confirmação), copiar Pix/linha digitável, PDF e cancelar. O botão
+> **Buscar pagamentos no Inter** consulta o banco e mostra "Pagos no Banco Inter" com **Dar baixa** (data e forma vindas do banco);
+> valor recebido menor que a fatura aparece como divergência, sem baixa de um clique. Também aparece no Painel.
+> **Sem webhook, de propósito:** o webhook do Inter exige um servidor HTTPS público, e a Central roda no seu computador.
+
 
 **Hoje:** a Cobrança gera o "Pix copia e cola" estático (BR Code) e você dá a baixa à mão
 (Faturamento ou Conciliação bancária com o extrato OFX/CSV).
