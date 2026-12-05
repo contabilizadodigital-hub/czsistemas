@@ -106,7 +106,7 @@ registerDocTemplateRoutes(app, { callBYOK });
 
 // --- Financeiro 3.0 (Núcleo Unificado, Contratos, Projetos, Telemetria IA & Conciliação) ---
 registerFinanceV3Routes(app);
-registerCentralBridgeRoutes(app);
+registerCentralBridgeRoutes(app, { enviar: (tel, texto) => sendWhatsAppText(tel, texto) });
 
 // --- Catálogo 3.0 (Produtos/Serviços, Composição, Estoque, Fornecedores & Reposição) ---
 registerCatalogV3Routes(app);
