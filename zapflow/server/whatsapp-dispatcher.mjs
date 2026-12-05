@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { getSetting } from './db.mjs';
 import { getDecryptedConnectionConfig } from './garimpo-system.mjs';
-import { sendWhatsAppText as sendBaileysText, getWhatsAppStatus } from './baileys.mjs';
+import { sendWhatsAppText as sendBaileysText, sendWhatsAppDocument as sendBaileysDocument, getWhatsAppStatus } from './baileys.mjs';
 
 function cleanDigits(phone) {
   return String(phone || '').replace(/\D/g, '');
@@ -149,7 +149,20 @@ export async function sendWhatsAppTextUnified(phone, text) {
 
   // Fallback: Baileys local (não oficial)
   const res = await sendBaileysText(phone, text);
-  return { ...res, provider: 'baileys', official: false };
+  return { ...res, sent: !!res.sentViaWhatsApp, provider: 'baileys', official: false };
+}
+
+/**
+ * Envia um documento (PDF) com legenda. Por enquanto só pelo WhatsApp conectado por QR (Baileys),
+ * o único provedor cujo formato de envio de arquivo está conferido no código (tipos do Baileys).
+ */
+export async function sendWhatsAppDocumentUnified(phone, buffer, opcoes = {}) {
+  const provider = getActiveWhatsAppProvider();
+  if (provider !== 'baileys') {
+    return { sent: false, provider, reason: 'Envio de arquivo pela Central só funciona com o WhatsApp conectado por QR Code no ZapFlow.' };
+  }
+  const res = await sendBaileysDocument(phone, buffer, opcoes);
+  return { ...res, sent: !!res.sentViaWhatsApp, provider: 'baileys', official: false };
 }
 
 export function getWhatsAppStatusUnified() {
