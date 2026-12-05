@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
@@ -114,7 +115,7 @@ function Painel({ c, editar, voltar, fechar, hojeISO }: { c: ClienteRisco; edita
         <Link className="btn sec" href={fechar}>Fechar</Link>
       </div>
       <p className="muted" style={{ marginTop: 0 }}>Uma mensagem de relacionamento (sem falar de cobrança) costuma abrir a conversa. Ajuste o texto ao caso.</p>
-      <PedidoTexto inicial={mensagemContato(c)} telefone={telefoneWhatsApp(c.telefone)} />
+      <PedidoTexto inicial={mensagemContato(c)} telefone={telefoneWhatsApp(c.telefone)} zap={sistemaZapflow(getDb()) ? { origem: "risco", nome: c.nome, clienteId: c.id, documento: c.documento } : null} />
       {editar && (
         <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 14 }}>
           <form action={registrarConversaRisco} className="campo" style={{ gap: 8 }}>

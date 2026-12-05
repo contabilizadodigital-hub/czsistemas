@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { pode } from "@/lib/usuarios";
@@ -23,6 +24,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
   const sp = await searchParams;
   const comp = sp.competencia || mesAtual();
   const db = getDb();
+  const zapOn = Boolean(sistemaZapflow(db));
   const d = hoje();
   const sistemas = db.prepare(`SELECT id, nome, cor FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string; cor: string }[];
   const clientes = db.prepare(`SELECT id, nome FROM clientes WHERE ativo = 1 AND ${naAreaOuGeral("escritorio", "sistema_origem_id")} ORDER BY nome`).all() as { id: number; nome: string }[];
@@ -148,7 +150,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
                   <td>{dataBR(f.vencimento)}</td>
                   <td><Tag s={st} />{f.pago_em && <div className="muted">{dataBR(f.pago_em)}{f.forma_pagamento ? ` · ${f.forma_pagamento}` : ""}</div>}</td>
                   <td className="num">{brl(f.valor_centavos)}</td>
-                  {nfse && <td><CelulaNota f={f} n={notas.get(f.id) ?? null} editar={editar} modelo={fiscal.modelo_envio} /></td>}
+                  {nfse && <td><CelulaNota f={f} n={notas.get(f.id) ?? null} editar={editar} modelo={fiscal.modelo_envio} zapOn={zapOn} /></td>}
                   <td>
 {editar && (<>
                     <div className="acoes">
@@ -212,7 +214,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
 }
 
 /** Coluna "Nota": situação, número, ações e o motivo da rejeição em português. */
-function CelulaNota({ f, n, editar, modelo }: { f: Record<string, any>; n: Nota | null; editar: boolean; modelo: string }) {
+function CelulaNota({ f, n, editar, modelo, zapOn = false }: { f: Record<string, any>; n: Nota | null; editar: boolean; modelo: string; zapOn?: boolean }) {
   const viva = n && n.status !== "cancelada" ? n : null;
   const podeMarcar = editar && f.status !== "cancelada" && (!viva || ["rejeitada", "erro"].includes(viva.status));
   const erros = n && ["rejeitada", "erro"].includes(n.status) ? errosDaNota(n).map(ondeCorrigir) : [];
@@ -227,6 +229,7 @@ function CelulaNota({ f, n, editar, modelo }: { f: Record<string, any>; n: Nota 
             nota={{ id: n.id, chave: n.chave_acesso, numero: n.numero_nfse, status: n.status }}
             mensagem={mensagemEnvio(modelo, { cliente_nome: f.cliente, numero_nfse: n.numero_nfse, numero_dps: n.numero_dps, competencia: f.competencia, valor_centavos: n.valor_centavos, chave_acesso: n.chave_acesso })}
             whatsapp={telefoneWhatsApp(f.telefone)} email={f.email} prazo={TEXTO_PRAZO_CANCELAMENTO}
+            zap={zapOn ? { origem: "nota", nome: f.cliente, clienteId: f.cliente_id } : null}
           />
         )}
         {editar && f.status !== "cancelada" && !viva && <BotaoEmitir faturaId={f.id} classe={f.status === "paga" ? "mini" : "mini sec"} />}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sistemaZapflow } from "@/lib/fechados";
 import { CampoMes } from "@/components/campos";
 import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
@@ -152,7 +153,7 @@ function Painel({ l, sp, cfg, editar, voltar, fechar, hojeISO }: {
         <span className="muted">{pct >= 0 ? "+" : ""}{pct.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% · {pct >= 0 ? "+" : "−"}{brl(Math.abs(novo - l.valor))} por {l.ciclo === "mensal" ? "mês" : l.ciclo === "anual" ? "ano" : "trimestre"}</span>
       </form>
 
-      <PedidoTexto key={texto} inicial={texto} telefone={telefoneWhatsApp(l.telefone)} />
+      <PedidoTexto key={texto} inicial={texto} telefone={telefoneWhatsApp(l.telefone)} zap={sistemaZapflow(getDb()) ? { origem: "reajustes", nome: l.cliente, clienteId: l.cliente_id } : null} />
 
       {editar && (<>
         <div className="barra" style={{ marginTop: 14, marginBottom: 0, alignItems: "flex-end" }}>

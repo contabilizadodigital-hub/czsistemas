@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { todasConfig } from "@/lib/config";
@@ -173,7 +174,7 @@ function Pedido({ c, mes, prazoDia, modelo, editar, voltar, fechar }: { c: Clien
         </div>
         <Link className="btn sec" href={fechar}>Fechar</Link>
       </div>
-      <PedidoTexto key={texto} inicial={texto} telefone={telefoneWhatsApp(c.telefone)} />
+      <PedidoTexto key={texto} inicial={texto} telefone={telefoneWhatsApp(c.telefone)} zap={sistemaZapflow(getDb()) ? { origem: "documentos", nome: c.nome, clienteId: c.cliente_id, documento: c.documento } : null} />
       {editar && (
         <form action={registrarPedidoDocs} className="linha" style={{ marginTop: 12 }}>
           <input type="hidden" name="cliente_id" value={c.cliente_id} /><input type="hidden" name="mes" value={mes} /><input type="hidden" name="voltar" value={voltar} />

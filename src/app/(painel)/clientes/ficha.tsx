@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sistemaZapflow } from "@/lib/fechados";
 import { indicacoesDoCliente } from "@/lib/indicacoes";
 import { getDb } from "@/lib/db";
 import { lerConfig, todasConfig } from "@/lib/config";
@@ -357,7 +358,8 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                     <td>{["emitida", "cancelada"].includes(n.status) && (
                       <MenuNota nota={{ id: n.id, chave: n.chave_acesso, numero: n.numero_nfse, status: n.status }}
                         mensagem={mensagemEnvio(fiscal.modelo_envio, { cliente_nome: c.nome, numero_nfse: n.numero_nfse, numero_dps: n.numero_dps, competencia: n.competencia, valor_centavos: n.valor_centavos, chave_acesso: n.chave_acesso })}
-                        whatsapp={wa} email={c.email} prazo={TEXTO_PRAZO_CANCELAMENTO} />
+                        whatsapp={wa} email={c.email} prazo={TEXTO_PRAZO_CANCELAMENTO}
+                        zap={sistemaZapflow(db) ? { origem: "nota", nome: c.nome, clienteId: c.id, documento: c.documento } : null} />
                     )}</td>
                   </tr>
                 ))}
