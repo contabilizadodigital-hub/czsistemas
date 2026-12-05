@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { infoCredenciaisInter, resumoInter } from "@/lib/inter/servico";
 import { BotaoConfirmar } from "@/components/acoes";
 import { headers } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
@@ -94,6 +95,26 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
           <Link className="btn sec" href="/integracoes?sistema=nfse">Ver registro da NFS-e</Link>
         </div>
       </div>
+
+      {(() => {
+        const ri = resumoInter(db);
+        const cred = infoCredenciaisInter(db);
+        return (
+          <div className="card" style={{ marginBottom: 16, borderLeft: "4px solid var(--primary)" }}>
+            <div className="barra"><h2 style={{ margin: 0 }}>Banco Inter — boleto com Pix</h2>
+              {ri.configurado ? <span className="tag ok">Conectado</span> : <span className="tag warn">Não configurado</span>}</div>
+            <p className="muted" style={{ marginTop: 0 }}>
+              Gera o boleto com Pix da fatura no Inter e mostra os pagamentos que o banco confirmou; a baixa é um clique seu.
+              Ambiente: <strong>{ri.ambiente === "producao" ? "Produção" : "Sandbox (testes)"}</strong>.
+              {cred?.validoAte && <> Certificado válido até {cred.validoAte.split("-").reverse().join("/")}.</>}
+            </p>
+            {ri.confirmados.length > 0 && <p style={{ margin: "0 0 8px" }}><span className="tag warn">{ri.confirmados.length} pagamento(s) para dar baixa</span> <Link href="/faturamento#inter">ver no Faturamento</Link></p>}
+            <div className="acoes">
+              <Link className="btn" href="/configuracoes#inter">{ri.configurado ? "Configurações do Inter" : "Configurar"}</Link>
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>API da Central (para a área do cliente e o admin do Portal)</h2>

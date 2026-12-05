@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { cobrancasPorFatura, confirmadosPeloBanco, infoCredenciaisInter, lerInter, NOME_SITUACAO } from "@/lib/inter/servico";
+import { buscarPagamentosInter, cancelarCobrancaInterAcao, darBaixaInterAcao, gerarCobrancaInterAcao } from "../acoes-inter";
+import { BotaoConfirmar } from "@/components/acoes";
+import { Copiar } from "@/components/cobranca";
 import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -52,6 +56,11 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
       JOIN faturas f ON f.id = n.fatura_id JOIN clientes c ON c.id = f.cliente_id
       WHERE n.ambiente = ? AND n.status IN ('rejeitada','erro') ORDER BY f.competencia`).all(fiscal.ambiente) as { fatura_id: number; competencia: string; cliente: string; status: string }[] : [];
   const fila = nfse ? filaParaEmitir(db) : [];
+  // Banco Inter: aparece depois que as credenciais foram enviadas em Configurações › Banco Inter
+  const inter = Boolean(infoCredenciaisInter(db));
+  const interSandbox = lerInter(db).ambiente === "sandbox";
+  const cobInter = inter ? cobrancasPorFatura(db, todas.map((f) => f.id)) : new Map();
+  const confirmados = inter ? confirmadosPeloBanco(db) : [];
 
   const tot = (fn: (f: Record<string, any>) => boolean) => faturas.filter(fn).reduce((t, f) => t + f.valor_centavos, 0);
   const ativas = (f: Record<string, any>) => f.status !== "cancelada";
@@ -113,6 +122,40 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
       )}
       {nfse && editar && <form id="notas" />}
 
+      {inter && (
+        <div className="card" id="inter" style={{ marginBottom: 16 }}>
+          <div className="barra" style={{ marginBottom: confirmados.length ? 8 : 0 }}>
+            <div>
+              <h2 style={{ marginBottom: 2 }}>Banco Inter{interSandbox && <span className="tag warn" style={{ marginLeft: 8 }}>sandbox</span>}</h2>
+              <p className="muted" style={{ margin: 0 }}>
+                {confirmados.length ? `${confirmados.length} pagamento(s) confirmado(s) pelo banco esperando a sua baixa.` : "Busque os pagamentos para ver o que o banco já confirmou."}
+              </p>
+            </div>
+            <form action={buscarPagamentosInter}><input type="hidden" name="voltar" value={voltar} /><button className="sec" type="submit">Buscar pagamentos no Inter</button></form>
+          </div>
+          {confirmados.length > 0 && (
+            <div className="tabela"><table>
+              <thead><tr><th>Cliente</th><th>Fatura</th><th>Pago em</th><th className="num">Fatura</th><th className="num">Recebido</th><th></th></tr></thead>
+              <tbody>
+                {confirmados.map((x) => (
+                  <tr key={x.fatura_id}>
+                    <td><Link href={`/clientes?id=${x.cliente_id}`}>{x.cliente}</Link></td>
+                    <td>{x.descricao}<div className="muted">{nomeMes(x.competencia)} · venc. {dataBR(x.vencimento)}</div></td>
+                    <td>{x.data_pagamento ? dataBR(x.data_pagamento) : "—"}<div className="muted">{x.origem === "PIX" ? "Pix" : x.origem === "BOLETO" ? "Boleto" : ""}</div></td>
+                    <td className="num">{brl(x.valor_centavos)}</td>
+                    <td className={`num ${x.divergente ? "neg" : ""}`}>{x.recebido_centavos !== null ? brl(x.recebido_centavos) : "—"}</td>
+                    <td>{editar && (x.divergente
+                      ? <span className="muted">valor menor: confira antes de dar baixa</span>
+                      : <form action={darBaixaInterAcao}><input type="hidden" name="id" value={x.fatura_id} /><input type="hidden" name="voltar" value={voltar} />
+                          <button className="mini" type="submit">Dar baixa</button></form>)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          )}
+        </div>
+      )}
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
           <div className="abas" style={{ margin: 0 }}>
@@ -148,7 +191,8 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
                   <td><span className="dot" style={{ background: f.cor }} />{f.sistema.split(" (")[0]}</td>
                   <td>{f.descricao}{f.externo_id && <div className="muted">ext. #{f.externo_id}</div>}</td>
                   <td>{dataBR(f.vencimento)}</td>
-                  <td><Tag s={st} />{f.pago_em && <div className="muted">{dataBR(f.pago_em)}{f.forma_pagamento ? ` · ${f.forma_pagamento}` : ""}</div>}</td>
+                  <td><Tag s={st} />{f.pago_em && <div className="muted">{dataBR(f.pago_em)}{f.forma_pagamento ? ` · ${f.forma_pagamento}` : ""}</div>}
+                    {cobInter.get(f.id) && <div className="muted">Inter: {NOME_SITUACAO[cobInter.get(f.id)!.situacao as keyof typeof NOME_SITUACAO]}</div>}</td>
                   <td className="num">{brl(f.valor_centavos)}</td>
                   {nfse && <td><CelulaNota f={f} n={notas.get(f.id) ?? null} editar={editar} modelo={fiscal.modelo_envio} zapOn={zapOn} /></td>}
                   <td>
@@ -162,6 +206,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
                         </AcaoStatus>
                       </>}
                       <MenuMais rotulo={`Mais ações da fatura de ${f.cliente}`}>
+                        {inter && f.status === "pendente" && <MenuInter f={f} c={cobInter.get(f.id) ?? null} voltar={voltar} />}
                         {f.status === "pendente" && (
                           <AcaoStatus action={acaoStatus} id={f.id} status="cancelada" rotulo="Cancelar fatura…" voltar={voltar} classe="mini perigo"
                             confirmar={{ titulo: "Cancelar fatura", botao: "Cancelar fatura",
@@ -237,5 +282,34 @@ function CelulaNota({ f, n, editar, modelo, zapOn = false }: { f: Record<string,
       </div>
       {erros.length > 0 && <ListaErros erros={erros} clienteId={f.cliente_id} />}
     </div>
+  );
+}
+
+/** Itens do Inter no menu ⋯ da fatura: gerar (com confirmação), copiar Pix/linha, PDF e cancelar (com confirmação). */
+function MenuInter({ f, c, voltar }: { f: Record<string, any>; c: { situacao: string; pix_copia_e_cola: string | null; linha_digitavel: string | null } | null; voltar: string }) {
+  const viva = c && !["CANCELADO", "EXPIRADO", "FALHA_EMISSAO"].includes(c.situacao);
+  if (!viva) {
+    return (
+      <form action={gerarCobrancaInterAcao}>
+        <input type="hidden" name="id" value={f.id} /><input type="hidden" name="voltar" value={voltar} />
+        <BotaoConfirmar rotulo="Gerar boleto com Pix no Inter…" classe="mini sec" perigo={false} titulo="Gerar boleto com Pix no Inter" confirmar="Gerar"
+          texto={<>Vai criar no Banco Inter um boleto com Pix de <strong>{brl(f.valor_centavos)}</strong> para <strong>{f.cliente}</strong>,
+            com vencimento em {dataBR(f.vencimento)}. Nada é enviado ao cliente: você copia o Pix ou baixa o PDF e manda.</>} />
+      </form>
+    );
+  }
+  return (
+    <>
+      {c.pix_copia_e_cola && <Copiar texto={c.pix_copia_e_cola} rotulo="Copiar Pix do Inter" />}
+      {c.linha_digitavel && <Copiar texto={c.linha_digitavel} rotulo="Copiar linha digitável" />}
+      {c.situacao !== "EM_PROCESSAMENTO" && <a href={`/inter/${f.id}/pdf`} target="_blank" rel="noopener noreferrer">Baixar boleto (PDF)</a>}
+      {!["RECEBIDO", "MARCADO_RECEBIDO"].includes(c.situacao) && (
+        <form action={cancelarCobrancaInterAcao}>
+          <input type="hidden" name="id" value={f.id} /><input type="hidden" name="voltar" value={voltar} />
+          <BotaoConfirmar rotulo="Cancelar no Inter…" titulo="Cancelar a cobrança no Inter" confirmar="Cancelar no Inter"
+            texto={<>O boleto e o Pix de <strong>{f.cliente}</strong> deixam de valer no banco. A fatura continua pendente na Central.</>} />
+        </form>
+      )}
+    </>
   );
 }
