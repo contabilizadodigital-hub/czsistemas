@@ -124,6 +124,8 @@ input, select, textarea { font: 12.5px var(--fonte); color: var(--forte); backgr
 input::placeholder, textarea::placeholder { color: #4A5468; }
 input:focus, select:focus, textarea:focus { border-color: #6366f1; box-shadow: 0 0 0 4px rgba(108,99,255,.15); }
 input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
+/* o atributo hidden sempre esconde, mesmo em elementos com display próprio (ex.: o botão de envio do BotaoConfirmar) */
+[hidden] { display: none !important; }
 button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 16px; border-radius: 8px;
   font: 700 13px var(--fonte); cursor: pointer; border: 1px solid #5558e8; background: #5558e8; color: #fff; text-decoration: none;
   transition: transform .15s, background .2s, border-color .2s, color .2s; }
