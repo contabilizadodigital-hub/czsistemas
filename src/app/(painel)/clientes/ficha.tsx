@@ -18,6 +18,8 @@ import { FALTAS, faltasDoCliente, type ClienteCadastro } from "@/lib/cadastro";
 import { novaAssinatura, salvarCliente, salvarDescricaoAssinatura, statusAssinatura } from "../acoes";
 import { MenuNota } from "@/components/nfse";
 import { MenuMais } from "@/components/acoes";
+import { onboardingDoCliente } from "@/lib/vendas";
+import { marcarOnboardingAcao } from "../acoes-vendas";
 import { lerFiscal, mensagemEnvio, NOME_STATUS, notasDoCliente, TEXTO_PRAZO_CANCELAMENTO } from "@/lib/nfse/servico";
 import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
 
@@ -46,6 +48,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   const editarCad = pode(u, "cadastros.editar");
   const verObr = pode(u, "obrigacoes.ver");
   const d = hoje();
+  const onb = onboardingDoCliente(db, id);
   const fin = verFin ? resumoFinanceiro(db, c.id, d) : null;
   const obr = verObr ? obrigacoesDoCliente(db, c.id) : null;
   const zap = await contatoNoZapflow(db, { id: c.id, documento: c.documento, telefone: c.telefone });
@@ -154,6 +157,26 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
 
       <div className="grid duas" style={{ marginBottom: 16, alignItems: "start" }}>
         <div className="grid" style={{ gap: 12 }}>
+          {onb.itens.length > 0 && !onb.concluido && (
+            <div className="card">
+              <div className="barra" style={{ marginBottom: 6 }}>
+                <h2 style={{ margin: 0 }}>Boas-vindas</h2>
+                <span className="muted">{onb.feitos} de {onb.itens.length}</span>
+              </div>
+              <ul className="lista-cadastro" style={{ listStyle: "none", paddingLeft: 0 }}>
+                {onb.itens.map((i) => (
+                  <li key={i.id}>
+                    <form action={marcarOnboardingAcao} className="linha">
+                      <input type="hidden" name="id" value={i.id} /><input type="hidden" name="feito" value={i.feito_em ? "0" : "1"} />
+                      <input type="hidden" name="voltar" value={`/clientes?id=${c.id}`} />
+                      <button type="submit" className={`mini ${i.feito_em ? "" : "sec"}`} aria-label={`${i.feito_em ? "Desmarcar" : "Marcar"}: ${i.item}`}>{i.feito_em ? "✓" : "○"}</button>
+                      <span className={i.feito_em ? "muted" : ""} style={i.feito_em ? { textDecoration: "line-through" } : undefined}>{i.item}</span>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {obr && (
             <div className="card">
               <div className="barra" style={{ marginBottom: 6 }}>
