@@ -94,6 +94,8 @@ mensagem, para **aquele** contato, só quando você clica — e registra o conta
 
 ## 3. Pendências que já existem (NFS-e)
 
+> Passo a passo do teste real de tudo que falta em `docs/homologacao/`.
+
 - [ ] Teste em **produção restrita** com o certificado A1 real.
 - [ ] Confirmar, com a resposta real da SEFIN Nacional, os nomes das propriedades do JSON de retorno
       e o caminho do DANFSe (PDF). Ajustar só depois de ver a resposta oficial.
