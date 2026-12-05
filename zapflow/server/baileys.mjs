@@ -167,6 +167,20 @@ export async function sendWhatsAppText(phone, text) {
   }
 }
 
+/** Envia um documento (ex.: PDF) com legenda. Campos conforme AnyMediaMessageContent do Baileys: document, mimetype, fileName, caption. */
+export async function sendWhatsAppDocument(phone, buffer, { fileName = 'documento.pdf', mimetype = 'application/pdf', caption = '' } = {}) {
+  const clean = String(phone || '').replace(/\D/g, '');
+  if (!sock || status !== 'connected') {
+    return { sentViaWhatsApp: false, reason: 'WhatsApp não conectado.' };
+  }
+  try {
+    await sock.sendMessage(`${clean}@s.whatsapp.net`, { document: buffer, mimetype, fileName, caption: caption || undefined });
+    return { sentViaWhatsApp: true };
+  } catch (err) {
+    return { sentViaWhatsApp: false, reason: err.message };
+  }
+}
+
 export async function sendWhatsAppAudio(phone, filePath) {
   const clean = String(phone || '').replace(/\D/g, '');
   if (!sock || status !== 'connected') {

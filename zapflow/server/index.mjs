@@ -24,6 +24,7 @@ import { NICHE_PACKS, queryDataJudProcess, auditLeadWebsite, runNutriAssessment 
 import { connectWhatsApp, disconnectWhatsApp, sendWhatsAppAudio } from './baileys.mjs';
 import {
   sendWhatsAppTextUnified as sendWhatsAppText,
+  sendWhatsAppDocumentUnified,
   getWhatsAppStatusUnified as getWhatsAppStatus,
   registerWhatsAppWebhookRoutes,
 } from './whatsapp-dispatcher.mjs';
@@ -106,7 +107,10 @@ registerDocTemplateRoutes(app, { callBYOK });
 
 // --- Financeiro 3.0 (Núcleo Unificado, Contratos, Projetos, Telemetria IA & Conciliação) ---
 registerFinanceV3Routes(app);
-registerCentralBridgeRoutes(app, { enviar: (tel, texto) => sendWhatsAppText(tel, texto) });
+registerCentralBridgeRoutes(app, {
+  enviar: (tel, texto) => sendWhatsAppText(tel, texto),
+  enviarArquivo: (tel, buf, opcoes) => sendWhatsAppDocumentUnified(tel, buf, opcoes),
+});
 
 // --- Catálogo 3.0 (Produtos/Serviços, Composição, Estoque, Fornecedores & Reposição) ---
 registerCatalogV3Routes(app);
