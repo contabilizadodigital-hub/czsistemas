@@ -4,6 +4,8 @@ import { avaliarRisco } from "@/lib/risco";
 import { getDb } from "@/lib/db";
 import { historico, resumoDoMes, type Sistema } from "@/lib/financeiro";
 import { resumoProjecao } from "@/lib/projecao";
+import { itensMeuDia } from "@/lib/meu-dia";
+import { diasAte } from "@/lib/vencimentos";
 import { lerConfig, todasConfig } from "@/lib/config";
 import { brl, dataBR, hoje, mesAtual, nomeMes } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
@@ -34,6 +36,7 @@ function desde(iso: string) {
 type ItemAtencao = {
   tipo: "operacional" | "gestao"; grupo: string; chave: string; href: string; nome: string; motivo: string;
   valor: string; /** centavos, para ordenar */ impacto: number; tom?: "neg";
+  /** dias até o prazo (negativo = atrasado): o mais urgente vem primeiro */ urgencia?: number; /** botão de ação direta */ acao?: string;
 };
 
 /** Itens agrupados por assunto; grupos e itens do maior para o menor valor em R$. */
@@ -41,12 +44,16 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
   const grupos = new Map<string, ItemAtencao[]>();
   for (const x of itens) grupos.set(x.grupo, [...(grupos.get(x.grupo) ?? []), x]);
   const ordem = [...grupos.entries()]
-    .map(([nome, lista]) => ({ nome, lista: lista.sort((p, q) => q.impacto - p.impacto), total: lista.reduce((t, x) => t + x.impacto, 0) }))
-    .sort((p, q) => q.total - p.total);
+    .map(([nome, lista]) => ({
+      nome, lista: lista.sort((p, q) => (p.urgencia ?? 0) - (q.urgencia ?? 0) || q.impacto - p.impacto),
+      total: lista.reduce((t, x) => t + x.impacto, 0), urgencia: Math.min(...lista.map((x) => x.urgencia ?? 0)),
+    }))
+    .sort((p, q) => p.urgencia - q.urgencia || q.total - p.total);
   const POR_GRUPO = 4;
+  const comAcao = itens.some((x) => x.acao);
   const verTodos: Record<string, string> = {
     "Cobrança": "/cobranca", "Contas vencidas": "/despesas", "Reajustes": "/analises/reajuste", "Risco de sair": "/relacionamento/risco",
-    "Hora abaixo da meta": "/analises/rentabilidade", "Caixa": "/analises/projecao", "Diagnóstico": "/marketing/crescimento?aba=diagnostico",
+    "Hora abaixo da meta": "/analises/rentabilidade", "Caixa": "/analises/projecao", "Obrigações": "/obrigacoes", "Documentos": "/documentos", "Vencimentos": "/obrigacoes?aba=vencimentos", "Diagnóstico": "/marketing/crescimento?aba=diagnostico",
   };
   return (
     <div className="card">
@@ -58,17 +65,18 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
             <tbody key={g.nome} className="grupo-atencao">
               <tr className="grupo-cab">
                 <th colSpan={2}>{g.nome} <span className="muted">· {g.lista.length}</span></th>
-                <th className="num">{g.total > 0 ? brl(g.total) : ""}</th>
+                <th className="num">{g.total > 0 ? brl(g.total) : ""}</th>{comAcao && <th />}
               </tr>
               {g.lista.slice(0, POR_GRUPO).map((x) => (
                 <tr key={x.chave}>
                   <td><Link href={x.href} style={{ color: "var(--text)" }}>{x.nome}</Link></td>
                   <td className="muted">{x.motivo}</td>
                   <td className={`num ${x.tom ?? ""}`}>{x.valor}</td>
+                  {comAcao && <td className="num">{x.acao && <Link className="btn mini sec" href={x.href}>{x.acao}</Link>}</td>}
                 </tr>
               ))}
               {g.lista.length > POR_GRUPO && (
-                <tr><td colSpan={3} className="muted"><Link href={verTodos[g.nome] ?? g.lista[0]!.href}>+ {g.lista.length - POR_GRUPO} em {g.nome.toLowerCase()} →</Link></td></tr>
+                <tr><td colSpan={comAcao ? 4 : 3} className="muted"><Link href={verTodos[g.nome] ?? g.lista[0]!.href}>+ {g.lista.length - POR_GRUPO} em {g.nome.toLowerCase()} →</Link></td></tr>
               )}
             </tbody>
           ))}
@@ -129,18 +137,20 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const faltaFiscal = fiscalIniciado ? faltasFiscais(db) : [];
   const nf = resumoNotas(db);
   const rent = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct, horasPadrao: cfg.horas_padrao_regime });
-  // "Precisa de atenção": operacional (cobrar, pagar, emitir, corrigir) separado de gestão (reajuste, risco, preço),
+  // "Meu dia": operacional (cobrar, pagar, emitir, corrigir) separado de gestão (reajuste, risco, preço),
   // agrupado por assunto e ordenado pelo impacto em R$ (o grupo de maior valor primeiro)
   const atencao: ItemAtencao[] = [
     ...atrasos.clientes.map((c) => ({ tipo: "operacional" as const, grupo: "Cobrança", chave: `a${c.cliente_id}`, href: `/clientes?id=${c.cliente_id}`, nome: c.nome,
-      motivo: `${c.dias} ${c.dias === 1 ? "dia" : "dias"} em atraso · ${c.faturas} fatura(s)`, valor: brl(c.valor), impacto: c.valor, tom: "neg" as const })),
+      motivo: `${c.dias} ${c.dias === 1 ? "dia" : "dias"} em atraso · ${c.faturas} fatura(s)`, valor: brl(c.valor), impacto: c.valor, tom: "neg" as const, urgencia: -c.dias, acao: "Cobrar" })),
     ...contas.filter((c) => c.vencimento < d).map((c) => ({ tipo: "operacional" as const, grupo: "Contas vencidas", chave: `d${c.id}`, href: "/despesas", nome: String(c.descricao),
-      motivo: `venceu em ${dataBR(c.vencimento)}`, valor: brl(c.valor_centavos), impacto: Number(c.valor_centavos), tom: "neg" as const })),
+      motivo: `venceu em ${dataBR(c.vencimento)}`, valor: brl(c.valor_centavos), impacto: Number(c.valor_centavos), tom: "neg" as const,
+      urgencia: diasAte(String(c.vencimento), d), acao: "Pagar" })),
     ...(nf.rejeitadas + nf.semResposta ? [{ tipo: "operacional" as const, grupo: "Notas fiscais", chave: "nfse-rej", href: "/faturamento#fila", nome: "Notas com problema",
       motivo: `${nf.rejeitadas + nf.semResposta} rejeitada(s) ou sem resposta${nf.ambiente === "2" ? " · ambiente de testes" : ""}`,
       valor: brl(nf.valorProblema), impacto: nf.valorProblema, tom: "neg" as const }] : []),
     ...(nf.pagasSemNota ? [{ tipo: "operacional" as const, grupo: "Notas fiscais", chave: "nfse-sem", href: "/faturamento?status=paga&nota=sem", nome: "Pagas sem nota",
-      motivo: `${nf.pagasSemNota} fatura(s) para emitir`, valor: brl(nf.valorSemNota), impacto: nf.valorSemNota }] : []),
+      motivo: `${nf.pagasSemNota} fatura(s) para emitir`, valor: brl(nf.valorSemNota), impacto: nf.valorSemNota, acao: "Emitir" }] : []),
+    ...itensMeuDia(db, d).map((x) => ({ ...x, tipo: "operacional" as const })),
     ...(() => {
       const ri = resumoInter(db);
       const ok = ri.confirmados.filter((x) => !x.divergente);
@@ -217,8 +227,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       )}
 
       <div className="grid duas" style={{ marginBottom: 16 }}>
-        <BlocoAtencao titulo="Precisa de atenção hoje" sub="Cobrar, pagar, emitir e corrigir."
-          vazio="Nada pendente: sem atrasos, contas vencidas, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
+        <BlocoAtencao titulo="Meu dia" sub="O que fazer hoje, do mais urgente para o menos."
+          vazio="Nada para hoje: sem atrasos, prazos, documentos, vencimentos, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
         <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair e preço."
           vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
       </div>

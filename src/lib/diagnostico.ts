@@ -76,7 +76,7 @@ export function diagnosticoFinanceiro(db: DB): AreaDiagnostico {
   const inad = taxaInadimplencia(db);
   add("Inadimplência", faixa(inad, REF.inadimplencia, false), pct(inad),
     "Parte dos honorários dos últimos 6 meses vencida há mais de 5 dias e ainda sem baixa.",
-    inad > 5 ? "Cobre os atrasados (lista \"Precisa de atenção\" no Dashboard) e mande lembrete 2 dias antes do vencimento."
+    inad > 5 ? "Cobre os atrasados (lista \"Meu dia\" no Painel) e mande lembrete 2 dias antes do vencimento."
       : "Ok. Dê baixa nos pagamentos logo que caírem para o número continuar certo.");
 
   const c = concentracao(db);

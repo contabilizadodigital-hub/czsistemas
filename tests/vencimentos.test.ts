@@ -43,3 +43,26 @@ test("vencimentos: cadastro, certificado do escritório, reajuste, renovar e rem
   assert.equal(listaVencimentos(db, "2026-12-05", { tipo: "procuracao" }).length, 0);
   assert.equal((db.prepare("SELECT COUNT(*) n FROM vencimentos").get() as { n: number }).n, 2); // não apaga
 });
+
+test("meu dia: obrigações vencendo, documentos atrasados e vencimentos", async () => {
+  const { itensMeuDia } = await import("../src/lib/meu-dia.ts");
+  const db = abrirBanco(":memory:");
+  const cid = Number(db.prepare("INSERT INTO clientes (nome) VALUES ('Padaria')").run().lastInsertRowid);
+  const tipo = (db.prepare("SELECT id FROM obrigacoes_tipos WHERE sigla = 'PGDAS-D'").get() as { id: number }).id;
+  let n = 0;
+  const ob = (prazo: string, status = "pendente") => db.prepare("INSERT INTO obrigacoes (cliente_id, tipo_id, competencia, prazo, status) VALUES (?, ?, ?, ?, ?)").run(cid, tipo, `2026-0${++n}`, prazo, status);
+  ob("2026-12-03");               // atrasada
+  ob("2026-12-08");               // vence em 3 dias: entra
+  ob("2026-12-09");               // 4 dias: fora
+  ob("2026-12-01", "concluida");  // feita: fora
+  const dt = (db.prepare("SELECT id FROM documentos_tipos ORDER BY id LIMIT 1").get() as { id: number }).id;
+  db.prepare("INSERT INTO documentos_itens (cliente_id, tipo_id, mes, referencia, status) VALUES (?, ?, '2026-12', '2026-11', 'pendente')").run(cid, dt);
+  const { gravarConfig } = await import("../src/lib/config.ts");
+  gravarConfig(db, "documentos_prazo_dia", 4); // prazo dia 4: no dia 5 já está atrasado
+  incluirVencimento(db, { cliente_id: cid, tipo: "certificado", descricao: "e-CNPJ A1", vence_em: "2026-12-20" }, null);
+  const l = itensMeuDia(db, "2026-12-05");
+  assert.deepEqual(l.map((x) => [x.grupo, x.urgencia]), [["Obrigações", -2], ["Obrigações", 3], ["Documentos", -1], ["Vencimentos", 15]]);
+  assert.equal(l[0].motivo, "atrasada há 2 dia(s)");
+  // no dia do prazo dos documentos, ninguém está atrasado ainda
+  assert.equal(itensMeuDia(db, "2026-12-04").filter((x) => x.grupo === "Documentos").length, 0);
+});
