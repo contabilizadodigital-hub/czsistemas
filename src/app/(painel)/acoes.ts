@@ -1,5 +1,7 @@
 "use server";
 
+import { iniciarOnboarding } from "@/lib/vendas";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
@@ -146,6 +148,7 @@ export async function novoCliente(f: FormData) {
       .run(nome.slice(0, 120), doc, txt(f, "email"), tel, int(f, "sistema_id"), regime, h.horas,
         e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.municipio, e.uf, e.municipio_ibge);
     id = Number(r.lastInsertRowid);
+    iniciarOnboarding(db, id); // checklist de boas-vindas aparece na ficha até terminar
     if (txt(f, "plano") && txt(f, "valor")) {
       db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
         .run(id, int(f, "sistema_id"), txt(f, "plano"), paraCentavos(txt(f, "valor")),

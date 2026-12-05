@@ -3,6 +3,7 @@ import { transacao } from "./db.ts";
 import type { Sistema } from "./financeiro.ts";
 import { buscarLista, type Fetcher } from "./integracoes.ts";
 import { sugeridosPara } from "./obrigacoes.ts";
+import { iniciarOnboarding } from "./vendas.ts";
 
 /**
  * Leads fechados no funil do ZapFlow -> clientes do escritório.
@@ -76,6 +77,7 @@ export function cadastrarFechado(db: DB, d: DadosCadastro): { clienteId: number;
     } else {
       clienteId = Number(db.prepare(`INSERT INTO clientes (nome, documento, email, telefone, regime, sistema_origem_id) VALUES (?, ?, ?, ?, ?, ?)`)
         .run(d.nome.trim(), doc, d.email, d.telefone, d.regime, d.sistemaId).lastInsertRowid);
+      iniciarOnboarding(db, clienteId); // checklist de boas-vindas aparece na ficha
     }
     db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run(clienteId, d.sistemaId, d.plano.trim() || "Honorários contábeis", d.valorCentavos, d.ciclo, Math.min(28, Math.max(1, d.diaVencimento)), d.inicio);
