@@ -47,3 +47,23 @@ test("envio pelo ZapFlow: erros viram mensagem em português", async () => {
   assert.equal(r.ok, false);
   assert.match(r.ok ? "" : r.erro, /não respondeu/);
 });
+
+test("envio pelo ZapFlow com PDF: rota própria, arquivo em base64 e legenda", async () => {
+  const db = banco();
+  const chamadas: { url: string; init: RequestInit }[] = [];
+  const pdf = Buffer.from("%PDF-1.4 teste");
+  const f = async (url: string, init: RequestInit) => { chamadas.push({ url, init }); return new Response("{}", { status: 200 }); };
+  const r = await enviarPeloZapflow(db, { telefone: "5511988887777", texto: "Segue o boleto", chave: "k", arquivo: { nome: "boleto-7.pdf", pdf } }, f);
+  assert.deepEqual(r, { ok: true });
+  assert.equal(chamadas[0].url, "http://zap.local/api/central/enviar-arquivo");
+  const corpo = JSON.parse(String(chamadas[0].init.body));
+  assert.deepEqual(corpo.arquivo, { nome: "boleto-7.pdf", tipo: "application/pdf", base64: pdf.toString("base64") });
+  assert.equal(corpo.texto, "Segue o boleto");
+  // legenda longa demais com arquivo: nada sai
+  const longo = await enviarPeloZapflow(db, { telefone: "5511988887777", texto: "x".repeat(1100), chave: "k2", arquivo: { nome: "a.pdf", pdf } }, f);
+  assert.equal(longo.ok, false);
+  assert.equal(chamadas.length, 1);
+  // ZapFlow antigo (sem a rota): avisa que nada foi enviado
+  const velho = await enviarPeloZapflow(db, { telefone: "5511988887777", texto: "Oi", chave: "k3", arquivo: { nome: "a.pdf", pdf } }, async () => new Response("", { status: 404 }));
+  assert.match(velho.ok ? "" : velho.erro, /não envia arquivos.*Nada foi enviado/);
+});
