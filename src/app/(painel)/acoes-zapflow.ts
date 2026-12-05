@@ -3,10 +3,32 @@
 import { exigirLogin } from "@/lib/auth";
 import { registrarContato } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
+import { apiInter, cobrancasPorFatura } from "@/lib/inter/servico";
+import { danfse } from "@/lib/nfse/servico";
 import { auditar, pode } from "@/lib/usuarios";
 import { enviarPeloZapflow, type ResultadoEnvio } from "@/lib/zapflow-envio";
 
 const ORIGENS = ["cobranca", "documentos", "risco", "reajustes", "indicacoes", "nota"] as const;
+
+export type Anexo = { tipo: "boleto" | "danfse"; id: number };
+
+/** O PDF é sempre buscado aqui no servidor (Inter ou ADN), nunca recebido do navegador. */
+async function pdfDoAnexo(a: Anexo): Promise<{ nome: string; pdf: Buffer } | { erro: string }> {
+  const db = getDb();
+  const id = Number(a.id);
+  if (a.tipo === "boleto") {
+    const c = cobrancasPorFatura(db, [id]).get(id);
+    const api = apiInter(db);
+    if (!c || !api) return { erro: "Esta fatura não tem boleto no Inter." };
+    try { return { nome: `boleto-${id}.pdf`, pdf: await api.pdf(c.codigo_solicitacao) }; }
+    catch (e) { return { erro: `Não foi possível baixar o boleto no Inter: ${(e as Error).message}` }; }
+  }
+  if (a.tipo === "danfse") {
+    const r = await danfse(db, id);
+    return r.ok ? { nome: `DANFSe-${id}.pdf`, pdf: r.pdf } : { erro: `Não foi possível baixar o DANFSe: ${r.erro}` };
+  }
+  return { erro: "Anexo desconhecido." };
+}
 
 /**
  * Envia pelo ZapFlow a mensagem que a pessoa conferiu na janela de confirmação. Uma chamada = uma mensagem.
@@ -14,16 +36,24 @@ const ORIGENS = ["cobranca", "documentos", "risco", "reajustes", "indicacoes", "
  */
 export async function enviarMensagemZapflow(d: {
   telefone: string | null; documento?: string | null; texto: string; chave: string;
-  origem: string; clienteId?: number | null; faturaId?: number | null;
+  origem: string; clienteId?: number | null; faturaId?: number | null; anexo?: Anexo | null;
 }): Promise<ResultadoEnvio> {
   const u = await exigirLogin();
   if (!pode(u, "cadastros.ver") && !pode(u, "financeiro.ver")) return { ok: false, erro: "Sem permissão para enviar mensagens." };
   const origem = (ORIGENS as readonly string[]).includes(d.origem) ? d.origem : "outro";
   const db = getDb();
-  const r = await enviarPeloZapflow(db, { telefone: d.telefone, documento: d.documento, texto: String(d.texto ?? ""), chave: String(d.chave ?? "") });
+  let arquivo: { nome: string; pdf: Buffer } | null = null;
+  if (d.anexo) {
+    if (!pode(u, "financeiro.ver")) return { ok: false, erro: "Sem permissão para enviar este arquivo." };
+    const a = await pdfDoAnexo(d.anexo);
+    if ("erro" in a) return { ok: false, erro: `${a.erro} Nada foi enviado.` };
+    arquivo = a;
+  }
+  const r = await enviarPeloZapflow(db, { telefone: d.telefone, documento: d.documento, texto: String(d.texto ?? ""), chave: String(d.chave ?? ""), arquivo });
   if (r.ok) {
-    if (origem === "cobranca" && d.faturaId && pode(u, "financeiro.editar")) registrarContato(db, Number(d.faturaId), u, "whatsapp", "enviado pelo ZapFlow");
-    auditar(db, "mensagem_zapflow", { usuarioId: u.id, email: u.email, detalhe: `${origem}${d.clienteId ? ` · cliente ${Number(d.clienteId)}` : ""}` });
+    const como = arquivo ? `enviado pelo ZapFlow com ${arquivo.nome}` : "enviado pelo ZapFlow";
+    if (origem === "cobranca" && d.faturaId && pode(u, "financeiro.editar")) registrarContato(db, Number(d.faturaId), u, "whatsapp", como);
+    auditar(db, "mensagem_zapflow", { usuarioId: u.id, email: u.email, detalhe: `${origem}${d.clienteId ? ` · cliente ${Number(d.clienteId)}` : ""}${arquivo ? ` · ${arquivo.nome}` : ""}` });
   }
   return r;
 }
