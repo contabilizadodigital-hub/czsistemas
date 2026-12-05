@@ -14,7 +14,7 @@ function voltar(caminho: string, msg?: string): never {
   revalidatePath("/", "layout");
   redirect(msg ? `${caminho}${caminho.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}` : caminho);
 }
-const destino = (f: FormData) => (txt(f, "voltar").startsWith("/reajustes") ? txt(f, "voltar") : "/reajustes");
+const destino = (f: FormData) => (txt(f, "voltar").startsWith("/analises/reajuste") ? txt(f, "voltar") : "/analises/reajuste");
 const valor = (f: FormData) => { try { return paraCentavos(txt(f, "valor")); } catch { return 0; } };
 
 export async function aplicarReajusteAcao(f: FormData) {
@@ -29,13 +29,13 @@ export async function aplicarReajusteAcao(f: FormData) {
   } catch (e) {
     voltar(destino(f), `Não foi possível aplicar: ${(e as Error).message}`);
   }
-  voltar("/reajustes", msg);
+  voltar("/analises/reajuste", msg);
 }
 
 export async function desfazerReajusteAcao(f: FormData) {
   await exigirPermissao("financeiro.editar");
   desfazerReajuste(getDb(), Number(txt(f, "id")));
-  voltar("/reajustes?ver=historico", "Reajuste desfeito: o valor anterior voltou.");
+  voltar("/analises/reajuste?ver=historico", "Reajuste desfeito: o valor anterior voltou.");
 }
 
 export async function registrarAvisoReajuste(f: FormData) {
@@ -48,13 +48,13 @@ export async function adiarReajusteAcao(f: FormData) {
   const u = await exigirPermissao("financeiro.editar");
   try { adiarReajuste(getDb(), Number(txt(f, "assinatura_id")), txt(f, "ate"), txt(f, "motivo").slice(0, 200) || null, u.nome); }
   catch (e) { voltar(destino(f), (e as Error).message); }
-  voltar("/reajustes", "Reajuste adiado.");
+  voltar("/analises/reajuste", "Reajuste adiado.");
 }
 
 export async function cancelarAdiamentoAcao(f: FormData) {
   await exigirPermissao("financeiro.editar");
   cancelarAdiamento(getDb(), Number(txt(f, "assinatura_id")));
-  voltar("/reajustes?ver=adiados", "Adiamento retirado: voltou para a lista.");
+  voltar("/analises/reajuste?ver=adiados", "Adiamento retirado: voltou para a lista.");
 }
 
 export async function salvarConfigReajuste(f: FormData) {

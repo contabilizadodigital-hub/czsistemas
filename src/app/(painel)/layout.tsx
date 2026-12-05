@@ -78,14 +78,12 @@ export default async function Painel({ children }: { children: React.ReactNode }
           </GrupoMenu>
         )}
         {pode(u, "financeiro.ver") && <>
-          <GrupoMenu id="financeiro" titulo="Financeiro" rotas={["/faturamento", "/cobranca", "/conciliacao", "/despesas", "/projecao", "/rentabilidade", "/reajustes"]}>
+          <GrupoMenu id="financeiro" titulo="Financeiro" rotas={["/faturamento", "/cobranca", "/conciliacao", "/despesas", "/analises"]}>
             <ItemMenu href="/faturamento" icone="faturamento" rotulo="Faturamento" />
             <ItemMenu href="/cobranca" icone="cobranca" rotulo="Cobrança" />
             <ItemMenu href="/conciliacao" icone="conciliacao" rotulo="Conciliação bancária" />
             <ItemMenu href="/despesas" icone="despesas" rotulo="Despesas" />
-            <ItemMenu href="/projecao" icone="projecao" rotulo="Projeção" />
-            <ItemMenu href="/rentabilidade" icone="rentabilidade" rotulo="Rentabilidade" />
-            <ItemMenu href="/reajustes" icone="reajuste" rotulo="Reajuste anual" />
+            <ItemMenu href="/analises" icone="projecao" rotulo="Análises" />
           </GrupoMenu>
           <GrupoMenu id="crescimento" titulo="Crescimento" rotas={["/crescimento", "/risco", "/indicacoes", "/fechados", "/origem"]}>
             {siteConectado && <ItemMenu href="/crescimento" icone="crescimento" rotulo="Crescimento" />}
