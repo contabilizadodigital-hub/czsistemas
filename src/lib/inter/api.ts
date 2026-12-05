@@ -17,6 +17,8 @@ export const HOSTS: Record<AmbienteInter, string> = {
 
 /** Escopos usados (os mesmos que precisam estar marcados na integração, no Internet Banking). */
 export const ESCOPOS = "boleto-cobranca.read boleto-cobranca.write";
+/** Saldo (API Banking, docs/inter/swagger-banking.yaml): pedido num token separado, para não quebrar a cobrança de quem não liberou o extrato. */
+export const ESCOPO_SALDO = "extrato.read";
 
 export type PedidoHttp = { metodo: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; url: string; cabecalhos: Record<string, string>; corpo?: string };
 export type RespostaHttp = { status: number; corpo: string };
@@ -94,24 +96,26 @@ type OpcoesInter = {
 const tokensEmMemoria = new Map<string, { valor: string; ate: number }>();
 
 export class InterApi {
-  private token: { valor: string; ate: number } | null = null;
+  private tokens = new Map<string, { valor: string; ate: number }>();
   private readonly o: OpcoesInter;
 
   constructor(o: OpcoesInter) { this.o = o; }
 
   private agora() { return this.o.agora ? this.o.agora() : Date.now(); }
   /** Chave do token compartilhado: ambiente + Client ID + hash do segredo (troca de credencial = token novo). */
-  private get chaveToken() {
-    return `${this.o.ambiente}|${this.o.clientId}|${crypto.createHash("sha256").update(this.o.clientSecret).digest("hex")}`;
+  private chaveToken(escopos: string) {
+    return `${this.o.ambiente}|${this.o.clientId}|${crypto.createHash("sha256").update(this.o.clientSecret).digest("hex")}|${escopos}`;
   }
   private get base() { return HOSTS[this.o.ambiente]; }
 
-  /** POST /oauth/v2/token (client_credentials). O token vale 1 hora; renovamos 1 minuto antes. */
-  async obterToken(): Promise<string> {
-    if (!this.token && this.o.compartilharToken) this.token = tokensEmMemoria.get(this.chaveToken) ?? null;
-    if (this.token && this.token.ate > this.agora()) return this.token.valor;
+  /** POST /oauth/v2/token (client_credentials). O token vale 1 hora; renovamos 1 minuto antes. Um token por conjunto de escopos. */
+  async obterToken(escopos: string = ESCOPOS): Promise<string> {
+    const chave = this.chaveToken(escopos);
+    let t = this.tokens.get(escopos) ?? null;
+    if (!t && this.o.compartilharToken) t = tokensEmMemoria.get(chave) ?? null;
+    if (t && t.ate > this.agora()) return t.valor;
     const corpo = new URLSearchParams({
-      client_id: this.o.clientId, client_secret: this.o.clientSecret, grant_type: "client_credentials", scope: ESCOPOS,
+      client_id: this.o.clientId, client_secret: this.o.clientSecret, grant_type: "client_credentials", scope: escopos,
     }).toString();
     const r = await this.o.transporte({
       metodo: "POST", url: `${this.base}/oauth/v2/token`,
@@ -120,21 +124,42 @@ export class InterApi {
     if (r.status !== 200) throw new ErroInter(mensagemDoProblema(r.status, r.corpo), r.status);
     const j = JSON.parse(r.corpo) as { access_token?: string; expires_in?: number };
     if (!j.access_token) throw new ErroInter("O Inter não devolveu o token.", r.status);
-    this.token = { valor: j.access_token, ate: this.agora() + Math.max(60, Number(j.expires_in) || 3600) * 1000 - 60_000 };
-    if (this.o.compartilharToken) tokensEmMemoria.set(this.chaveToken, this.token);
+    t = { valor: j.access_token, ate: this.agora() + Math.max(60, Number(j.expires_in) || 3600) * 1000 - 60_000 };
+    this.tokens.set(escopos, t);
+    if (this.o.compartilharToken) tokensEmMemoria.set(chave, t);
     return j.access_token;
   }
 
-  private async chamar(metodo: PedidoHttp["metodo"], caminho: string, corpo?: unknown): Promise<RespostaHttp> {
-    const token = await this.obterToken();
+  private async pedir(metodo: PedidoHttp["metodo"], url: string, escopos: string, corpo?: unknown): Promise<RespostaHttp> {
+    const token = await this.obterToken(escopos);
     const cabecalhos: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: "application/json" };
     if (corpo !== undefined) cabecalhos["Content-Type"] = "application/json";
     const conta = (this.o.contaCorrente ?? "").replace(/\D/g, "").replace(/^0+/, "");
     if (conta) cabecalhos["x-conta-corrente"] = conta;
-    const r = await this.o.transporte({ metodo, url: `${this.base}/cobranca/v3${caminho}`, cabecalhos, corpo: corpo === undefined ? undefined : JSON.stringify(corpo) });
-    if (r.status === 401) { this.token = null; if (this.o.compartilharToken) tokensEmMemoria.delete(this.chaveToken); }
+    const r = await this.o.transporte({ metodo, url, cabecalhos, corpo: corpo === undefined ? undefined : JSON.stringify(corpo) });
+    if (r.status === 401) { this.tokens.delete(escopos); if (this.o.compartilharToken) tokensEmMemoria.delete(this.chaveToken(escopos)); }
     if (r.status < 200 || r.status >= 300) throw new ErroInter(mensagemDoProblema(r.status, r.corpo), r.status);
     return r;
+  }
+
+  private chamar(metodo: PedidoHttp["metodo"], caminho: string, corpo?: unknown): Promise<RespostaHttp> {
+    return this.pedir(metodo, `${this.base}/cobranca/v3${caminho}`, ESCOPOS, corpo);
+  }
+
+  /** GET /banking/v2/saldo (sem dataSaldo: saldo atual). Devolve o "disponivel" em centavos. */
+  async saldo(): Promise<{ disponivel_centavos: number; data_referencia: string | null }> {
+    let r: RespostaHttp;
+    try {
+      r = await this.pedir("GET", `${this.base}/banking/v2/saldo`, ESCOPO_SALDO);
+    } catch (e) {
+      if (e instanceof ErroInter && e.status === 403) throw new ErroInter("O Inter negou o saldo: marque a permissão de Extrato (consulta) na integração, no Internet Banking.", 403);
+      throw e;
+    }
+    const j = JSON.parse(r.corpo) as { disponivel?: number | string; dataReferencia?: string };
+    const v = Number(j.disponivel);
+    if (j.disponivel === undefined || !Number.isFinite(v)) throw new ErroInter("O Inter não devolveu o saldo disponível.", r.status);
+    const ref = j.dataReferencia && /^\d{2}\/\d{2}\/\d{4}$/.test(j.dataReferencia) ? j.dataReferencia.split("/").reverse().join("-") : null;
+    return { disponivel_centavos: Math.round(v * 100), data_referencia: ref };
   }
 
   /** POST /cobrancas → { codigoSolicitacao }. A emissão é assíncrona: os dados do boleto/Pix vêm depois, na consulta. */

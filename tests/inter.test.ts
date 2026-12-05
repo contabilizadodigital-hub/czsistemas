@@ -182,3 +182,26 @@ test("Inter: fatura paga por outro meio com boleto ainda aberto aparece para can
   await cancelarCobrancaInter(db, fid, "Fatura paga por outro meio", apiInter(db, f.transporte)!);
   assert.equal(boletosAbertosSemFatura(db).length, 0);
 });
+
+test("Inter: saldo usa o escopo de extrato (token separado da cobrança) e guarda o valor", async () => {
+  const chamadas: PedidoHttp[] = [];
+  const transporte = async (p: PedidoHttp): Promise<RespostaHttp> => {
+    chamadas.push(p);
+    if (p.url.endsWith("/oauth/v2/token")) return { status: 200, corpo: JSON.stringify({ access_token: "tk-" + new URLSearchParams(p.corpo).get("scope"), expires_in: 3600 }) };
+    if (p.url.endsWith("/banking/v2/saldo")) return { status: 200, corpo: JSON.stringify({ disponivel: 1234.56, dataReferencia: "06/12/2026" }) };
+    return { status: 404, corpo: "" };
+  };
+  const api = new InterApi({ ambiente: "sandbox", clientId: "cid-saldo", clientSecret: "s", transporte });
+  const s = await api.saldo();
+  assert.deepEqual(s, { disponivel_centavos: 123456, data_referencia: "2026-12-06" });
+  const tok = chamadas.find((c) => c.url.endsWith("/oauth/v2/token"))!;
+  assert.equal(new URLSearchParams(tok.corpo).get("scope"), "extrato.read");
+  assert.equal(chamadas.at(-1)!.metodo, "GET");
+  const negado = async (p: PedidoHttp): Promise<RespostaHttp> => (p.url.endsWith("/oauth/v2/token") ? transporte(p) : { status: 403, corpo: "" });
+  await assert.rejects(new InterApi({ ambiente: "sandbox", clientId: "cid-saldo2", clientSecret: "s", transporte: negado }).saldo(), /Extrato/);
+  const db = abrirBanco(":memory:");
+  const { atualizarSaldoInter } = await import("../src/lib/inter/servico.ts");
+  await atualizarSaldoInter(db, api);
+  const v = JSON.parse((db.prepare("SELECT valor FROM configuracoes WHERE chave='saldo_inter'").get() as { valor: string }).valor);
+  assert.equal(v.valor_centavos, 123456);
+});

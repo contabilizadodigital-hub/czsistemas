@@ -265,3 +265,12 @@ export function resumoInter(db: DB) {
     confirmados: cred ? confirmadosPeloBanco(db) : [], abertosSemFatura: cred ? boletosAbertosSemFatura(db) : [],
   };
 }
+
+/** "Atualizar saldo do Inter" (clique): consulta GET /banking/v2/saldo e guarda o valor para a Projeção. Só leitura no banco. */
+export async function atualizarSaldoInter(db: DB, api: InterApi) {
+  const s = await api.saldo();
+  const valor = { valor_centavos: s.disponivel_centavos, consultado_em: new Date().toISOString(), data_referencia: s.data_referencia };
+  db.prepare(`INSERT INTO configuracoes (chave, valor, atualizado_em) VALUES ('saldo_inter', ?, datetime('now'))
+              ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em`).run(JSON.stringify(valor));
+  return valor;
+}
