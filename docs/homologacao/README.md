@@ -1,4 +1,20 @@
-# Roteiro de teste real (no seu computador)
+# Homologação
+
+Lista do que está pronto no código e ainda precisa ser testado com os serviços de verdade, no seu computador.
+Quando um item for aprovado, marque o `[x]` aqui.
+
+## Situação
+
+| Item | Código | Teste com servidor simulado | Teste real |
+|---|---|---|---|
+| Banco Inter: boleto com Pix, buscar pagamentos, baixa | ✅ | ✅ | ⏳ sandbox |
+| NFS-e: emissão, DANFSe, cancelamento | ✅ | ✅ | ⏳ produção restrita com o A1 |
+| ZapFlow: envio de texto | ✅ | ✅ | ⏳ |
+| ZapFlow: envio de PDF (boleto e DANFSe) | ✅ | ✅ | ⏳ WhatsApp por QR Code |
+
+---
+
+## Roteiro de teste real
 
 Tudo abaixo já foi testado com servidores falsos que respondem como a documentação oficial.
 O que falta é a resposta **de verdade** de cada serviço. Faça na ordem, sempre em ambiente de testes primeiro.
