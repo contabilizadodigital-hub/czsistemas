@@ -9,7 +9,7 @@ export function abasVendas(db: DB) {
   const so = (cond: boolean, aba: [string, string]) => (cond ? [aba] : []);
   return {
     oportunidades: [["/oportunidades/sugestoes", "Oportunidades"], ["/oportunidades/propostas", "Propostas"], ["/oportunidades/avulsos", "Serviços avulsos"], ...so(zap, ["/oportunidades/fechados", "Fechados no ZapFlow"])] as [string, string][],
-    relacionamento: [["/relacionamento/risco", "Clientes em risco"], ["/relacionamento/indicacoes", "Indicações"]] as [string, string][],
+    relacionamento: [["/relacionamento/risco", "Clientes em risco"], ["/relacionamento/indicacoes", "Indicações"], ["/relacionamento/satisfacao", "Satisfação"]] as [string, string][],
     marketing: [...so(site, ["/marketing/crescimento", "Crescimento"]), ...so(zap, ["/marketing/origem", "Origem dos clientes"])] as [string, string][],
   };
 }
