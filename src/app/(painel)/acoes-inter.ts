@@ -169,7 +169,8 @@ export async function cancelarCobrancaInterAcao(f: FormData) {
   let msg: string;
   try {
     await cancelarCobrancaInter(db, id, txt(f, "motivo", 50), apiOuErro());
-    msg = "Cobrança cancelada no Inter. A fatura continua pendente na Central.";
+    const st = (db.prepare(`SELECT status FROM faturas WHERE id = ?`).get(id) as { status: string } | undefined)?.status;
+    msg = st === "pendente" ? "Cobrança cancelada no Inter. A fatura continua pendente na Central." : "Boleto cancelado no Inter. A fatura não muda na Central.";
     auditar(db, "inter_cancelada", { usuarioId: u.id, email: u.email, detalhe: `fatura ${id}` });
   } catch (e) {
     msg = `Inter: ${(e as Error).message}`;
