@@ -35,6 +35,11 @@ export type Configuracoes = {
   documentos_modelo: string;      // mensagem de pedido de documentos (tela Documentos)
   reajuste_modelo: string;        // aviso de reajuste (tela Reajustes)
   horas_padrao_regime: Record<string, number>; // horas/mês estimadas por regime quando o cliente não tem as dele (0 = sem estimativa)
+  reserva_meses: number;          // reserva mínima de caixa, em meses de despesa fixa (Projeção e Painel)
+  retirada_mensal: number;        // retirada mensal planejada do dono, em centavos (Projeção)
+  projecao_modo: "historico" | "manual"; // Base calculado do histórico real ou valores fixos dos cenários
+  projecao_variacao_pct: number;  // quanto o pessimista/otimista variam em torno do Base (% sobre cada premissa)
+  saldo_inter: { valor_centavos: number; consultado_em: string; data_referencia: string | null } | null; // última consulta do saldo no Inter
 };
 
 /** Textos padrão da tela Cobrança (editáveis lá). */
@@ -91,6 +96,11 @@ export const PADRAO: Configuracoes = {
   documentos_modelo: MODELO_DOCUMENTOS,
   reajuste_modelo: MODELO_REAJUSTE,
   horas_padrao_regime: {},
+  reserva_meses: 3,
+  retirada_mensal: 0,
+  projecao_modo: "historico",
+  projecao_variacao_pct: 50,
+  saldo_inter: null,
 };
 
 export function garantirTabela(db: DB) {
