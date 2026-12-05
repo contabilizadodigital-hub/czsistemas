@@ -1,0 +1,163 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { exigirPermissao } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import {
+  atualizarContrato, cancelarContrato, cancelarProposta, converterProposta, criarProposta, gerarContrato, gravarAssinatura, guardarTokenAssinatura,
+  lerAssinatura, linkContratoAssinado, provedorAssinatura, removerTokenAssinatura, type Ciclo,
+} from "@/lib/propostas";
+import { auditar } from "@/lib/usuarios";
+import { hoje, paraCentavos } from "@/lib/util";
+
+/** Propostas e assinatura eletrônica: tudo no clique, com confirmação. O token da ZapSign nunca volta para a tela. */
+
+const txt = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max);
+const centavos = (v: string) => { try { return paraCentavos(v); } catch { return 0; } };
+const PROPOSTAS = "/oportunidades/propostas";
+const CONFIG = "/configuracoes#assinatura";
+
+function voltar(caminho: string, msg: string): never {
+  revalidatePath("/", "layout");
+  const [base, ancora] = caminho.split("#");
+  redirect(`${base}${base.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}${ancora ? `#${ancora}` : ""}`);
+}
+
+function provedor() {
+  const db = getDb();
+  const prov = provedorAssinatura(db);
+  if (!prov) throw new Error("ZapSign não conectada neste ambiente. Configure em Configurações > Assinatura eletrônica.");
+  return { db, prov, ambiente: lerAssinatura(db).ambiente };
+}
+
+/* ---------------- propostas ---------------- */
+
+export async function criarPropostaAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const db = getDb();
+  let id = 0;
+  try {
+    ({ id } = criarProposta(db, {
+      nome: txt(f, "nome", 120), documento: txt(f, "documento", 20), email: txt(f, "email", 120), telefone: txt(f, "telefone", 30), regime: txt(f, "regime", 40),
+      sistema_id: Number(txt(f, "sistema_id")), plano: txt(f, "plano", 80), valor_centavos: centavos(txt(f, "valor")),
+      ciclo: (["mensal", "trimestral", "anual"].includes(txt(f, "ciclo")) ? txt(f, "ciclo") : "mensal") as Ciclo,
+      dia_vencimento: Number(txt(f, "dia_vencimento")) || 10, escopo: txt(f, "escopo", 4000), valida_ate: txt(f, "valida_ate"),
+    }, u.nome));
+    auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `criada #${id}` });
+  } catch (e) { voltar(`${PROPOSTAS}?nova=1`, `Erro: ${(e as Error).message}`); }
+  voltar(`${PROPOSTAS}?p=${id}`, "Proposta criada. Confira a mensagem e mande o link.");
+}
+
+export async function cancelarPropostaAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const db = getDb();
+  const id = Number(txt(f, "id"));
+  try { cancelarProposta(db, id); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `cancelada #${id}` });
+  voltar(PROPOSTAS, "Proposta cancelada. O link deixa de aceitar.");
+}
+
+export async function converterPropostaAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const db = getDb();
+  const id = Number(txt(f, "id"));
+  let cliente = 0;
+  try {
+    const r = converterProposta(db, id, { inicio: txt(f, "inicio") || hoje(), marcarObrigacoes: f.get("obrigacoes") === "1" });
+    cliente = r.clienteId;
+    auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `convertida #${id} → cliente ${cliente}${r.novoCliente ? " (novo)" : " (existente)"}` });
+  } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  voltar(`/clientes?id=${cliente}`, "Cliente, assinatura e boas-vindas criados.");
+}
+
+/* ---------------- contrato na ZapSign ---------------- */
+
+export async function gerarContratoAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const id = Number(txt(f, "id"));
+  try {
+    const { db, prov, ambiente } = provedor();
+    await gerarContrato(db, id, prov, ambiente, hoje());
+    auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `gerado na ${prov.nome} (${ambiente}) para a proposta #${id}` });
+  } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  voltar(`${PROPOSTAS}?p=${id}`, "Contrato gerado. A ZapSign não manda nada sozinha: confira a mensagem e mande o link de assinatura.");
+}
+
+export async function atualizarContratoAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.ver");
+  const id = Number(txt(f, "id"));
+  let msg = "";
+  try {
+    const { db, prov, ambiente } = provedor();
+    const r = await atualizarContrato(db, id, prov, ambiente);
+    msg = r.situacao === "assinado" ? "Contrato assinado. Já dá para criar o cliente."
+      : r.situacao === "cancelado" ? "O contrato está cancelado na ZapSign."
+      : r.signatario === "link-opened" ? "Ainda não assinado (o cliente já abriu o link)." : "Ainda não assinado.";
+    auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `consultado #${id}: ${r.situacao}` });
+  } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  voltar(`${PROPOSTAS}?p=${id}`, msg);
+}
+
+export async function cancelarContratoAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const id = Number(txt(f, "id"));
+  try {
+    const { db, prov, ambiente } = provedor();
+    await cancelarContrato(db, id, prov, ambiente, txt(f, "motivo", 300) || "Cancelado pelo escritório");
+    auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `cancelado na ${prov.nome} (${ambiente}) #${id}` });
+  } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  voltar(`${PROPOSTAS}?p=${id}`, "Contrato cancelado na ZapSign. A proposta continua aceita: dá para gerar outro.");
+}
+
+export async function baixarContratoAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.ver");
+  const id = Number(txt(f, "id"));
+  let url = "";
+  try {
+    const { db, prov, ambiente } = provedor();
+    url = await linkContratoAssinado(db, id, prov, ambiente);
+    auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `PDF assinado aberto #${id}` });
+  } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  redirect(url);
+}
+
+/* ---------------- configuração ---------------- */
+
+export async function salvarAssinaturaAcao(f: FormData) {
+  const u = await exigirPermissao("integracoes");
+  const db = getDb();
+  const atual = lerAssinatura(db);
+  gravarAssinatura(db, { ...atual, clausulas: String(f.get("clausulas") ?? "").slice(0, 20_000) });
+  auditar(db, "assinatura_config", { usuarioId: u.id, email: u.email, detalhe: "cláusulas do contrato" });
+  voltar(CONFIG, "Cláusulas do contrato salvas.");
+}
+
+export async function guardarTokenAssinaturaAcao(f: FormData) {
+  const u = await exigirPermissao("integracoes");
+  const db = getDb();
+  const amb = txt(f, "ambiente") === "producao" ? "producao" : "sandbox";
+  try { guardarTokenAssinatura(db, amb, String(f.get("token") ?? "")); } catch (e) { voltar(CONFIG, `Erro: ${(e as Error).message}`); }
+  auditar(db, "assinatura_config", { usuarioId: u.id, email: u.email, detalhe: `token ZapSign (${amb}) guardado` });
+  voltar(CONFIG, `Token da ZapSign (${amb === "producao" ? "produção" : "sandbox"}) guardado criptografado.`);
+}
+
+export async function removerTokenAssinaturaAcao(f: FormData) {
+  const u = await exigirPermissao("integracoes");
+  const db = getDb();
+  const amb = txt(f, "ambiente") === "producao" ? "producao" : "sandbox";
+  removerTokenAssinatura(db, amb);
+  auditar(db, "assinatura_config", { usuarioId: u.id, email: u.email, detalhe: `token ZapSign (${amb}) removido` });
+  voltar(CONFIG, "Token removido.");
+}
+
+/** Troca de ambiente: só a pessoa, na tela, com confirmação. */
+export async function trocarAmbienteAssinaturaAcao(f: FormData) {
+  const u = await exigirPermissao("integracoes");
+  const db = getDb();
+  const amb = txt(f, "ambiente") === "producao" ? "producao" : "sandbox";
+  if (amb === "producao" && txt(f, "confirmo") !== "sim") voltar(CONFIG, "Erro: marque a confirmação para usar produção.");
+  gravarAssinatura(db, { ...lerAssinatura(db), ambiente: amb });
+  auditar(db, "assinatura_config", { usuarioId: u.id, email: u.email, detalhe: `ambiente ZapSign → ${amb}` });
+  voltar(CONFIG, amb === "producao" ? "ZapSign em produção: contratos gerados agora têm validade e podem ser cobrados pela ZapSign." : "ZapSign de volta ao sandbox (testes).");
+}

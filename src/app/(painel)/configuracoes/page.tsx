@@ -13,6 +13,7 @@ import { gerarChaveApi, restaurarCenarios, revogarChaveApi, salvarConfiguracoes,
 import { BarraSalvar, CampoChips } from "@/components/campos";
 import { SecaoFiscal } from "./fiscal";
 import { SecaoInter } from "./inter";
+import { SecaoAssinatura } from "./assinatura";
 
 export const dynamic = "force-dynamic";
 
@@ -78,7 +79,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       </div>
 
       <div className="abas">
-        {[["escritorio", "Escritório"], ["financeiro", "Financeiro"], ["fiscal", "Fiscal"], ["inter", "Banco Inter"], ["projecao", "Projeção"], ["sincronizacao", "Sincronização"],
+        {[["escritorio", "Escritório"], ["financeiro", "Financeiro"], ["fiscal", "Fiscal"], ["inter", "Banco Inter"], ["assinatura", "Assinatura eletrônica"], ["projecao", "Projeção"], ["sincronizacao", "Sincronização"],
           ["seguranca", "Segurança"], ["api", "API do Portal"], ["backup", "Backup"], ["diagnostico", "Diagnóstico"]].map(([id, nome]) => (
           <a key={id} href={`#${id}`}>{nome}</a>
         ))}
@@ -125,6 +126,8 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       <SecaoFiscal db={db} />
 
       <SecaoInter db={db} />
+
+      <SecaoAssinatura db={db} />
 
       <Secao id="projecao" titulo="Cenários da projeção" desc="Como a Projeção monta os cenários Pessimista, Base e Otimista.">
         <div className="linha campos" style={{ marginBottom: 12 }}>

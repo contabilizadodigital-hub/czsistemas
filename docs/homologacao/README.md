@@ -11,6 +11,7 @@ Quando um item for aprovado, marque o `[x]` aqui.
 | NFS-e: emissão, DANFSe, cancelamento | ✅ | ✅ | ⏳ produção restrita com o A1 |
 | ZapFlow: envio de texto | ✅ | ✅ | ⏳ |
 | ZapFlow: envio de PDF (boleto e DANFSe) | ✅ | ✅ | ⏳ WhatsApp por QR Code |
+| ZapSign: contrato da proposta, situação, cancelamento | ✅ | ✅ | ⏳ sandbox |
 
 ---
 
@@ -74,3 +75,23 @@ Antes de tudo: `git pull`, `npm install`, `npm run build` e abra a Central.
       (use o seu próprio número num cliente de teste).
 - [ ] Cobrança de uma fatura com boleto do Inter › **Enviar pelo ZapFlow** com "Anexar o boleto" → chega o PDF do boleto.
 - [ ] A conversa do contato no ZapFlow mostra "📎 nome-do-arquivo.pdf" enviada por "Central do Escritório".
+
+---
+
+## 4. ZapSign (sandbox)
+
+Documentação usada: cópia em `docs/zapsign/`. Endpoints: `POST /docs/`, `GET /docs/{token}/`, `POST /refuse/`.
+
+- [ ] Criar a conta de testes em sandbox.app.zapsign.com.br e copiar o token em Configurações › Integrações › API ZapSign.
+- [ ] Central › Configurações › **Assinatura eletrônica**: ambiente **Sandbox**, colar o token › **Guardar token** (aparece "conectado").
+- [ ] Escrever as cláusulas do contrato › **Salvar cláusulas**.
+- [ ] Vendas › Oportunidades › **Propostas** › Nova proposta com os seus dados (seu WhatsApp e e-mail).
+- [ ] Abrir o link da mensagem no celular (sem login) › digitar o nome › **Aceito a proposta**.
+- [ ] Na proposta: **Gerar contrato na ZapSign** › confirmar → aparece a mensagem com o link de assinatura. A ZapSign **não** deve mandar e-mail nem WhatsApp sozinha.
+- [ ] No painel do sandbox da ZapSign, o documento aparece com o texto da proposta e as cláusulas.
+- [ ] Abrir o link de assinatura e assinar › na Central, **Ver se já assinou** → "Contrato assinado".
+- [ ] **Abrir contrato assinado** abre o PDF da ZapSign.
+- [ ] **Criar cliente, assinatura e boas-vindas** → abre a ficha do cliente novo com o checklist.
+- [ ] Outra proposta: gerar contrato › **Cancelar contrato** › no painel da ZapSign o documento fica recusado.
+- [ ] Só depois de tudo certo, e com plano de API na ZapSign: trocar para **Produção** (marcar a confirmação) e guardar o token de produção.
+
