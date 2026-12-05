@@ -167,6 +167,52 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS vencimentos`],
   },
+  {
+    id: "006-vendas",
+    descricao: "Vendas: tabela de serviços avulsos, orçamentos, onboarding de cliente novo e oportunidades dispensadas",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS servicos_precos (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL,
+        valor_centavos INTEGER NOT NULL CHECK (valor_centavos > 0),
+        ativo INTEGER NOT NULL DEFAULT 1,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE TABLE IF NOT EXISTS orcamentos (
+        id INTEGER PRIMARY KEY,
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        servico_id INTEGER REFERENCES servicos_precos(id) ON DELETE SET NULL,
+        descricao TEXT NOT NULL,
+        valor_centavos INTEGER NOT NULL CHECK (valor_centavos > 0),
+        origem TEXT NOT NULL DEFAULT 'central' CHECK (origem IN ('central','zapflow','portal')),
+        status TEXT NOT NULL DEFAULT 'aberto' CHECK (status IN ('aberto','aprovado','recusado')),
+        fatura_id INTEGER REFERENCES faturas(id) ON DELETE SET NULL,
+        observacao TEXT,
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        decidido_por TEXT, decidido_em TEXT)`,
+      `CREATE TABLE IF NOT EXISTS onboarding_itens (
+        id INTEGER PRIMARY KEY,
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        item TEXT NOT NULL,
+        ordem INTEGER NOT NULL DEFAULT 0,
+        feito_em TEXT, feito_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (cliente_id, item))`,
+      `CREATE TABLE IF NOT EXISTS oportunidades_dispensas (
+        id INTEGER PRIMARY KEY,
+        chave TEXT NOT NULL,
+        ate TEXT NOT NULL,
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE INDEX IF NOT EXISTS idx_oport_disp ON oportunidades_dispensas(chave, ate)`,
+    ],
+    desce: [
+      `DROP TABLE IF EXISTS oportunidades_dispensas`,
+      `DROP TABLE IF EXISTS onboarding_itens`,
+      `DROP TABLE IF EXISTS orcamentos`,
+      `DROP TABLE IF EXISTS servicos_precos`,
+    ],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
