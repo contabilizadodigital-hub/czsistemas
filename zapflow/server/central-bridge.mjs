@@ -307,7 +307,7 @@ export async function enviarPelaCentral({ contato = '', doc = '', tel = '', text
 
   if (k) enviadasRecentes.set(k, agora);
   const wa = await enviar(telefone, t);
-  if (!wa || !wa.sent) {
+  if (!wa || !(wa.sent || wa.sentViaWhatsApp)) {
     if (k) enviadasRecentes.delete(k); // falhou: pode tentar de novo
     return { status: 502, error: (wa && wa.reason) || 'O WhatsApp não confirmou o envio.' };
   }
@@ -321,7 +321,61 @@ export async function enviarPelaCentral({ contato = '', doc = '', tel = '', text
   return { status: 200, ok: true, contato: c ? c.id : null, provider: wa.provider || null };
 }
 
-export function registerCentralBridgeRoutes(app, { enviar } = {}) {
+const TIPOS_ARQUIVO = { 'application/pdf': '.pdf' };
+const MAX_ARQUIVO = 5 * 1024 * 1024;
+
+/**
+ * Envia UM arquivo (só PDF) com a mensagem como legenda, para o contato confirmado na Central.
+ * Mesmas regras do texto: só pela rota abaixo, depois do "Enviar" na janela de confirmação; chave contra envio duplicado.
+ */
+export async function enviarArquivoPelaCentral({ contato = '', doc = '', tel = '', texto = '', chave = '', arquivo = null } = {}, enviarArquivo) {
+  const t = String(texto || '').trim();
+  if (t.length > 1024) return { status: 400, error: 'Legenda longa demais para acompanhar um arquivo (máximo de 1024 caracteres).' };
+  const a = arquivo || {};
+  const tipo = String(a.tipo || '');
+  if (!TIPOS_ARQUIVO[tipo]) return { status: 400, error: 'Só é possível enviar PDF.' };
+  const buf = Buffer.from(String(a.base64 || ''), 'base64');
+  if (!buf.length) return { status: 400, error: 'Arquivo vazio.' };
+  if (buf.length > MAX_ARQUIVO) return { status: 400, error: 'Arquivo grande demais (máximo de 5 MB).' };
+  if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') return { status: 400, error: 'O arquivo não é um PDF.' };
+  let nome = String(a.nome || 'documento').replace(/[^\w.\- ]+/g, '').trim().slice(0, 80) || 'documento';
+  if (!nome.toLowerCase().endsWith(TIPOS_ARQUIVO[tipo])) nome += TIPOS_ARQUIVO[tipo];
+
+  const k = String(chave || '').slice(0, 80);
+  const agora = Date.now();
+  for (const [kk, em] of enviadasRecentes) if (agora - em > JANELA_CHAVE_MS) enviadasRecentes.delete(kk);
+  if (k && enviadasRecentes.has(k)) return { status: 409, error: 'Esta mensagem já foi enviada.' };
+
+  const c = resumoContato({ id: contato, doc, tel });
+  const telefone = String((c && c.telefone) || tel || '').replace(/\D/g, '');
+  if (telefone.length < 10) return { status: 400, error: 'Contato sem telefone válido no ZapFlow.' };
+
+  if (k) enviadasRecentes.set(k, agora);
+  const wa = await enviarArquivo(telefone, buf, { fileName: nome, mimetype: tipo, caption: t });
+  if (!wa || !(wa.sent || wa.sentViaWhatsApp)) {
+    if (k) enviadasRecentes.delete(k);
+    return { status: 502, error: (wa && wa.reason) || 'O WhatsApp não confirmou o envio.' };
+  }
+  if (c) {
+    const now = new Date().toISOString();
+    const corpo = t ? `📎 ${nome}\n${t}` : `📎 ${nome}`;
+    db.prepare('INSERT INTO messages (id, contact_id, sender, agent_name, body, meta_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      uid('msg'), c.id, 'human', 'Central do Escritório', corpo, JSON.stringify({ ...wa, arquivo: nome }), now
+    );
+    db.prepare('UPDATE contacts SET last_message_at = ? WHERE id = ?').run(now, c.id);
+  }
+  return { status: 200, ok: true, contato: c ? c.id : null, provider: wa.provider || null };
+}
+
+export function registerCentralBridgeRoutes(app, { enviar, enviarArquivo } = {}) {
+  if (enviarArquivo) {
+    app.post('/api/central/enviar-arquivo', async (req, res) => {
+      const b = req.body || {};
+      const r = await enviarArquivoPelaCentral({ contato: b.contato, doc: b.documento, tel: b.telefone, texto: b.texto, chave: b.chave, arquivo: b.arquivo }, enviarArquivo);
+      const { status, ...resto } = r;
+      res.status(status).json(resto);
+    });
+  }
   if (enviar) {
     app.post('/api/central/enviar', async (req, res) => {
       const b = req.body || {};
