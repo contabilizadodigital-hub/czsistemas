@@ -251,6 +251,27 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       `DROP TABLE IF EXISTS propostas`,
     ],
   },
+  {
+    id: "008-nps",
+    descricao: "Satisfação (NPS): uma pergunta por trimestre, preparada em lote e respondida por link",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS nps_pesquisas (
+        id INTEGER PRIMARY KEY,
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        trimestre TEXT NOT NULL,
+        token TEXT NOT NULL UNIQUE,
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        enviada_em TEXT, enviada_por TEXT, enviada_como TEXT CHECK (enviada_como IN ('zapflow','whatsapp')),
+        nota INTEGER CHECK (nota BETWEEN 0 AND 10),
+        comentario TEXT,
+        respondida_em TEXT,
+        resposta_por TEXT CHECK (resposta_por IN ('link','manual')),
+        UNIQUE (cliente_id, trimestre))`,
+      `CREATE INDEX IF NOT EXISTS idx_nps_trimestre ON nps_pesquisas(trimestre)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS nps_pesquisas`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

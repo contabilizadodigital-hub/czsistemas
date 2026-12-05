@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { sistemaZapflow } from "./fechados.ts";
 import { naArea, naAreaOuGeral } from "./financeiro.ts";
 import { buscarLista, type Fetcher } from "./integracoes.ts";
+import { notasBaixas, nomeTrimestre } from "./nps.ts";
 import { dataBR, nomeMes, somarMeses, valorMensal } from "./util.ts";
 
 /**
@@ -29,7 +30,7 @@ export function prepararRisco(db: DB) {
   db.exec(SCHEMA_RISCO);
 }
 
-export type Sinal = { tipo: "pagamento" | "documentos" | "conversa" | "plano"; pontos: number; texto: string };
+export type Sinal = { tipo: "pagamento" | "documentos" | "conversa" | "plano" | "satisfacao"; pontos: number; texto: string };
 export type Atividade = { id: string; documento: string | null; telefone: string | null; ultima_recebida_em: string | null; ultima_enviada_em: string | null; sem_resposta: number };
 export type ClienteRisco = {
   id: number; nome: string; documento: string | null; telefone: string | null; mensal: number;
@@ -83,6 +84,7 @@ export function avaliarRisco(db: DB, hojeISO: string, atividade: Atividade[] | n
     acomp: db.prepare(`SELECT tipo, observacao, ate, criado_em FROM risco_acompanhamentos WHERE cliente_id = ? ORDER BY id DESC`),
   };
 
+  const baixas = notasBaixas(db, hojeISO);
   const out: ClienteRisco[] = [];
   for (const c of clientes) {
     const sinais: Sinal[] = [];
@@ -132,6 +134,10 @@ export function avaliarRisco(db: DB, hojeISO: string, atividade: Atividade[] | n
       }
       if (a && a.sem_resposta >= 3) sinais.push({ tipo: "conversa", pontos: 10, texto: `${a.sem_resposta} mensagens suas sem resposta` });
     }
+
+    // satisfação (NPS): nota de 0 a 6 na pesquisa mais recente
+    const nb = baixas.get(c.id);
+    if (nb) sinais.push({ tipo: "satisfacao", pontos: nb.nota <= 4 ? 25 : 15, texto: `deu nota ${nb.nota} na pesquisa de satisfação (${nomeTrimestre(nb.trimestre)})${nb.comentario ? `: “${nb.comentario.slice(0, 80)}”` : ""}` });
 
     const pontos = sinais.reduce((t, s) => t + s.pontos, 0);
     const acomp = q.acomp.all(c.id) as { tipo: string; observacao: string | null; ate: string | null; criado_em: string }[];

@@ -13,9 +13,9 @@ import { registrarConversaRisco, tudoCertoRisco, voltarParaListaRisco } from "..
 type SP = Promise<{ ver?: string; c?: string; msg?: string }>;
 const VER: [string, string][] = [["", "Em risco"], ["ok", "Marcados como tudo certo"], ["todos", "Todos os clientes"]];
 const NIVEL: Record<string, [string, string]> = { alto: ["bad", "risco alto"], medio: ["warn", "atenção"], baixo: ["ok", "tranquilo"] };
-const TIPO: Record<Sinal["tipo"], string> = { pagamento: "$", documentos: "▤", conversa: "✆", plano: "◆" };
+const TIPO: Record<Sinal["tipo"], string> = { pagamento: "$", documentos: "▤", conversa: "✆", plano: "◆", satisfacao: "★" };
 const LINK: Record<Sinal["tipo"], (id: number) => string> = {
-  pagamento: () => "/cobranca?filtro=atraso", documentos: () => "/documentos", conversa: (id) => `/clientes?id=${id}`, plano: (id) => `/clientes?id=${id}`,
+  pagamento: () => "/cobranca?filtro=atraso", documentos: () => "/documentos", conversa: (id) => `/clientes?id=${id}`, plano: (id) => `/clientes?id=${id}`, satisfacao: () => "/relacionamento/satisfacao",
 };
 
 const COMO_SOMA = "Atraso agora: 20 (35 se passa de 30 dias). Pagou atrasado 2+ vezes em 6 meses: 15 a 25. Cobrado 2+ vezes sem pagar: 10. " +
