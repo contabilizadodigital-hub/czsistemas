@@ -6,11 +6,11 @@ import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
 import { naAreaOuGeral } from "@/lib/financeiro";
 import {
-  candidatosAPedir, FORMAS, listarIndicacoes, mensagemAgradecimento, mensagemPedido, rankingIndicadores, SITUACOES, type Candidato, type Indicador,
+  candidatosAPedir, faturaParaDesconto, FORMAS, listarIndicacoes, mensagemAgradecimento, mensagemPedido, rankingIndicadores, SITUACOES, type Candidato, type Indicador,
 } from "@/lib/indicacoes";
 import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
-import { Aviso, Kpi } from "@/components/ui";
+import { Ajuda, Aviso, Kpi } from "@/components/ui";
 import { PedidoTexto } from "@/components/documentos";
 import { agradecerIndicador, mudarIndicacao, novaIndicacao, pedirIndicacao } from "../../acoes-indicacoes";
 
@@ -165,6 +165,7 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
 }
 
 function Agradecer({ x, editar, voltar }: { x: Indicador; editar: boolean; voltar: string }) {
+  const fat = x.cliente_id ? faturaParaDesconto(getDb(), x.cliente_id, hoje()) : null;
   return (
     <div className="card" style={{ marginBottom: 16, borderColor: "rgba(99,102,241,.35)" }}>
       <div className="barra" style={{ marginBottom: 8 }}>
@@ -180,10 +181,12 @@ function Agradecer({ x, editar, voltar }: { x: Indicador; editar: boolean; volta
           <input type="hidden" name="chave" value={x.chave} /><input type="hidden" name="voltar" value={voltar} />
           <label>Como agradeceu<select name="forma">{Object.entries(FORMAS).map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>
           <label style={{ flex: 1, minWidth: 220 }}>Detalhe (opcional)<input name="observacao" placeholder="Ex.: 10% de desconto em janeiro; cesta de Natal" /></label>
+          {fat && <label>Desconto na fatura de {dataBR(fat.vencimento)} (R$) <Ajuda texto={`Só vale com "Desconto no honorário". Tira o valor da próxima fatura em aberto (${brl(fat.valor_centavos)}), que ainda não tem boleto no Inter nem nota. Vazio = só registra.`} />
+            <input name="desconto" inputMode="decimal" placeholder="0,00" style={{ width: 110 }} /></label>}
           <button type="submit">Registrar agradecimento</button>
         </form>
       )}
-      <p className="muted" style={{ margin: "8px 0 0" }}>Se for dar desconto, lance na fatura (Faturamento) ou no valor da assinatura: aqui só fica registrado.</p>
+      {!fat && <p className="muted" style={{ margin: "8px 0 0" }}>Se for dar desconto, lance na fatura (Faturamento) ou no valor da assinatura: aqui só fica registrado.</p>}
     </div>
   );
 }

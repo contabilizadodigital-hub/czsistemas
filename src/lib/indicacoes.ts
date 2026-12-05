@@ -194,3 +194,30 @@ export function indicacoesDoCliente(db: DB, clienteId: number) {
     WHERE i.indicador_cliente_id = ? ORDER BY i.data DESC`).all(clienteId) as { nome: string; id: number | null; situacao: string; data: string }[];
   return { indicadoPor: por ?? null, indicou };
 }
+
+/* ------------------------------------------------------------------ recompensa: desconto na próxima fatura */
+
+/**
+ * Próxima fatura em aberto do cliente que pode receber desconto: pendente, ainda não vencida,
+ * sem boleto vivo no Inter e sem nota fiscal (mudar o valor depois disso deixaria banco e nota diferentes).
+ */
+export function faturaParaDesconto(db: DB, clienteId: number, hojeISO: string): { id: number; descricao: string; valor_centavos: number; vencimento: string } | null {
+  const tem = (t: string) => Boolean(db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t));
+  const semInter = tem("inter_cobrancas") ? `AND NOT EXISTS (SELECT 1 FROM inter_cobrancas ic WHERE ic.fatura_id = f.id AND ic.situacao NOT IN ('CANCELADO','EXPIRADO','FALHA_EMISSAO'))` : "";
+  const semNota = tem("nfse_notas") ? `AND NOT EXISTS (SELECT 1 FROM nfse_notas n WHERE n.fatura_id = f.id AND n.status NOT IN ('rejeitada','erro','cancelada'))` : "";
+  return (db.prepare(`SELECT f.id, f.descricao, f.valor_centavos, f.vencimento FROM faturas f
+    WHERE f.cliente_id = ? AND f.status = 'pendente' AND f.vencimento >= ? ${semInter} ${semNota} ORDER BY f.vencimento, f.id LIMIT 1`).get(clienteId, hojeISO) as
+    { id: number; descricao: string; valor_centavos: number; vencimento: string } | undefined) ?? null;
+}
+
+/** Aplica o desconto (você confirma na tela). O valor da fatura nunca fica zerado nem negativo. */
+export function aplicarDescontoIndicacao(db: DB, clienteId: number, descontoCentavos: number, hojeISO: string): { faturaId: number; novoValor: number } {
+  const f = faturaParaDesconto(db, clienteId, hojeISO);
+  if (!f) throw new Error("O cliente não tem fatura em aberto que possa receber desconto (sem boleto no Inter e sem nota).");
+  if (!(descontoCentavos > 0)) throw new Error("Informe o valor do desconto.");
+  if (descontoCentavos >= f.valor_centavos) throw new Error("O desconto não pode ser igual ou maior que a fatura.");
+  const novo = f.valor_centavos - descontoCentavos;
+  db.prepare(`UPDATE faturas SET valor_centavos = ?, descricao = ? WHERE id = ? AND status = 'pendente'`)
+    .run(novo, `${f.descricao} (desconto por indicação)`.slice(0, 200), f.id);
+  return { faturaId: f.id, novoValor: novo };
+}
