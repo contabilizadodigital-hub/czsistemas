@@ -329,7 +329,7 @@ export function requireAuthMiddleware(req, res, next) {
 
   // Check API rate limit on all API requests
   return apiRateLimiter(req, res, () => {
-    // 0) Token da Central do Escritório (somente leitura, apenas /api/central/*)
+    // 0) Token da Central do Escritório (apenas /api/central/*: leitura e o envio de UMA mensagem confirmada na Central)
     if (centralTokenValido(req)) {
       req.authType = 'central';
       return next();

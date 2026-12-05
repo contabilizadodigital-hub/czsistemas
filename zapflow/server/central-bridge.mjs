@@ -11,12 +11,13 @@
  *   GET /api/central/origens       origem de cada lead (canal, fonte, campanha), etapa e gasto com anúncios por canal
  *   GET /api/central/contato       resumo de um contato (por id, CPF/CNPJ ou telefone) para a ficha do cliente na Central
  *   GET /api/central/atividade     última mensagem do cliente e do escritório por contato (Clientes em risco)
+ *   POST /api/central/enviar       envia UMA mensagem de texto que a pessoa conferiu e confirmou na Central (um clique = uma mensagem)
  *
  * Autenticação: Authorization: Bearer <CENTRAL_TOKEN> (variável de ambiente do ZapFlow).
  * Na Central: Integrações > ZapFlow > URL base = http://<host-do-zapflow>:4180/api , token = CENTRAL_TOKEN.
  */
 import crypto from 'node:crypto';
-import { db, getSetting } from './db.mjs';
+import { db, getSetting, uid } from './db.mjs';
 import { channelOf } from './tracking.mjs';
 
 const AVULSO_ID = '_avulso';
@@ -279,7 +280,56 @@ export function listarAtividade() {
   });
 }
 
-export function registerCentralBridgeRoutes(app) {
+/* ------------------------------------------------------------------ */
+/* Envio de UMA mensagem confirmada pela pessoa na Central             */
+/* ------------------------------------------------------------------ */
+
+const enviadasRecentes = new Map(); // chave -> instante (evita enviar duas vezes no clique duplo ou numa repetição)
+const JANELA_CHAVE_MS = 10 * 60 * 1000;
+
+/**
+ * Envia um texto para um contato (procurado por id, CPF/CNPJ ou telefone) ou, se não houver contato, para o telefone.
+ * Nunca é chamado por agenda: só pela rota abaixo, que a Central usa depois do "Enviar" na janela de confirmação.
+ * A mensagem fica na conversa do contato como enviada por "Central do Escritório".
+ */
+export async function enviarPelaCentral({ contato = '', doc = '', tel = '', texto = '', chave = '' } = {}, enviar) {
+  const t = String(texto || '').trim();
+  if (!t) return { status: 400, error: 'Mensagem vazia.' };
+  if (t.length > 4096) return { status: 400, error: 'Mensagem longa demais (máximo de 4096 caracteres).' };
+  const k = String(chave || '').slice(0, 80);
+  const agora = Date.now();
+  for (const [kk, em] of enviadasRecentes) if (agora - em > JANELA_CHAVE_MS) enviadasRecentes.delete(kk);
+  if (k && enviadasRecentes.has(k)) return { status: 409, error: 'Esta mensagem já foi enviada.' };
+
+  const c = resumoContato({ id: contato, doc, tel });
+  const telefone = String((c && c.telefone) || tel || '').replace(/\D/g, '');
+  if (telefone.length < 10) return { status: 400, error: 'Contato sem telefone válido no ZapFlow.' };
+
+  if (k) enviadasRecentes.set(k, agora);
+  const wa = await enviar(telefone, t);
+  if (!wa || !wa.sent) {
+    if (k) enviadasRecentes.delete(k); // falhou: pode tentar de novo
+    return { status: 502, error: (wa && wa.reason) || 'O WhatsApp não confirmou o envio.' };
+  }
+  if (c) {
+    const now = new Date().toISOString();
+    db.prepare('INSERT INTO messages (id, contact_id, sender, agent_name, body, meta_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      uid('msg'), c.id, 'human', 'Central do Escritório', t, JSON.stringify(wa), now
+    );
+    db.prepare('UPDATE contacts SET last_message_at = ? WHERE id = ?').run(now, c.id);
+  }
+  return { status: 200, ok: true, contato: c ? c.id : null, provider: wa.provider || null };
+}
+
+export function registerCentralBridgeRoutes(app, { enviar } = {}) {
+  if (enviar) {
+    app.post('/api/central/enviar', async (req, res) => {
+      const b = req.body || {};
+      const r = await enviarPelaCentral({ contato: b.contato, doc: b.documento, tel: b.telefone, texto: b.texto, chave: b.chave }, enviar);
+      const { status, ...resto } = r;
+      res.status(status).json(resto);
+    });
+  }
   app.get('/api/central/atividade', (_req, res) => res.json({ data: listarAtividade() }));
   app.get('/api/central/contato', (req, res) => {
     const r = resumoContato({ id: req.query.id, doc: req.query.doc, tel: req.query.tel });
