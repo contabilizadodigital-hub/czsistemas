@@ -61,8 +61,13 @@ const tag = (bloco: string, nome: string) => {
   return m ? m[1].trim() : null;
 };
 
-export function lerOFX(texto: string): { linhas: LinhaExtrato[]; conta: string | null } {
+export type SaldoExtrato = { centavos: number; data: string } | null;
+
+export function lerOFX(texto: string): { linhas: LinhaExtrato[]; conta: string | null; saldo: SaldoExtrato } {
   const conta = tag(texto, "ACCTID");
+  const bloco = texto.match(/<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>|$)/i)?.[1] ?? "";
+  const bal = tag(bloco, "BALAMT"), quando = dataISO(tag(bloco, "DTASOF") ?? "");
+  const saldo: SaldoExtrato = bal && quando && Number.isFinite(Number(bal.replace(",", "."))) ? { centavos: Math.round(Number(bal.replace(",", ".")) * 100), data: quando } : null;
   const linhas: LinhaExtrato[] = [];
   for (const m of texto.matchAll(/<STMTTRN>([\s\S]*?)(?=<\/STMTTRN>|<STMTTRN>|<\/BANKTRANLIST>)/gi)) {
     const b = m[1];
@@ -72,7 +77,7 @@ export function lerOFX(texto: string): { linhas: LinhaExtrato[]; conta: string |
     const desc = [tag(b, "NAME"), tag(b, "MEMO")].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ");
     linhas.push({ data, valor_centavos: Math.round(Number(valor.replace(",", ".")) * 100), descricao: desc || "(sem descrição)", id: tag(b, "FITID") });
   }
-  return { linhas, conta };
+  return { linhas, conta, saldo };
 }
 
 function dividirCSV(linha: string, sep: string): string[] {
@@ -92,11 +97,16 @@ const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 
 /** CSV de banco: acha as colunas de data, descrição e valor (ou crédito/débito) pelo cabeçalho. */
 export function lerCSV(texto: string): LinhaExtrato[] {
+  return lerCSVComSaldo(texto).linhas;
+}
+
+/** Como lerCSV, e também o saldo da linha mais recente quando o banco manda a coluna "Saldo". */
+export function lerCSVComSaldo(texto: string): { linhas: LinhaExtrato[]; saldo: SaldoExtrato } {
   const linhas = texto.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
-  if (!linhas.length) return [];
+  if (!linhas.length) return { linhas: [], saldo: null };
   const sep = [";", "\t", ","].map((s) => [s, linhas.slice(0, 5).reduce((t, l) => t + dividirCSV(l, s).length, 0)] as const).sort((a, b) => b[1] - a[1])[0][0];
   // cabeçalho = primeira linha que tem uma coluna de data e uma de valor
-  let ini = -1, cData = -1, cDesc = -1, cValor = -1, cCred = -1, cDeb = -1, cTipo = -1;
+  let ini = -1, cData = -1, cDesc = -1, cValor = -1, cCred = -1, cDeb = -1, cTipo = -1, cSaldo = -1;
   for (let i = 0; i < Math.min(linhas.length, 15) && ini < 0; i++) {
     const h = dividirCSV(linhas[i], sep).map(semAcento);
     const ach = (re: RegExp) => h.findIndex((c) => re.test(c));
@@ -105,6 +115,7 @@ export function lerCSV(texto: string): LinhaExtrato[] {
       ini = i + 1; cData = d; cValor = v; cCred = cr; cDeb = db;
       cDesc = ach(/hist|descri|lancamento|memo|detalhe|estabelecimento/);
       cTipo = ach(/^tipo|^natureza|^d\/c$/);
+      cSaldo = ach(/^saldo/);
     }
   }
   if (ini < 0) throw new Error("Não achei as colunas de data e valor no CSV. O cabeçalho precisa ter “Data” e “Valor” (ou “Crédito” e “Débito”).");
@@ -115,10 +126,14 @@ export function lerCSV(texto: string): LinhaExtrato[] {
     return neg || /^\s*-/.test(s) ? -v : v;
   };
   const out: LinhaExtrato[] = [];
+  let saldo: SaldoExtrato = null;
   for (const l of linhas.slice(ini)) {
     const c = dividirCSV(l, sep);
     const data = dataISO(c[cData] ?? "");
     if (!data) continue; // linhas de saldo, totais etc.
+    if (cSaldo >= 0 && c[cSaldo] && (!saldo || data >= saldo.data)) {
+      try { saldo = { centavos: num(c[cSaldo]), data }; } catch { /* saldo ilegível: ignora */ }
+    }
     let valor = 0;
     try {
       valor = cValor >= 0 && c[cValor] ? num(c[cValor]) : num(c[cCred]) - Math.abs(num(c[cDeb]));
@@ -128,24 +143,31 @@ export function lerCSV(texto: string): LinhaExtrato[] {
     if (!valor || /^saldo/i.test(semAcento(desc))) continue;
     out.push({ data, valor_centavos: valor, descricao: desc });
   }
-  return out;
+  return { linhas: out, saldo };
 }
 
-export function lerExtrato(nome: string, texto: string): { formato: "ofx" | "csv"; linhas: LinhaExtrato[]; conta: string | null } {
+export function lerExtrato(nome: string, texto: string): { formato: "ofx" | "csv"; linhas: LinhaExtrato[]; conta: string | null; saldo: SaldoExtrato } {
   if (/\.ofx$|\.qfx$/i.test(nome) || /<OFX>|OFXHEADER/i.test(texto.slice(0, 2000))) {
     const r = lerOFX(texto);
     return { formato: "ofx", ...r };
   }
-  return { formato: "csv", linhas: lerCSV(texto), conta: null };
+  return { formato: "csv", conta: null, ...lerCSVComSaldo(texto) };
+}
+
+/** Saldo final do extrato importado mais recente que trouxe saldo (OFX: LEDGERBAL; CSV: coluna Saldo). */
+export function ultimoSaldoExtrato(db: DB): { centavos: number; data: string; arquivo: string | null } | null {
+  const r = db.prepare(`SELECT saldo_centavos, saldo_data, arquivo FROM extrato_importacoes WHERE saldo_centavos IS NOT NULL AND saldo_data IS NOT NULL
+    ORDER BY saldo_data DESC, id DESC LIMIT 1`).get() as { saldo_centavos: number; saldo_data: string; arquivo: string | null } | undefined;
+  return r ? { centavos: Number(r.saldo_centavos), data: r.saldo_data, arquivo: r.arquivo } : null;
 }
 
 /** Grava os lançamentos; os que já vieram em outra importação (mesmo id do banco ou mesmo dia/valor/descrição) são pulados. */
 export function importarExtrato(db: DB, arquivo: string, texto: string, usuario: string | null) {
-  const { formato, linhas, conta } = lerExtrato(arquivo, texto);
+  const { formato, linhas, conta, saldo } = lerExtrato(arquivo, texto);
   if (!linhas.length) throw new Error("Nenhum lançamento encontrado no arquivo.");
   return transacao(db, () => {
-    const imp = Number(db.prepare(`INSERT INTO extrato_importacoes (arquivo, formato, conta, lidos, usuario_nome) VALUES (?, ?, ?, ?, ?)`)
-      .run(arquivo.slice(0, 200), formato, conta, linhas.length, usuario).lastInsertRowid);
+    const imp = Number(db.prepare(`INSERT INTO extrato_importacoes (arquivo, formato, conta, lidos, usuario_nome, saldo_centavos, saldo_data) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(arquivo.slice(0, 200), formato, conta, linhas.length, usuario, saldo?.centavos ?? null, saldo?.data ?? null).lastInsertRowid);
     const ins = db.prepare(`INSERT OR IGNORE INTO extrato_lancamentos (importacao_id, chave, data, valor_centavos, descricao) VALUES (?, ?, ?, ?, ?)`);
     const vistos = new Map<string, number>();
     let novos = 0;
