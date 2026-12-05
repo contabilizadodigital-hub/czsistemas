@@ -13,7 +13,7 @@ export async function atualizarCrescimento(f: FormData) {
   const periodo = p in PERIODOS ? p : "30d";
   const aba = String(f.get("aba") ?? "visao").replace(/[^a-z]/g, "") || "visao";
   const r = await buscarCrescimento(getDb(), periodo);
-  revalidatePath("/crescimento");
+  revalidatePath("/marketing/crescimento");
   const msg = r.erro ? `Falha ao ler o painel: ${r.erro}` : !r.configurado ? "Conecte o site primeiro (Configurações → Integrações e site)." : "Números atualizados.";
-  redirect(`/crescimento?p=${periodo}&aba=${aba}&msg=${encodeURIComponent(msg)}`);
+  redirect(`/marketing/crescimento?p=${periodo}&aba=${aba}&msg=${encodeURIComponent(msg)}`);
 }

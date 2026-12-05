@@ -4,6 +4,7 @@ import { Icone } from "@/components/icones";
 import { GrupoMenu, ItemMenu } from "@/components/menu";
 import { origemPainel } from "@/lib/crescimento";
 import { sistemaZapflow } from "@/lib/fechados";
+import { abasVendas } from "@/lib/menu-vendas";
 import { AvisoPrimeiroAcesso, MenuUsuario } from "@/components/acoes";
 import { encerrarSessao, exigirLogin, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -25,13 +26,6 @@ async function sair() {
   redirect("/login?saiu=1");
 }
 
-/** Painel de crescimento do site (public_html/painel/): mesmo domínio do Portal. */
-function urlPainelCrescimento(sis: { slug: string; app_url: string | null }[]): string | null {
-  const portal = sis.find((s) => s.slug === "portal");
-  if (!portal?.app_url) return null;
-  try { return new URL("/painel/", portal.app_url).toString(); } catch { return null; }
-}
-
 export default async function Painel({ children }: { children: React.ReactNode }) {
   const u = await exigirLogin();
   const todos = (getDb().prepare(`SELECT slug, nome, cor, app_url, sso, sso_endpoint, area FROM sistemas ORDER BY id`)
@@ -41,9 +35,9 @@ export default async function Painel({ children }: { children: React.ReactNode }
   const sistemas = todos.filter((s) => s.area === "escritorio" && s.app_url).map((s) => ({ ...s, link: linkAbrir(s)! }));
   const zap = todos.find((s) => s.area === "zapflow");
   const abrirZap = zap?.app_url ? linkAbrir(zap) : null;
-  const painelCrescimento = urlPainelCrescimento(todos);
   const siteConectado = Boolean(origemPainel(getDb()));
   const zapConectado = Boolean(sistemaZapflow(getDb()));
+  const vendas = abasVendas(getDb());
   const conectar = !siteConectado && !zapConectado ? { href: "/integracoes#conectar", rotulo: "Conectar site/ZapFlow" }
     : !siteConectado ? { href: "/integracoes#conectar", rotulo: "Conectar site" }
     : !zapConectado ? { href: "/zapflow", rotulo: "Conectar ZapFlow" } : null;
@@ -85,15 +79,10 @@ export default async function Painel({ children }: { children: React.ReactNode }
             <ItemMenu href="/despesas" icone="despesas" rotulo="Despesas" />
             <ItemMenu href="/analises" icone="projecao" rotulo="Análises" />
           </GrupoMenu>
-          <GrupoMenu id="crescimento" titulo="Crescimento" rotas={["/crescimento", "/risco", "/indicacoes", "/fechados", "/origem"]}>
-            {siteConectado && <ItemMenu href="/crescimento" icone="crescimento" rotulo="Crescimento" />}
-            <ItemMenu href="/risco" icone="risco" rotulo="Clientes em risco" />
-            <ItemMenu href="/indicacoes" icone="indicacoes" rotulo="Indicações" />
-            {zapConectado && <ItemMenu href="/fechados" icone="fechados" rotulo="Fechados no ZapFlow" />}
-            {zapConectado && <ItemMenu href="/origem" icone="origem" rotulo="Origem dos clientes" />}
-            {siteConectado && painelCrescimento && (
-              <a className="sb-item" href={painelCrescimento} target="_blank" rel="noopener noreferrer"><Icone n="externo" /><span>Painel no site ↗</span></a>
-            )}
+          <GrupoMenu id="vendas" titulo="Vendas" rotas={["/oportunidades", "/relacionamento", "/marketing"]}>
+            {vendas.oportunidades.length > 0 && <ItemMenu href="/oportunidades" icone="fechados" rotulo="Oportunidades" />}
+            <ItemMenu href="/relacionamento" icone="risco" rotulo="Relacionamento" />
+            {vendas.marketing.length > 0 && <ItemMenu href="/marketing" icone="crescimento" rotulo="Marketing" />}
           </GrupoMenu>
         </>}
         {(pode(u, "cadastros.ver") || pode(u, "integracoes")) && (

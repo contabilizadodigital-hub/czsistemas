@@ -11,7 +11,7 @@ const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const id = (f: FormData, k: string) => (txt(f, k) ? Number(txt(f, k)) : null);
 function voltar(f: FormData, msg: string): never {
   revalidatePath("/", "layout");
-  const v = txt(f, "voltar").startsWith("/") ? txt(f, "voltar") : "/indicacoes";
+  const v = txt(f, "voltar").startsWith("/") ? txt(f, "voltar") : "/relacionamento/indicacoes";
   const [base, ancora] = v.split("#");
   redirect(`${base}${base.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}${ancora ? `#${ancora}` : ""}`);
 }

@@ -91,7 +91,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
             {formatarDoc(c.documento)} · {c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : "regime não informado"} · {c.email ?? "sem e-mail"}
             {c.telefone ? ` · ${c.telefone}` : ""} · origem: {c.origem ?? "manual"}{c.externo_id ? ` (#${c.externo_id})` : ""}
             {indic.indicadoPor && <> · indicado por {indic.indicadoPor.id ? <Link href={`/clientes?id=${indic.indicadoPor.id}`}>{indic.indicadoPor.nome}</Link> : indic.indicadoPor.nome}</>}
-            {indic.indicou.length > 0 && <> · <Link href="/indicacoes">indicou {indic.indicou.length}</Link></>}
+            {indic.indicou.length > 0 && <> · <Link href="/relacionamento/indicacoes">indicou {indic.indicou.length}</Link></>}
           </p>
         </div>
         <div className="acoes">
@@ -104,7 +104,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
 
       {topo && (
         <div className="grid kpis ficha-topo" style={{ marginTop: 14 }}>
-          <Link href={`/risco?c=${c.id}`} className="card kpi">
+          <Link href={`/relacionamento/risco?c=${c.id}`} className="card kpi">
             <div className="rot">Risco de sair</div>
             {topo.risco ? <>
               <div className={`val ${topo.risco.nivel === "alto" ? "neg" : ""}`}>{{ alto: "Alto", medio: "Atenção", baixo: "Tranquilo" }[topo.risco.nivel]}</div>

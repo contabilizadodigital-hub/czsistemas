@@ -45,8 +45,8 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
     .sort((p, q) => q.total - p.total);
   const POR_GRUPO = 4;
   const verTodos: Record<string, string> = {
-    "Cobrança": "/cobranca", "Contas vencidas": "/despesas", "Reajustes": "/analises/reajuste", "Risco de sair": "/risco",
-    "Hora abaixo da meta": "/analises/rentabilidade", "Caixa": "/analises/projecao", "Diagnóstico": "/crescimento?aba=diagnostico",
+    "Cobrança": "/cobranca", "Contas vencidas": "/despesas", "Reajustes": "/analises/reajuste", "Risco de sair": "/relacionamento/risco",
+    "Hora abaixo da meta": "/analises/rentabilidade", "Caixa": "/analises/projecao", "Diagnóstico": "/marketing/crescimento?aba=diagnostico",
   };
   return (
     <div className="card">
@@ -168,13 +168,13 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       motivo: `${l.meses} meses sem reajuste${l.avisadoEm ? " · já avisado" : ""}`,
       valor: l.sugerido !== l.valor ? `+${brl(l.sugerido - l.valor)}/mês` : "—", impacto: Math.max(0, l.sugerido - l.valor) })),
     ...avaliarRisco(db, d, null).filter((c) => c.nivel === "alto" && !c.tudoCertoAte).map((c) => ({ tipo: "gestao" as const, grupo: "Risco de sair",
-      chave: `k${c.id}`, href: `/risco?c=${c.id}`, nome: c.nome, motivo: c.sinais[0]?.texto ?? "", valor: `${brl(c.mensal)}/mês`, impacto: c.mensal, tom: "neg" as const })),
+      chave: `k${c.id}`, href: `/relacionamento/risco?c=${c.id}`, nome: c.nome, motivo: c.sinais[0]?.texto ?? "", valor: `${brl(c.mensal)}/mês`, impacto: c.mensal, tom: "neg" as const })),
     ...rent.linhas.filter((l) => l.abaixoDaMeta).map((l) => ({ tipo: "gestao" as const, grupo: "Hora abaixo da meta", chave: `h${l.id}`, href: "/analises/rentabilidade", nome: l.nome,
       motivo: `${brl(l.porHora!)}/h · faltam ${brl((l.honorarioMeta ?? 0) - l.mensal)}/mês para a meta`, valor: `${brl(l.porHora!)}/h`,
       impacto: Math.max(0, (l.honorarioMeta ?? 0) - l.mensal) })),
     // diagnóstico (financeiro da Central + redes/site do Painel de crescimento): só o que está "para agir"
     ...[diagnosticoFinanceiro(db), ...(cresc?.dados.diagnostico ?? [])].flatMap((a) => a.itens.filter((i) => i.status === "ruim" && a.area !== "Dados")
-      .map((i, k) => ({ tipo: "gestao" as const, grupo: "Diagnóstico", chave: `g${a.area}${k}`, href: "/crescimento?aba=diagnostico",
+      .map((i, k) => ({ tipo: "gestao" as const, grupo: "Diagnóstico", chave: `g${a.area}${k}`, href: "/marketing/crescimento?aba=diagnostico",
         nome: `${a.area} · ${i.nome}`, motivo: i.acao, valor: i.valor, impacto: 0 }))),
   ];
 
