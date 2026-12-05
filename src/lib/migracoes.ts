@@ -213,6 +213,44 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       `DROP TABLE IF EXISTS servicos_precos`,
     ],
   },
+  {
+    id: "007-propostas",
+    descricao: "Propostas comerciais com aceite por link e contrato para assinatura eletrônica (ZapSign)",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS propostas (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL,
+        documento TEXT, email TEXT, telefone TEXT, regime TEXT,
+        sistema_id INTEGER NOT NULL REFERENCES sistemas(id),
+        plano TEXT NOT NULL,
+        valor_centavos INTEGER NOT NULL CHECK (valor_centavos > 0),
+        ciclo TEXT NOT NULL DEFAULT 'mensal' CHECK (ciclo IN ('mensal','trimestral','anual')),
+        dia_vencimento INTEGER NOT NULL DEFAULT 10 CHECK (dia_vencimento BETWEEN 1 AND 28),
+        escopo TEXT,
+        valida_ate TEXT NOT NULL,
+        token_publico TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'aberta' CHECK (status IN ('aberta','aceita','recusada','cancelada','convertida')),
+        aceita_em TEXT, aceite_nome TEXT, aceite_ip TEXT,
+        contrato_provedor TEXT, contrato_ambiente TEXT CHECK (contrato_ambiente IN ('sandbox','producao')),
+        contrato_token TEXT, contrato_link TEXT,
+        contrato_status TEXT CHECK (contrato_status IN ('pendente','assinado','cancelado')),
+        contrato_enviado_em TEXT, contrato_assinado_em TEXT, contrato_conferido_em TEXT,
+        cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        atualizado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE INDEX IF NOT EXISTS idx_propostas_status ON propostas(status)`,
+      `CREATE TABLE IF NOT EXISTS assinatura_tokens (
+        ambiente TEXT PRIMARY KEY CHECK (ambiente IN ('sandbox','producao')),
+        provedor TEXT NOT NULL DEFAULT 'zapsign',
+        token_cifrado BLOB NOT NULL,
+        enviado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+    ],
+    desce: [
+      `DROP TABLE IF EXISTS assinatura_tokens`,
+      `DROP TABLE IF EXISTS propostas`,
+    ],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
