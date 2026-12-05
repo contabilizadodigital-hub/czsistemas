@@ -27,7 +27,7 @@ Antes de tudo: `git pull`, `npm install`, `npm run build` e abra a Central.
 ## 1. Banco Inter (sandbox)
 
 **Preparar, no Internet Banking PJ do Inter**
-- [ ] Integrar › Nova integração, com as permissões de **Cobrança** (consultar e emitir boletos).
+- [ ] Integrar › Nova integração, com as permissões de **Cobrança** (consultar e emitir boletos) e, para o saldo da Projeção, **Extrato (consulta)**.
 - [ ] Baixar o certificado (`.crt`) e a chave (`.key`) e anotar o Client ID e o Client Secret.
 - [ ] Se o Inter oferecer integração de **sandbox** separada, usar essa primeiro.
 
@@ -45,6 +45,8 @@ Antes de tudo: `git pull`, `npm install`, `npm run build` e abra a Central.
 - [ ] **Dar baixa** → fatura paga com a data e a forma (Pix ou boleto) vindas do Inter.
 - [ ] Gerar outro boleto e testar **Cancelar no Inter…** → a fatura continua pendente.
 - [ ] Opcional: dar baixa à mão numa fatura com boleto aberto → aparece "Boleto ainda aberto no Inter" com o botão de cancelar.
+- [ ] Análises › Projeção › **Atualizar saldo do Inter** → "Saldo hoje" mostra o saldo do banco e a diferença para a Central.
+      Sem a permissão de Extrato, aparece o aviso pedindo para marcá-la (a cobrança continua funcionando).
 
 **Produção (só depois de tudo acima)**
 - [ ] Configurações › Banco Inter › trocar para **Produção** marcando a confirmação.
