@@ -69,3 +69,19 @@ test("oportunidades: Minhas Finanças, Portal, época do IR e dispensar por X me
   assert.deepEqual(oportunidades(db, "2027-03-11").map((o) => o.tipo), ["irpf"]);
   assert.equal(oportunidades(db, "2027-06-10").filter((o) => o.tipo === "minhas-financas").length, 1);
 });
+
+test("indicação: desconto na próxima fatura em aberto, sem boleto do Inter nem nota", async () => {
+  const { aplicarDescontoIndicacao, faturaParaDesconto } = await import("../src/lib/indicacoes.ts");
+  const { db, cid } = banco();
+  const fat = (venc: string, status = "pendente") => Number(db.prepare("INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento, status) VALUES (?, 1, 'Honorários', ?, 50000, ?, ?)")
+    .run(cid, venc.slice(0, 7), venc, status).lastInsertRowid);
+  fat("2026-11-10");                 // vencida: não
+  const dez = fat("2026-12-10");
+  const jan = fat("2027-01-10");
+  db.prepare("INSERT INTO inter_cobrancas (fatura_id, ambiente, codigo_solicitacao, seu_numero, situacao, valor_nominal_centavos) VALUES (?, 'sandbox', 'x1', '1', 'A_RECEBER', 50000)").run(dez);
+  assert.equal(faturaParaDesconto(db, cid, "2026-12-05")!.id, jan); // dez tem boleto vivo
+  assert.throws(() => aplicarDescontoIndicacao(db, cid, 50000, "2026-12-05"), /maior/);
+  const r = aplicarDescontoIndicacao(db, cid, 5000, "2026-12-05"); // 500,00 − 50,00
+  assert.deepEqual(r, { faturaId: jan, novoValor: 45000 });
+  assert.match((db.prepare("SELECT descricao FROM faturas WHERE id = ?").get(jan) as { descricao: string }).descricao, /desconto por indicação/);
+});
