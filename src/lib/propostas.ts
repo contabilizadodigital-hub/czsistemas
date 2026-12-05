@@ -1,0 +1,328 @@
+import crypto from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import type { AmbienteAssinatura, ProvedorAssinatura } from "./assinatura/provedor.ts";
+import { ZapSign, type Transporte } from "./assinatura/zapsign.ts";
+import { lerConfig } from "./config.ts";
+import { transacao } from "./db.ts";
+import { cifrar, decifrar } from "./nfse/certificado.ts";
+import { sugeridosPara } from "./obrigacoes.ts";
+import { brl, dataBR } from "./util.ts";
+import { iniciarOnboarding } from "./vendas.ts";
+
+type DB = DatabaseSync;
+
+/**
+ * Propostas comerciais:
+ * 1. você monta a proposta (plano, valor, vencimento, escopo) e manda o link por clique (WhatsApp/ZapFlow);
+ * 2. o interessado abre o link e clica em "Aceito" (fica registrado quando, com que nome e de qual IP);
+ * 3. com o aceite, você gera o contrato na ZapSign (clique + confirmação) e manda o link de assinatura;
+ * 4. assinado, você clica em "Criar cliente, assinatura e boas-vindas".
+ * Nada é enviado, gerado ou cadastrado sozinho.
+ */
+
+/* ------------------------------ configuração da assinatura eletrônica ------------------------------ */
+
+export type ConfigAssinatura = {
+  /** Começa no sandbox. Só a pessoa troca para produção, na tela, com confirmação. */
+  ambiente: AmbienteAssinatura;
+  /** Cláusulas do contrato, escritas por você (entram depois dos dados da proposta). */
+  clausulas: string;
+};
+export const ASSINATURA_PADRAO: ConfigAssinatura = { ambiente: "sandbox", clausulas: "" };
+const CHAVE = "assinatura";
+
+export function lerAssinatura(db: DB): ConfigAssinatura {
+  const r = db.prepare(`SELECT valor FROM configuracoes WHERE chave = ?`).get(CHAVE) as { valor: string } | undefined;
+  if (!r) return { ...ASSINATURA_PADRAO };
+  try { return { ...ASSINATURA_PADRAO, ...(JSON.parse(r.valor) as Partial<ConfigAssinatura>) }; } catch { return { ...ASSINATURA_PADRAO }; }
+}
+
+export function gravarAssinatura(db: DB, c: ConfigAssinatura) {
+  const v: ConfigAssinatura = { ambiente: c.ambiente === "producao" ? "producao" : "sandbox", clausulas: c.clausulas.slice(0, 20_000) };
+  db.prepare(`INSERT INTO configuracoes (chave, valor, atualizado_em) VALUES (?, ?, datetime('now'))
+              ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em`).run(CHAVE, JSON.stringify(v));
+}
+
+/** Guarda o token da ZapSign criptografado (um por ambiente: o do sandbox não vale em produção). */
+export function guardarTokenAssinatura(db: DB, ambiente: AmbienteAssinatura, token: string) {
+  const t = token.trim();
+  if (!/^[\w-]{10,200}$/.test(t)) throw new Error("Cole o token da API da ZapSign (na ZapSign: Configurações > Integrações > API ZapSign).");
+  db.prepare(`INSERT INTO assinatura_tokens (ambiente, provedor, token_cifrado, enviado_em) VALUES (?, 'zapsign', ?, datetime('now'))
+              ON CONFLICT(ambiente) DO UPDATE SET token_cifrado = excluded.token_cifrado, enviado_em = excluded.enviado_em`)
+    .run(ambiente, cifrar(Buffer.from(t)));
+}
+
+export function removerTokenAssinatura(db: DB, ambiente: AmbienteAssinatura) {
+  db.prepare(`DELETE FROM assinatura_tokens WHERE ambiente = ?`).run(ambiente);
+}
+
+/** Só quando o token foi enviado (nunca o token). */
+export function tokensAssinatura(db: DB): Record<AmbienteAssinatura, string | null> {
+  const rs = db.prepare(`SELECT ambiente, enviado_em FROM assinatura_tokens`).all() as { ambiente: AmbienteAssinatura; enviado_em: string }[];
+  return { sandbox: rs.find((r) => r.ambiente === "sandbox")?.enviado_em ?? null, producao: rs.find((r) => r.ambiente === "producao")?.enviado_em ?? null };
+}
+
+/** O provedor no ambiente escolhido, com o token decifrado só aqui (no servidor, na hora do clique). Null = não conectado. */
+export function provedorAssinatura(db: DB, transporte?: Transporte): ProvedorAssinatura | null {
+  const { ambiente } = lerAssinatura(db);
+  const r = db.prepare(`SELECT token_cifrado FROM assinatura_tokens WHERE ambiente = ?`).get(ambiente) as { token_cifrado: Uint8Array } | undefined;
+  if (!r) return null;
+  return new ZapSign({ ambiente, token: decifrar(Buffer.from(r.token_cifrado)).toString("utf8"), transporte });
+}
+
+/* ------------------------------ propostas ------------------------------ */
+
+export type Ciclo = "mensal" | "trimestral" | "anual";
+export type StatusProposta = "aberta" | "aceita" | "recusada" | "cancelada" | "convertida";
+
+export type Proposta = {
+  id: number; nome: string; documento: string | null; email: string | null; telefone: string | null; regime: string | null;
+  sistema_id: number; plano: string; valor_centavos: number; ciclo: Ciclo; dia_vencimento: number; escopo: string | null;
+  valida_ate: string; token_publico: string; status: StatusProposta;
+  aceita_em: string | null; aceite_nome: string | null; aceite_ip: string | null;
+  contrato_provedor: string | null; contrato_ambiente: AmbienteAssinatura | null; contrato_token: string | null; contrato_link: string | null;
+  contrato_status: "pendente" | "assinado" | "cancelado" | null; contrato_enviado_em: string | null; contrato_assinado_em: string | null;
+  contrato_conferido_em: string | null; cliente_id: number | null; criado_por: string | null; criado_em: string;
+};
+
+export type NovaProposta = {
+  nome: string; documento?: string | null; email?: string | null; telefone?: string | null; regime?: string | null;
+  sistema_id: number; plano: string; valor_centavos: number; ciclo: Ciclo; dia_vencimento: number; escopo?: string | null; valida_ate: string;
+};
+
+const CICLOS: Ciclo[] = ["mensal", "trimestral", "anual"];
+export const NOME_CICLO: Record<Ciclo, string> = { mensal: "por mês", trimestral: "por trimestre", anual: "por ano" };
+const limpo = (v: string | null | undefined, max: number) => (v ?? "").trim().slice(0, max) || null;
+const dataOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+
+/** Planos que o escritório já cobra (nome e o valor mais comum), para sugerir na proposta. */
+export function planosDaCentral(db: DB): { plano: string; valor_centavos: number; clientes: number }[] {
+  const rs = db.prepare(`SELECT plano, valor_centavos, COUNT(*) AS n FROM assinaturas a JOIN sistemas s ON s.id = a.sistema_id
+      WHERE a.status = 'ativa' AND s.area = 'escritorio' GROUP BY plano, valor_centavos ORDER BY plano, n DESC, valor_centavos`).all() as
+    { plano: string; valor_centavos: number; n: number }[];
+  const out = new Map<string, { plano: string; valor_centavos: number; clientes: number }>();
+  for (const r of rs) {
+    const o = out.get(r.plano);
+    if (!o) out.set(r.plano, { plano: r.plano, valor_centavos: r.valor_centavos, clientes: r.n });
+    else o.clientes += r.n;
+  }
+  return [...out.values()];
+}
+
+export function criarProposta(db: DB, d: NovaProposta, quem: string | null): { id: number; token: string } {
+  if (!d.nome.trim()) throw new Error("Informe o nome do interessado.");
+  if (!d.plano.trim()) throw new Error("Informe o plano.");
+  if (!(d.valor_centavos > 0)) throw new Error("Informe o valor.");
+  if (!CICLOS.includes(d.ciclo)) throw new Error("Escolha o ciclo.");
+  if (!dataOk(d.valida_ate)) throw new Error("Informe até quando a proposta vale.");
+  if (!db.prepare(`SELECT 1 FROM sistemas WHERE id = ? AND area = 'escritorio'`).get(d.sistema_id)) throw new Error("Escolha um sistema do escritório.");
+  const token = crypto.randomBytes(24).toString("base64url");
+  const doc = (d.documento ?? "").replace(/\D/g, "") || null;
+  const id = Number(db.prepare(`INSERT INTO propostas (nome, documento, email, telefone, regime, sistema_id, plano, valor_centavos, ciclo, dia_vencimento,
+      escopo, valida_ate, token_publico, criado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(d.nome.trim().slice(0, 120), doc, limpo(d.email, 120), limpo(d.telefone, 30), limpo(d.regime, 40), d.sistema_id, d.plano.trim().slice(0, 80),
+      d.valor_centavos, d.ciclo, Math.min(28, Math.max(1, Math.round(d.dia_vencimento) || 10)), limpo(d.escopo, 4000), d.valida_ate, token, quem).lastInsertRowid);
+  return { id, token };
+}
+
+export function proposta(db: DB, id: number): Proposta | null {
+  return (db.prepare(`SELECT * FROM propostas WHERE id = ?`).get(id) as Proposta | undefined) ?? null;
+}
+
+export type LinhaProposta = Proposta & { vencida: boolean; etapa: string };
+
+/** Em que pé está (texto curto para a lista). */
+export function etapaProposta(p: Proposta, hojeISO: string): string {
+  if (p.status === "convertida") return "Cliente criado";
+  if (p.status === "cancelada") return "Cancelada";
+  if (p.status === "recusada") return "Recusada pelo interessado";
+  if (p.status === "aberta") return p.valida_ate < hojeISO ? "Vencida sem aceite" : "Aguardando aceite";
+  if (p.contrato_status === "assinado") return "Contrato assinado";
+  if (p.contrato_status === "pendente") return "Contrato aguardando assinatura";
+  return "Aceita: gerar contrato";
+}
+
+export function listaPropostas(db: DB, hojeISO: string, o: { encerradas?: boolean } = {}): LinhaProposta[] {
+  const rs = db.prepare(`SELECT * FROM propostas ${o.encerradas ? "" : "WHERE status IN ('aberta','aceita')"} ORDER BY id DESC LIMIT 200`).all() as Proposta[];
+  return rs.map((p) => ({ ...p, vencida: p.status === "aberta" && p.valida_ate < hojeISO, etapa: etapaProposta(p, hojeISO) }));
+}
+
+/* ------------------------------ link público (sem login) ------------------------------ */
+
+export type PropostaPublica = {
+  nome: string; plano: string; valor_centavos: number; ciclo: Ciclo; dia_vencimento: number; escopo: string | null; valida_ate: string;
+  situacao: "aberta" | "vencida" | "aceita" | "encerrada"; aceita_em: string | null; escritorio: string;
+};
+
+const tokenOk = (t: string) => /^[\w-]{20,64}$/.test(t);
+
+/** O que o interessado vê pelo link (sem documento, e-mail, telefone ou dados internos). */
+export function propostaPublica(db: DB, token: string, hojeISO: string): PropostaPublica | null {
+  if (!tokenOk(token)) return null;
+  const p = db.prepare(`SELECT * FROM propostas WHERE token_publico = ?`).get(token) as Proposta | undefined;
+  if (!p) return null;
+  const situacao = p.status === "aberta" ? (p.valida_ate < hojeISO ? "vencida" : "aberta") : p.status === "aceita" || p.status === "convertida" ? "aceita" : "encerrada";
+  return { nome: p.nome, plano: p.plano, valor_centavos: p.valor_centavos, ciclo: p.ciclo, dia_vencimento: p.dia_vencimento, escopo: p.escopo,
+    valida_ate: p.valida_ate, situacao, aceita_em: p.aceita_em, escritorio: lerConfig(db, "escritorio_nome") };
+}
+
+/** O interessado clica em "Aceito" no link: registra quando, o nome digitado e o IP. */
+export function aceitarProposta(db: DB, token: string, nomeDigitado: string, ip: string | null, hojeISO: string): { id: number } {
+  if (!tokenOk(token)) throw new Error("Proposta não encontrada.");
+  const nome = nomeDigitado.trim().slice(0, 120);
+  if (nome.length < 3) throw new Error("Digite seu nome completo para aceitar.");
+  const p = db.prepare(`SELECT id, status, valida_ate FROM propostas WHERE token_publico = ?`).get(token) as Pick<Proposta, "id" | "status" | "valida_ate"> | undefined;
+  if (!p) throw new Error("Proposta não encontrada.");
+  if (p.status !== "aberta") throw new Error("Esta proposta já foi respondida.");
+  if (p.valida_ate < hojeISO) throw new Error("Esta proposta venceu. Fale com o escritório para receber uma nova.");
+  db.prepare(`UPDATE propostas SET status = 'aceita', aceita_em = datetime('now'), aceite_nome = ?, aceite_ip = ?, atualizado_em = datetime('now')
+      WHERE id = ? AND status = 'aberta'`).run(nome, ip?.slice(0, 60) ?? null, p.id);
+  return { id: p.id };
+}
+
+/** O interessado clica em "Não tenho interesse". */
+export function recusarPropostaPublica(db: DB, token: string): void {
+  if (!tokenOk(token)) throw new Error("Proposta não encontrada.");
+  const r = db.prepare(`UPDATE propostas SET status = 'recusada', atualizado_em = datetime('now') WHERE token_publico = ? AND status = 'aberta'`).run(token);
+  if (!r.changes) throw new Error("Esta proposta já foi respondida.");
+}
+
+/** Você cancela (só se não houver contrato aguardando assinatura ou assinado). */
+export function cancelarProposta(db: DB, id: number): void {
+  const p = proposta(db, id);
+  if (!p || !["aberta", "aceita"].includes(p.status)) throw new Error("Proposta não encontrada ou já encerrada.");
+  if (p.contrato_status === "pendente" || p.contrato_status === "assinado") throw new Error("Há um contrato na ZapSign. Cancele o contrato primeiro.");
+  db.prepare(`UPDATE propostas SET status = 'cancelada', atualizado_em = datetime('now') WHERE id = ?`).run(id);
+}
+
+/* ------------------------------ mensagens (você confere e manda) ------------------------------ */
+
+export function mensagemProposta(p: Proposta, link: string, escritorio: string): string {
+  const primeiro = p.nome.split(/\s+/)[0];
+  return `Olá, ${primeiro}! Segue a proposta do ${escritorio}: ${p.plano}, ${brl(p.valor_centavos)} ${NOME_CICLO[p.ciclo]}. `
+    + `Ela vale até ${dataBR(p.valida_ate)}. Para ver os detalhes e aceitar: ${link}`;
+}
+
+export function mensagemContrato(p: Proposta, escritorio: string): string {
+  const primeiro = p.nome.split(/\s+/)[0];
+  return `Olá, ${primeiro}! Obrigado pelo aceite. Segue o contrato do ${escritorio} para assinatura eletrônica: ${p.contrato_link ?? ""}`;
+}
+
+/* ------------------------------ contrato (assinatura eletrônica) ------------------------------ */
+
+/** Texto do contrato: os dados da proposta e, depois, as cláusulas que você escreveu em Configurações. */
+export function textoContrato(db: DB, p: Proposta): string {
+  const esc = lerConfig(db, "escritorio_nome");
+  const doc = p.documento ? (p.documento.length === 14 ? `CNPJ ${p.documento}` : `CPF ${p.documento}`) : null;
+  const linhas = [
+    `# Contrato de prestação de serviços contábeis`,
+    ``,
+    `**Contratada:** ${esc}`,
+    ``,
+    `**Contratante:** ${p.nome}${doc ? ` (${doc})` : ""}`,
+    ``,
+    `## Plano e valor`,
+    ``,
+    `- Plano: ${p.plano}`,
+    `- Honorários: ${brl(p.valor_centavos)} ${NOME_CICLO[p.ciclo]}`,
+    `- Vencimento: todo dia ${p.dia_vencimento}`,
+  ];
+  if (p.escopo) linhas.push(``, `## Escopo`, ``, p.escopo);
+  const cl = lerAssinatura(db).clausulas.trim();
+  if (cl) linhas.push(``, `## Condições`, ``, cl);
+  if (p.aceita_em) linhas.push(``, `Proposta aceita pelo link em ${dataBR(p.aceita_em)} por ${p.aceite_nome ?? p.nome}.`);
+  return linhas.join("\n");
+}
+
+/** Gera o contrato no provedor (clique + confirmação). Não manda nada ao cliente: o link fica para você enviar. */
+export async function gerarContrato(db: DB, id: number, prov: ProvedorAssinatura, ambiente: AmbienteAssinatura, hojeISO: string): Promise<Proposta> {
+  const p = proposta(db, id);
+  if (!p || p.status !== "aceita") throw new Error("Só dá para gerar o contrato de uma proposta aceita.");
+  if (p.contrato_status === "pendente" || p.contrato_status === "assinado") throw new Error("Esta proposta já tem contrato na ZapSign.");
+  const limite = new Date(Date.parse(`${hojeISO}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
+  const c = await prov.criar({
+    titulo: `Contrato - ${p.nome}`, markdown: textoContrato(db, p), idExterno: `proposta-${p.id}`, limite,
+    signatario: { nome: p.nome, email: p.email, telefone: p.telefone },
+  });
+  db.prepare(`UPDATE propostas SET contrato_provedor = ?, contrato_ambiente = ?, contrato_token = ?, contrato_link = ?, contrato_status = 'pendente',
+      contrato_enviado_em = datetime('now'), contrato_assinado_em = NULL, contrato_conferido_em = datetime('now'), atualizado_em = datetime('now') WHERE id = ?`)
+    .run(prov.nome, ambiente, c.token, c.linkAssinatura, id);
+  return proposta(db, id)!;
+}
+
+function provedorDoContrato(p: Proposta | null, ambienteAtual: AmbienteAssinatura): asserts p is Proposta & { contrato_token: string } {
+  if (!p?.contrato_token) throw new Error("Esta proposta não tem contrato.");
+  if (p.contrato_ambiente !== ambienteAtual) throw new Error(`O contrato foi gerado no ambiente ${p.contrato_ambiente === "producao" ? "de produção" : "sandbox"}. Volte para esse ambiente para consultá-lo.`);
+}
+
+/** Consulta a situação no provedor (clique). */
+export async function atualizarContrato(db: DB, id: number, prov: ProvedorAssinatura, ambiente: AmbienteAssinatura): Promise<{ situacao: string; signatario: string | null }> {
+  const p = proposta(db, id);
+  provedorDoContrato(p, ambiente);
+  const d = await prov.detalhar(p.contrato_token);
+  if (d.situacao === "assinado") {
+    db.prepare(`UPDATE propostas SET contrato_status = 'assinado', contrato_assinado_em = COALESCE(?, contrato_assinado_em, datetime('now')),
+        contrato_conferido_em = datetime('now'), atualizado_em = datetime('now') WHERE id = ?`).run(d.signatario?.assinadoEm?.slice(0, 19).replace("T", " ") ?? null, id);
+  } else if (d.situacao === "cancelado") {
+    db.prepare(`UPDATE propostas SET contrato_status = 'cancelado', contrato_conferido_em = datetime('now'), atualizado_em = datetime('now') WHERE id = ?`).run(id);
+  } else {
+    db.prepare(`UPDATE propostas SET contrato_conferido_em = datetime('now'), contrato_link = COALESCE(?, contrato_link) WHERE id = ?`).run(d.signatario?.linkAssinatura ?? null, id);
+  }
+  return { situacao: d.situacao, signatario: d.signatario?.situacao ?? null };
+}
+
+/** Link temporário do PDF assinado (o provedor expira em 60 minutos; não é guardado). */
+export async function linkContratoAssinado(db: DB, id: number, prov: ProvedorAssinatura, ambiente: AmbienteAssinatura): Promise<string> {
+  const p = proposta(db, id);
+  provedorDoContrato(p, ambiente);
+  const d = await prov.detalhar(p.contrato_token);
+  if (!d.arquivoAssinado || !/^https:\/\//.test(d.arquivoAssinado)) throw new Error("O contrato assinado ainda não está disponível.");
+  return d.arquivoAssinado;
+}
+
+/** Cancela o contrato no provedor (clique + confirmação). A proposta continua aceita (dá para gerar outro). */
+export async function cancelarContrato(db: DB, id: number, prov: ProvedorAssinatura, ambiente: AmbienteAssinatura, motivo: string): Promise<void> {
+  const p = proposta(db, id);
+  provedorDoContrato(p, ambiente);
+  if (p.contrato_status !== "pendente") throw new Error("Só dá para cancelar um contrato aguardando assinatura.");
+  await prov.cancelar(p.contrato_token, motivo);
+  db.prepare(`UPDATE propostas SET contrato_status = 'cancelado', contrato_conferido_em = datetime('now'), atualizado_em = datetime('now') WHERE id = ?`).run(id);
+}
+
+/* ------------------------------ virar cliente ------------------------------ */
+
+/** Pode criar o cliente: proposta aceita e contrato assinado (ou sem contrato, quando a assinatura eletrônica não é usada). */
+export function podeConverter(p: Proposta): boolean {
+  return p.status === "aceita" && (p.contrato_status === null || p.contrato_status === "assinado");
+}
+
+/** Cria o cliente (ou usa o que tem o mesmo CPF/CNPJ), a assinatura e o checklist de boas-vindas. Só no clique. */
+export function converterProposta(db: DB, id: number, o: { inicio: string; marcarObrigacoes: boolean }): { clienteId: number; novoCliente: boolean } {
+  if (!dataOk(o.inicio)) throw new Error("Informe o início da assinatura.");
+  return transacao(db, () => {
+    const p = proposta(db, id);
+    if (!p) throw new Error("Proposta não encontrada.");
+    if (p.status === "convertida") throw new Error("O cliente desta proposta já foi criado.");
+    if (!podeConverter(p)) throw new Error(p.contrato_status === "pendente" ? "O contrato ainda não foi assinado."
+      : p.contrato_status === "cancelado" ? "O contrato foi cancelado. Gere outro antes de criar o cliente." : "A proposta precisa estar aceita.");
+    const existente = p.documento ? (db.prepare(`SELECT id FROM clientes WHERE documento = ? ORDER BY ativo DESC, id LIMIT 1`).get(p.documento) as { id: number } | undefined) : undefined;
+    let clienteId: number;
+    if (existente) {
+      clienteId = existente.id;
+      db.prepare(`UPDATE clientes SET ativo = 1, telefone = COALESCE(telefone, ?), email = COALESCE(email, ?), regime = COALESCE(?, regime) WHERE id = ?`)
+        .run(p.telefone, p.email, p.regime, clienteId);
+    } else {
+      clienteId = Number(db.prepare(`INSERT INTO clientes (nome, documento, email, telefone, regime, sistema_origem_id) VALUES (?, ?, ?, ?, ?, ?)`)
+        .run(p.nome, p.documento, p.email, p.telefone, p.regime, p.sistema_id).lastInsertRowid);
+      iniciarOnboarding(db, clienteId);
+    }
+    db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(clienteId, p.sistema_id, p.plano, p.valor_centavos, p.ciclo, p.dia_vencimento, o.inicio);
+    if (o.marcarObrigacoes && p.regime) {
+      const ins = db.prepare(`INSERT OR IGNORE INTO obrigacoes_cliente (cliente_id, tipo_id) VALUES (?, ?)`);
+      for (const t of sugeridosPara(db, p.regime)) ins.run(clienteId, t);
+    }
+    db.prepare(`UPDATE propostas SET status = 'convertida', cliente_id = ?, atualizado_em = datetime('now') WHERE id = ?`).run(clienteId, id);
+    return { clienteId, novoCliente: !existente };
+  });
+}
