@@ -1,0 +1,51 @@
+import type { DatabaseSync } from "node:sqlite";
+import { lerConfig } from "./config.ts";
+import { listaDoMes } from "./documentos.ts";
+import { dataBR } from "./util.ts";
+import { diasAte, listaVencimentos, TIPOS_VENCIMENTO } from "./vencimentos.ts";
+
+type DB = DatabaseSync;
+
+/** Item do "Meu dia". urgencia = dias até o prazo (negativo = atrasado); menor vem primeiro. */
+export type ItemDia = {
+  grupo: string; chave: string; href: string; nome: string; motivo: string; valor: string;
+  impacto: number; urgencia: number; acao: string; tom?: "neg";
+};
+
+const prazoTexto = (dias: number) => (dias < 0 ? `atrasada há ${-dias} dia(s)` : dias === 0 ? "vence hoje" : `vence em ${dias} dia(s)`);
+
+/** Obrigações em aberto atrasadas ou vencendo em até 3 dias, documentos atrasados e vencimentos em até 30 dias. */
+export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
+  const itens: ItemDia[] = [];
+
+  const tarefas = db.prepare(`
+    SELECT o.id, o.prazo, c.nome AS cliente, t.sigla FROM obrigacoes o
+    JOIN clientes c ON c.id = o.cliente_id JOIN obrigacoes_tipos t ON t.id = o.tipo_id
+    WHERE o.status IN ('pendente','andamento') AND o.prazo <= date(?, '+3 days') ORDER BY o.prazo`).all(hojeISO) as
+    { id: number; prazo: string; cliente: string; sigla: string }[];
+  for (const t of tarefas) {
+    const dias = diasAte(t.prazo, hojeISO);
+    itens.push({ grupo: "Obrigações", chave: `o${t.id}`, href: `/obrigacoes?mes=${t.prazo.slice(0, 7)}&t=${t.id}`, nome: `${t.cliente} · ${t.sigla}`,
+      motivo: prazoTexto(dias), valor: dataBR(t.prazo), impacto: 0, urgencia: dias, acao: "Abrir", tom: dias < 0 ? "neg" : undefined });
+  }
+
+  // documentos do mês: depois do dia combinado, quem ainda não mandou
+  const mes = hojeISO.slice(0, 7);
+  const prazoDia = lerConfig(db, "documentos_prazo_dia");
+  const prazo = `${mes}-${String(Math.min(28, Math.max(1, prazoDia))).padStart(2, "0")}`;
+  if (hojeISO > prazo) {
+    for (const c of listaDoMes(db, mes).filter((x) => x.pendentes > 0)) {
+      itens.push({ grupo: "Documentos", chave: `doc${c.cliente_id}`, href: `/documentos?mes=${mes}`, nome: c.nome,
+        motivo: `${c.pendentes} documento(s) faltando · prazo era ${dataBR(prazo)}${c.pedidos ? ` · já pedido ${c.pedidos}x` : ""}`,
+        valor: `${c.pendentes} faltam`, impacto: 0, urgencia: diasAte(prazo, hojeISO), acao: "Pedir" });
+    }
+  }
+
+  for (const v of listaVencimentos(db, hojeISO, { dias: 30 })) {
+    if (v.tipo === "contrato") continue; // reajuste já aparece em "Para decidir"
+    itens.push({ grupo: "Vencimentos", chave: `ven-${v.chave}`, href: v.href, nome: `${v.cliente ?? "Escritório"} · ${TIPOS_VENCIMENTO[v.tipo]}`,
+      motivo: `${v.descricao} · ${v.dias < 0 ? `venceu há ${-v.dias} dia(s)` : v.dias === 0 ? "vence hoje" : `vence em ${v.dias} dia(s)`}`,
+      valor: dataBR(v.vence_em), impacto: 0, urgencia: v.dias, acao: v.origem === "cadastro" ? "Renovar" : "Atualizar", tom: v.dias <= 7 ? "neg" : undefined });
+  }
+  return itens;
+}
