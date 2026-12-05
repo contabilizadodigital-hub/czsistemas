@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { concentracao } from "./analise.ts";
 import { todasConfig } from "./config.ts";
 import { historico, naArea, naAreaOuGeral } from "./financeiro.ts";
+import { inadimplencia } from "./projecao.ts";
 import { notaArea, type AreaDiagnostico, type ItemDiagnostico, type Status } from "./crescimento.ts";
 import { brl, hoje, mesAtual, somarMeses } from "./util.ts";
 
@@ -36,14 +37,9 @@ export function mesesFechados(db: DB, meses = 6) {
 
 const media = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-/** % dos honorários com vencimento nos últimos 3 meses que estão vencidos há mais de 5 dias, sem baixa. */
+/** A inadimplência da Central (uma só): ver inadimplencia() em projecao.ts. */
 export function taxaInadimplencia(db: DB): number {
-  const d = hoje();
-  const r = db.prepare(`SELECT COALESCE(SUM(valor_centavos),0) tot,
-      COALESCE(SUM(CASE WHEN status='pendente' AND vencimento < date(?, '-5 days') THEN valor_centavos END),0) atr
-    FROM faturas WHERE status != 'cancelada' AND vencimento BETWEEN date(?, '-3 months') AND ? AND ${naArea("escritorio")}`)
-    .get(d, d, d) as { tot: number; atr: number };
-  return n(r.tot) ? (n(r.atr) / n(r.tot)) * 100 : 0;
+  return inadimplencia(db);
 }
 
 export function diagnosticoFinanceiro(db: DB): AreaDiagnostico {
@@ -79,7 +75,7 @@ export function diagnosticoFinanceiro(db: DB): AreaDiagnostico {
 
   const inad = taxaInadimplencia(db);
   add("Inadimplência", faixa(inad, REF.inadimplencia, false), pct(inad),
-    "Parte dos honorários dos últimos 3 meses vencida há mais de 5 dias e ainda sem baixa.",
+    "Parte dos honorários dos últimos 6 meses vencida há mais de 5 dias e ainda sem baixa.",
     inad > 5 ? "Cobre os atrasados (lista \"Precisa de atenção\" no Dashboard) e mande lembrete 2 dias antes do vencimento."
       : "Ok. Dê baixa nos pagamentos logo que caírem para o número continuar certo.");
 
