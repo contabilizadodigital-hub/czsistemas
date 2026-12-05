@@ -11,10 +11,11 @@ import { pode, temEquipe } from "@/lib/usuarios";
 import { dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
 import { Aviso, Kpi, SeletorMes } from "@/components/ui";
 import { excluirTarefa, gerarTarefas, salvarObrigacoesCliente, salvarTarefa, salvarTipo, statusTarefa } from "../acoes-obrigacoes";
+import { AbaVencimentos } from "./vencimentos";
 
-type SP = Promise<{ mes?: string; aba?: string; t?: string; resp?: string; ver?: string; msg?: string }>;
+type SP = Promise<{ mes?: string; aba?: string; t?: string; resp?: string; ver?: string; tipo?: string; msg?: string }>;
 
-const ABAS: [string, string][] = [["", "Quadro"], ["lista", "Lista"], ["clientes", "Obrigações por cliente"], ["tipos", "Tipos e prazos"]];
+const ABAS: [string, string][] = [["", "Quadro"], ["lista", "Lista"], ["clientes", "Obrigações por cliente"], ["tipos", "Tipos e prazos"], ["vencimentos", "Vencimentos"]];
 const CLASSE: Record<StatusTarefa, string> = { pendente: "warn", andamento: "info", concluida: "ok", dispensada: "" };
 
 function Situacao({ t }: { t: Tarefa }) {
@@ -61,22 +62,22 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
       <div className="barra">
         <div>
           <h1>Obrigações</h1>
-          <p className="sub" style={{ margin: 0 }}>Obrigações com prazo em {nomeMes(mes)}.</p>
+          <p className="sub" style={{ margin: 0 }}>{aba === "vencimentos" ? "Certificados, procurações, alvarás, certidões e contratos por data." : `Obrigações com prazo em ${nomeMes(mes)}.`}</p>
         </div>
-        <SeletorMes caminho="/obrigacoes" competencia={mes} nome="mes" rotulo="Mês do prazo" manter={{ aba, resp: resp ? String(resp) : undefined, ver: ver !== "abertas" ? ver : undefined }} />
+        {aba !== "vencimentos" && <SeletorMes caminho="/obrigacoes" competencia={mes} nome="mes" rotulo="Mês do prazo" manter={{ aba, resp: resp ? String(resp) : undefined, ver: ver !== "abertas" ? ver : undefined }} />}
       </div>
       <Aviso msg={sp.msg} />
 
-      <div className="grid kpis">
+      {aba !== "vencimentos" && <div className="grid kpis">
         <Kpi rot="Tarefas no mês" val={String(todas.length)} det={`${concluidas} feita(s) ou dispensada(s)`} />
         <Kpi rot="Em aberto" val={String(todas.length - concluidas)} det={todas.length ? `${Math.round((concluidas / todas.length) * 100)}% concluído` : "—"} />
         <Kpi rot="Atrasadas" val={String(todas.filter((t) => t.atrasada).length)} tom={todas.some((t) => t.atrasada) ? "neg" : undefined} det="prazo passou e não foi concluída" />
         <Kpi rot="Vencem em 7 dias" val={String(todas.filter((t) => !t.atrasada && (t.status === "pendente" || t.status === "andamento") && t.prazo <= semana).length)} />
         {esquecidas > 0 && <Kpi rot="Abertas de meses anteriores" val={String(esquecidas)} tom="neg" det="volte aos meses anteriores para ver" />}
-      </div>
+      </div>}
 
       <div className="abas">
-        {ABAS.map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={k ? `/obrigacoes?mes=${mes}&aba=${k}` : `/obrigacoes?mes=${mes}`}>{r}</Link>)}
+        {ABAS.map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={k === "vencimentos" ? "/obrigacoes?aba=vencimentos" : k ? `/obrigacoes?mes=${mes}&aba=${k}` : `/obrigacoes?mes=${mes}`}>{r}</Link>)}
       </div>
 
       {(aba === "" || aba === "lista") && (<>
@@ -117,6 +118,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
 
       {aba === "clientes" && <AbaClientes editar={editar} />}
       {aba === "tipos" && <AbaTipos editar={editar} mes={mes} />}
+      {aba === "vencimentos" && <AbaVencimentos editar={editar} tipo={sp.tipo} ver={sp.ver} />}
     </>
   );
 }
