@@ -1,0 +1,32 @@
+# Ambiente de testes
+
+Nesta seção, explicaremos como utilizar os endpoints da API corretamente e configurar o ambiente de sandbox para realizar testes sem validade jurídica.
+
+A ZapSign oferece **dois ambientes globais para utilização da API:** produção e sandbox (ambiente de testes)**.** Apenas o [ambiente de produção](https://app.zapsign.com.br/acesso/entrar) possui validade jurídica e exige um plano API para ser utilizado.
+
+{% hint style="warning" %}
+**Lembre-se:** Os **endpoints** fornecidos **são para integração** com a **API** e **não** podem ser acessados diretamente pelo navegador da web. Para acessar a interface via navegador ou criar uma conta em Sandbox, visite: <https://sandbox.app.zapsign.com.br/acesso/entrar>&#x20;
+{% endhint %}
+
+<table><thead><tr><th width="132">Ambiente</th><th width="348">                       Endpoint</th><th>Validade Jurídica</th></tr></thead><tbody><tr><td>Sandbox</td><td>https://sandbox.api.zapsign.com.br/api/v1/</td><td>Não possui validade jurídica</td></tr><tr><td>Produção</td><td>https://api.zapsign.com.br/api/v1/</td><td>Possui validade jurídica</td></tr></tbody></table>
+
+\
+Por padrão, as contas são criadas na infraestrutura global, porém oferecemos **a opção de servidores no Brasil para empresas que necessitam dessa configuração.**
+
+<table><thead><tr><th>Ambiente BR</th><th width="295.4000244140625">Endpoint BR</th><th>Validade Jurídica</th></tr></thead><tbody><tr><td>Produção br</td><td>https://br.api.zapsign.com.br/api/v1</td><td>Possui validade jurídica</td></tr></tbody></table>
+
+{% hint style="warning" %}
+Caso sua empresa precise de servidores no Brasil, essa opção está disponível apenas para planos com suporte a infraestrutura dedicada. [**Entre em contato para mais informações**](https://zapsign.com.br/fale-com-vendas?hsCtaTracking=82bfa395-a9c4-41b1-a59d-343d8e6ab197%7Ce3a28023-c1e4-4b3b-a03f-cb7f53a0511f)**.**
+{% endhint %}
+
+O **ambiente de sandbox** reproduz exatamente o ambiente de produção, porém sem validade jurídica. Para obter seu token, o caminho será o mesmo: [**Configurações > Integrações > API ZAPSIGN**](https://sandbox.app.zapsign.com.br/conta/configuracoes/integration?tab=api-zapsign). Depois, copie seu token e configure na sua ferramenta de testes.
+
+<figure><img src="https://3085168645-files.gitbook.io/~/files/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F-M4noMoX5ZGb2-RhWjjf-887967055%2Fuploads%2FDVrcfZivjG23aiAvzdOT%2Fimage.png?alt=media&amp;token=3c811d96-2712-40d5-ae61-f51820664994" alt=""><figcaption><p>Tela onde é possível copiar seu api token.</p></figcaption></figure>
+
+Com seu api token e o endpoint do ambiente sandbox, já é possível disparar seus documentos de testes!<br>
+
+<figure><img src="https://github.com/AmandaAmani/documenta-ocurso/blob/main/sandbox%20api.gif?raw=true" alt="Usuáriofazendo requisição com endpoint de sandbox"><figcaption><p>Requisição feita com endpoint de sandbox</p></figcaption></figure>
+
+
+---
+
