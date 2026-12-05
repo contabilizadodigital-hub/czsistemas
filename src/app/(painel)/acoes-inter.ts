@@ -6,7 +6,7 @@ import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { registrarEvento } from "@/lib/integracoes";
 import {
-  apiInter, atualizarCobrancasInter, cancelarCobrancaInter, darBaixaConfirmada, gerarCobrancaInter, gravarInter,
+  apiInter, atualizarCobrancasInter, atualizarSaldoInter, cancelarCobrancaInter, darBaixaConfirmada, gerarCobrancaInter, gravarInter,
   guardarCredenciaisInter, lerInter, removerCredenciaisInter,
 } from "@/lib/inter/servico";
 import { auditar } from "@/lib/usuarios";
@@ -176,4 +176,22 @@ export async function cancelarCobrancaInterAcao(f: FormData) {
     msg = `Inter: ${(e as Error).message}`;
   }
   await irPara(seguro(txt(f, "voltar", 300), "/faturamento"), msg);
+}
+
+/** Consulta o saldo da conta no Inter (só leitura, no clique) para a Projeção partir do saldo real. */
+export async function atualizarSaldoInterAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.ver");
+  const db = getDb();
+  const voltar = seguro(txt(f, "voltar", 300), "/analises/projecao");
+  let msg: string;
+  try {
+    const s = await atualizarSaldoInter(db, apiOuErro());
+    msg = `Saldo do Inter atualizado: ${(s.valor_centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`;
+    registrarEvento(db, null, "entrada", "inter.saldo", "ok", "Saldo consultado");
+    auditar(db, "saldo_inter", { usuarioId: u.id, email: u.email, detalhe: "consulta de saldo" });
+  } catch (e) {
+    msg = `Inter: ${(e as Error).message}`;
+    registrarEvento(db, null, "entrada", "inter.saldo", "erro", msg);
+  }
+  await irPara(voltar, msg);
 }

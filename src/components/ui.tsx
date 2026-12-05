@@ -166,3 +166,48 @@ export function AcaoStatus({ action, id, status, rotulo, voltar, classe = "mini"
     </form>
   );
 }
+
+/**
+ * Saldo mês a mês com a linha da reserva mínima: barra verde acima da reserva, amarela abaixo, vermelha negativa.
+ */
+export function GraficoSaldo({ rotulos, saldos, reserva }: { rotulos: string[]; saldos: number[]; reserva: number }) {
+  const W = 760, H = 220, PAD_L = 64, PAD_B = 26, PAD_T = 12;
+  const max = Math.max(1, reserva, ...saldos), min = Math.min(0, ...saldos);
+  const alt = H - PAD_B - PAD_T;
+  const y = (v: number) => PAD_T + alt - ((v - min) / (max - min)) * alt;
+  const larg = (W - PAD_L) / Math.max(1, rotulos.length);
+  const bw = Math.min(34, larg * 0.62);
+  const eixo = (t: number) => (Math.abs(t) >= 100000 ? `${(t / 100000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : brl(t).replace(",00", ""));
+  const cor = (v: number) => (v < 0 ? "var(--bad)" : reserva > 0 && v < reserva ? "#f59e0b" : "#22c55e");
+  return (
+    <div className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Saldo previsto mês a mês">
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => min + (max - min) * f).map((t) => (
+          <g key={t}>
+            <line x1={PAD_L} x2={W} y1={y(t)} y2={y(t)} stroke="var(--border)" />
+            <text x={PAD_L - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">{eixo(t)}</text>
+          </g>
+        ))}
+        {saldos.map((v, i) => {
+          const x = PAD_L + i * larg + (larg - bw) / 2;
+          const topo = Math.min(y(v), y(0)), h = Math.max(1, Math.abs(y(v) - y(0)));
+          return (
+            <g key={rotulos[i]}>
+              <rect x={x} y={topo} width={bw} height={h} rx="3" fill={cor(v)}><title>{`${nomeMes(rotulos[i])}: ${brl(v)}`}</title></rect>
+              <text x={PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--muted)">{nomeMes(rotulos[i])}</text>
+            </g>
+          );
+        })}
+        {reserva > 0 && <>
+          <line x1={PAD_L} x2={W} y1={y(reserva)} y2={y(reserva)} stroke="#f59e0b" strokeWidth="2" strokeDasharray="6 4" />
+        </>}
+      </svg>
+      <div className="legenda">
+        <span><span className="dot" style={{ background: "#22c55e" }} />Saldo previsto</span>
+        {reserva > 0 && <span><span className="dot" style={{ background: "#f59e0b" }} />Abaixo da reserva</span>}
+        {reserva > 0 && <span><span style={{ display: "inline-block", width: 16, borderTop: "2px dashed #f59e0b", verticalAlign: "middle", marginRight: 6 }} />Reserva mínima {brl(reserva)}</span>}
+        <span><span className="dot" style={{ background: "var(--bad)" }} />Negativo</span>
+      </div>
+    </div>
+  );
+}
