@@ -95,3 +95,11 @@ Documentação usada: cópia em `docs/zapsign/`. Endpoints: `POST /docs/`, `GET 
 - [ ] Outra proposta: gerar contrato › **Cancelar contrato** › no painel da ZapSign o documento fica recusado.
 - [ ] Só depois de tudo certo, e com plano de API na ZapSign: trocar para **Produção** (marcar a confirmação) e guardar o token de produção.
 
+
+---
+
+## 5. Satisfação (NPS) pelo ZapFlow
+
+- [ ] Vendas › Relacionamento › **Satisfação** › **Preparar lote** (nada é enviado).
+- [ ] Tirar do lote quem não deve receber; num cliente de teste com o seu número, **Enviar pelo ZapFlow** › confirmar.
+- [ ] Abrir o link no celular, escolher uma nota baixa (ex.: 3) com comentário → aparece na Satisfação e em **Clientes em risco** (★).
