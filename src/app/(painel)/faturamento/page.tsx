@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cobrancasPorFatura, confirmadosPeloBanco, infoCredenciaisInter, lerInter, NOME_SITUACAO } from "@/lib/inter/servico";
+import { boletosAbertosSemFatura, cobrancasPorFatura, confirmadosPeloBanco, infoCredenciaisInter, lerInter, NOME_SITUACAO } from "@/lib/inter/servico";
 import { buscarPagamentosInter, cancelarCobrancaInterAcao, darBaixaInterAcao, gerarCobrancaInterAcao } from "../acoes-inter";
 import { BotaoConfirmar } from "@/components/acoes";
 import { Copiar } from "@/components/cobranca";
@@ -61,6 +61,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
   const interSandbox = lerInter(db).ambiente === "sandbox";
   const cobInter = inter ? cobrancasPorFatura(db, todas.map((f) => f.id)) : new Map();
   const confirmados = inter ? confirmadosPeloBanco(db) : [];
+  const abertosSemFatura = inter ? boletosAbertosSemFatura(db) : [];
 
   const tot = (fn: (f: Record<string, any>) => boolean) => faturas.filter(fn).reduce((t, f) => t + f.valor_centavos, 0);
   const ativas = (f: Record<string, any>) => f.status !== "cancelada";
@@ -152,6 +153,33 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
                 ))}
               </tbody>
             </table></div>
+          )}
+          {abertosSemFatura.length > 0 && (
+            <>
+              <h3 style={{ margin: "14px 0 4px" }}>Boleto ainda aberto no Inter</h3>
+              <p className="muted" style={{ margin: "0 0 8px" }}>A fatura já está paga ou cancelada aqui, mas o boleto e o Pix ainda valem no banco: o cliente conseguiria pagar de novo.</p>
+              <div className="tabela"><table>
+                <thead><tr><th>Cliente</th><th>Fatura</th><th>Na Central</th><th>No Inter</th><th className="num">Valor</th><th></th></tr></thead>
+                <tbody>
+                  {abertosSemFatura.map((x) => (
+                    <tr key={x.fatura_id}>
+                      <td><Link href={`/clientes?id=${x.cliente_id}`}>{x.cliente}</Link></td>
+                      <td>{x.descricao}</td>
+                      <td>{x.status_fatura === "paga" ? "Paga" : "Cancelada"}</td>
+                      <td>{NOME_SITUACAO[x.situacao]}</td>
+                      <td className="num">{brl(x.valor_centavos)}</td>
+                      <td>{editar && (
+                        <form action={cancelarCobrancaInterAcao}>
+                          <input type="hidden" name="id" value={x.fatura_id} /><input type="hidden" name="voltar" value={voltar} />
+                          <input type="hidden" name="motivo" value={x.status_fatura === "paga" ? "Fatura paga por outro meio" : "Fatura cancelada"} />
+                          <BotaoConfirmar rotulo="Cancelar no Inter…" titulo="Cancelar o boleto no Inter" confirmar="Cancelar no Inter"
+                            texto={<>O boleto e o Pix de <strong>{x.cliente}</strong> ({brl(x.valor_centavos)}) deixam de valer no banco. A fatura não muda na Central.</>} />
+                        </form>)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            </>
           )}
         </div>
       )}

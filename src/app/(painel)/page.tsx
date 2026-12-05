@@ -147,6 +147,12 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         nome: "Pagos no Banco Inter", motivo: `${ri.confirmados.length} pagamento(s) confirmado(s) pelo banco · dar baixa${ri.ambiente === "sandbox" ? " · sandbox" : ""}`,
         valor: brl(ok.reduce((t, x) => t + x.valor_centavos, 0)), impacto: ri.confirmados.reduce((t, x) => t + x.valor_centavos, 0) }] : [];
     })(),
+    ...(() => {
+      const ab = resumoInter(db).abertosSemFatura;
+      return ab.length ? [{ tipo: "operacional" as const, grupo: "Cobrança", chave: "inter-abertos", href: "/faturamento#inter",
+        nome: "Boleto aberto no Inter", motivo: `${ab.length} fatura(s) já paga(s) ou cancelada(s) com boleto ainda valendo · cancelar no Inter`,
+        valor: brl(ab.reduce((t, x) => t + x.valor_centavos, 0)), impacto: ab.reduce((t, x) => t + x.valor_centavos, 0), tom: "neg" as const }] : [];
+    })(),
     ...sistemas.filter((s) => s.status === "homologacao" && s.assinaturas > 0).map((s) => ({ tipo: "operacional" as const, grupo: "Sistemas",
       chave: `s${s.id}`, href: "/sistemas", nome: s.nome,
       motivo: `está em Homologação, mas tem ${s.assinaturas} assinatura(s) ativa(s) · confira a situação`, valor: `${brl(s.mrr)}/mês`, impacto: s.mrr, tom: "neg" as const })),

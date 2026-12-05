@@ -7,7 +7,7 @@ process.env.NFSE_CHAVE = crypto.randomBytes(32).toString("hex"); // criptografia
 import { abrirBanco } from "../src/lib/db.ts";
 import { InterApi, mensagemDoProblema, type PedidoHttp, type RespostaHttp } from "../src/lib/inter/api.ts";
 import {
-  apiInter, atualizarCobrancasInter, cancelarCobrancaInter, confirmadosPeloBanco, darBaixaConfirmada, gerarCobrancaInter,
+  apiInter, atualizarCobrancasInter, boletosAbertosSemFatura, cancelarCobrancaInter, confirmadosPeloBanco, darBaixaConfirmada, gerarCobrancaInter,
   gravarInter, guardarCredenciaisInter, infoCredenciaisInter, INTER_PADRAO, lerInter, montarCobranca,
 } from "../src/lib/inter/servico.ts";
 import { pfxDeTeste } from "./nfse/certificado-teste.ts";
@@ -110,6 +110,10 @@ test("Inter: gerar, buscar pagamentos e dar baixa só no clique", async () => {
 
   f.pagar(); // cliente pagou no banco
   const r = await atualizarCobrancasInter(db, apiInter(db, f.transporte)!);
+  const lista = new URL(f.chamadas.find((c) => c.metodo === "GET" && new URL(c.url).pathname === "/cobranca/v3/cobrancas")!.url).searchParams;
+  assert.equal(lista.get("filtrarDataPor"), "EMISSAO");
+  assert.equal(lista.get("paginacao.itensPorPagina"), "1000"); // nome do parâmetro na especificação
+  assert.equal(lista.get("paginacao.paginaAtual"), "0");
   assert.equal(r.recebidas, 1);
   const fat = () => (db.prepare(`SELECT status, pago_em, forma_pagamento FROM faturas WHERE id = ?`).get(fid) as Record<string, string>);
   assert.equal(fat().status, "pendente"); // buscar NÃO dá baixa
@@ -148,4 +152,33 @@ test("Inter: cancelar no banco não mexe na fatura; erros em português", async 
   assert.equal(mensagemDoProblema(400, JSON.stringify({ title: "Requisição inválida", violacoes: [{ propriedade: "pagador.cep", razao: "CEP inválido" }] })),
     "Requisição inválida · pagador.cep: CEP inválido");
   assert.match(mensagemDoProblema(401, ""), /credenciais/);
+});
+
+test("Inter: token reaproveitado entre cliques (limite de 5 pedidos por minuto) e descartado no 401", async () => {
+  const f = interFalso();
+  const opcoes = { ambiente: "sandbox" as const, clientId: "cid-compart", clientSecret: "s1", transporte: f.transporte, compartilharToken: true };
+  await new InterApi(opcoes).recuperar(CODIGO);
+  await new InterApi(opcoes).recuperar(CODIGO); // outro clique, outra instância
+  const tokens = () => f.chamadas.filter((c) => c.url.endsWith("/oauth/v2/token")).length;
+  assert.equal(tokens(), 1);
+  await new InterApi({ ...opcoes, clientSecret: "s2" }).recuperar(CODIGO); // credencial trocada: token novo
+  assert.equal(tokens(), 2);
+  const negado = async (p: PedidoHttp): Promise<RespostaHttp> => (p.url.endsWith("/oauth/v2/token") ? f.transporte(p) : { status: 401, corpo: "" });
+  await assert.rejects(new InterApi({ ...opcoes, transporte: negado }).recuperar(CODIGO), /credenciais/);
+  await new InterApi(opcoes).recuperar(CODIGO);
+  assert.equal(tokens(), 3); // depois do 401, pediu outro
+});
+
+test("Inter: fatura paga por outro meio com boleto ainda aberto aparece para cancelar (sem cancelar sozinho)", async () => {
+  const { db, fid } = banco();
+  const f = interFalso();
+  await gerarCobrancaInter(db, fid, apiInter(db, f.transporte)!, null);
+  assert.equal(boletosAbertosSemFatura(db).length, 0); // pendente: normal
+  db.prepare(`UPDATE faturas SET status = 'paga', pago_em = '2026-12-05', forma_pagamento = 'dinheiro' WHERE id = ?`).run(fid);
+  const [b] = boletosAbertosSemFatura(db);
+  assert.equal(b.fatura_id, fid);
+  assert.equal(b.status_fatura, "paga");
+  assert.equal(f.chamadas.filter((c) => c.url.endsWith("/cancelar")).length, 0); // nada foi cancelado
+  await cancelarCobrancaInter(db, fid, "Fatura paga por outro meio", apiInter(db, f.transporte)!);
+  assert.equal(boletosAbertosSemFatura(db).length, 0);
 });

@@ -79,7 +79,7 @@ export function apiInter(db: DB, transporte?: Transporte): InterApi | null {
   const t = transporte ?? transporteMtls(decifrar(Buffer.from(r.cert_cifrado)).toString("utf8"), decifrar(Buffer.from(r.chave_cifrada)).toString("utf8"));
   return new InterApi({
     ambiente: cfg.ambiente, clientId: r.client_id, clientSecret: decifrar(Buffer.from(r.secret_cifrado)).toString("utf8"),
-    transporte: t, contaCorrente: cfg.conta_corrente || null,
+    transporte: t, contaCorrente: cfg.conta_corrente || null, compartilharToken: !transporte,
   });
 }
 
@@ -242,8 +242,26 @@ export async function cancelarCobrancaInter(db: DB, faturaId: number, motivo: st
   catch { db.prepare(`UPDATE inter_cobrancas SET situacao = 'CANCELADO', atualizado_em = datetime('now') WHERE id = ?`).run(viva.id); }
 }
 
+export type BoletoAberto = { fatura_id: number; cliente_id: number; cliente: string; descricao: string; status_fatura: string; situacao: SituacaoInter; valor_centavos: number };
+
+/**
+ * Faturas que já estão pagas ou canceladas na Central, mas com o boleto ainda valendo no Inter
+ * (ex.: baixa dada à mão por dinheiro ou transferência). O cliente ainda conseguiria pagar de novo.
+ * Só avisa: cancelar no Inter continua sendo um clique da pessoa, com confirmação.
+ */
+export function boletosAbertosSemFatura(db: DB): BoletoAberto[] {
+  const amb = lerInter(db).ambiente;
+  return db.prepare(`SELECT f.id AS fatura_id, f.cliente_id, c.nome AS cliente, f.descricao, f.status AS status_fatura, i.situacao, i.valor_nominal_centavos AS valor_centavos
+    FROM inter_cobrancas i JOIN faturas f ON f.id = i.fatura_id JOIN clientes c ON c.id = f.cliente_id
+    WHERE i.ambiente = ? AND i.situacao IN ('A_RECEBER', 'ATRASADO', 'EM_PROCESSAMENTO') AND f.status IN ('paga', 'cancelada')
+    ORDER BY c.nome`).all(amb) as unknown as BoletoAberto[];
+}
+
 /** Para o Painel e a tela de Integrações. */
 export function resumoInter(db: DB) {
   const cred = infoCredenciaisInter(db);
-  return { configurado: Boolean(cred), ambiente: lerInter(db).ambiente, confirmados: cred ? confirmadosPeloBanco(db) : [] };
+  return {
+    configurado: Boolean(cred), ambiente: lerInter(db).ambiente,
+    confirmados: cred ? confirmadosPeloBanco(db) : [], abertosSemFatura: cred ? boletosAbertosSemFatura(db) : [],
+  };
 }
