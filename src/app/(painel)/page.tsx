@@ -2,7 +2,8 @@ import Link from "next/link";
 import { listaReajustes } from "@/lib/reajuste";
 import { avaliarRisco } from "@/lib/risco";
 import { getDb } from "@/lib/db";
-import { historico, projetar, resumoDoMes, saldoRealizado, type Sistema } from "@/lib/financeiro";
+import { historico, resumoDoMes, type Sistema } from "@/lib/financeiro";
+import { resumoProjecao } from "@/lib/projecao";
 import { lerConfig, todasConfig } from "@/lib/config";
 import { brl, dataBR, hoje, mesAtual, nomeMes } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
@@ -44,8 +45,8 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
     .sort((p, q) => q.total - p.total);
   const POR_GRUPO = 4;
   const verTodos: Record<string, string> = {
-    "Cobrança": "/cobranca", "Contas vencidas": "/despesas", "Reajustes": "/reajustes", "Risco de sair": "/risco",
-    "Hora abaixo da meta": "/rentabilidade", "Diagnóstico": "/crescimento?aba=diagnostico",
+    "Cobrança": "/cobranca", "Contas vencidas": "/despesas", "Reajustes": "/analises/reajuste", "Risco de sair": "/risco",
+    "Hora abaixo da meta": "/analises/rentabilidade", "Caixa": "/analises/projecao", "Diagnóstico": "/crescimento?aba=diagnostico",
   };
   return (
     <div className="card">
@@ -110,7 +111,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const r = resumoDoMes(db, comp);
   const hist = historico(db, comp, 6);
   const sistemas = r.sistemas as (Sistema & { mrr: number; assinaturas: number })[];
-  const proj = projetar(db, { inicio: comp, meses: 6, saldoInicial: saldoRealizado(db), ...lerConfig(db, "cenarios").base });
+  const proj = resumoProjecao(db, "base");
   const d = hoje();
   const contas = db.prepare(`
     SELECT id, descricao, valor_centavos, vencimento FROM despesas
@@ -158,13 +159,17 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       motivo: `está em Homologação, mas tem ${s.assinaturas} assinatura(s) ativa(s) · confira a situação`, valor: `${brl(s.mrr)}/mês`, impacto: s.mrr, tom: "neg" as const })),
     ...(errosInteg ? [{ tipo: "operacional" as const, grupo: "Integrações", chave: "integ", href: "/integracoes", nome: "Eventos com erro",
       motivo: `${errosInteg} nas últimas 24h`, valor: "ver", impacto: 0, tom: "neg" as const }] : []),
+    ...(proj.negativo || proj.abaixoReserva ? [{ tipo: "gestao" as const, grupo: "Caixa", chave: "caixa-reserva", href: "/analises/projecao",
+      nome: proj.negativo ? "Caixa negativo" : "Caixa abaixo da reserva",
+      motivo: proj.negativo ? `previsto em ${nomeMes(proj.negativo.competencia)}` : `reserva ${brl(proj.reserva)} · ${nomeMes(proj.abaixoReserva!.competencia)}`,
+      valor: brl((proj.negativo ?? proj.abaixoReserva)!.saldo), impacto: Math.max(1, proj.reserva - proj.menor.valor), tom: "neg" as const }] : []),
     ...listaReajustes(db, d, cfg.indice_reajuste_pct).filter((l) => l.situacao === "reajustar").map((l) => ({ tipo: "gestao" as const, grupo: "Reajustes",
-      chave: `r${l.assinatura_id}`, href: `/reajustes?a=${l.assinatura_id}`, nome: l.cliente,
+      chave: `r${l.assinatura_id}`, href: `/analises/reajuste?a=${l.assinatura_id}`, nome: l.cliente,
       motivo: `${l.meses} meses sem reajuste${l.avisadoEm ? " · já avisado" : ""}`,
       valor: l.sugerido !== l.valor ? `+${brl(l.sugerido - l.valor)}/mês` : "—", impacto: Math.max(0, l.sugerido - l.valor) })),
     ...avaliarRisco(db, d, null).filter((c) => c.nivel === "alto" && !c.tudoCertoAte).map((c) => ({ tipo: "gestao" as const, grupo: "Risco de sair",
       chave: `k${c.id}`, href: `/risco?c=${c.id}`, nome: c.nome, motivo: c.sinais[0]?.texto ?? "", valor: `${brl(c.mensal)}/mês`, impacto: c.mensal, tom: "neg" as const })),
-    ...rent.linhas.filter((l) => l.abaixoDaMeta).map((l) => ({ tipo: "gestao" as const, grupo: "Hora abaixo da meta", chave: `h${l.id}`, href: "/rentabilidade", nome: l.nome,
+    ...rent.linhas.filter((l) => l.abaixoDaMeta).map((l) => ({ tipo: "gestao" as const, grupo: "Hora abaixo da meta", chave: `h${l.id}`, href: "/analises/rentabilidade", nome: l.nome,
       motivo: `${brl(l.porHora!)}/h · faltam ${brl((l.honorarioMeta ?? 0) - l.mensal)}/mês para a meta`, valor: `${brl(l.porHora!)}/h`,
       impacto: Math.max(0, (l.honorarioMeta ?? 0) - l.mensal) })),
     // diagnóstico (financeiro da Central + redes/site do Painel de crescimento): só o que está "para agir"
@@ -191,8 +196,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         <Kpi rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado >= 0 ? "pos" : "neg"} det="Faturado − despesas" />
         <Kpi rot="Em atraso (total)" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined}
              det={`${r.faturasAtrasadas} fatura(s)`} />
-        <Kpi rot="Saldo projetado em 6 meses" val={brl(proj.at(-1)!.saldo)} tom={proj.at(-1)!.saldo >= 0 ? "pos" : "neg"}
-             det="Cenário base" />
+        <Kpi rot="Saldo projetado em 12 meses" val={brl(proj.final)} tom={proj.final >= 0 ? "pos" : "neg"}
+             det={`retirada possível ${brl(proj.retiradaPossivel)}/mês`} />
       </div>
 
       {(cadastro.length > 0 || faltaFiscal.length > 0) && (
@@ -214,7 +219,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       <div className="grid duas" style={{ marginBottom: 16 }}>
         <BlocoAtencao titulo="Precisa de atenção hoje" sub="Cobrar, pagar, emitir e corrigir."
           vazio="Nada pendente: sem atrasos, contas vencidas, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
-        <BlocoAtencao titulo="Para decidir" sub="Reajuste, risco de sair e preço."
+        <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair e preço."
           vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
       </div>
 
