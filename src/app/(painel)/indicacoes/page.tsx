@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sistemaZapflow } from "@/lib/fechados";
 import { BotaoConfirmar } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
@@ -174,7 +175,7 @@ function Agradecer({ x, editar, voltar }: { x: Indicador; editar: boolean; volta
         </div>
         <Link className="btn sec" href={voltar}>Fechar</Link>
       </div>
-      <PedidoTexto inicial={mensagemAgradecimento(x)} telefone={telefoneWhatsApp(x.telefone)} />
+      <PedidoTexto inicial={mensagemAgradecimento(x)} telefone={telefoneWhatsApp(x.telefone)} zap={sistemaZapflow(getDb()) ? { origem: "indicacoes", nome: x.nome } : null} />
       {editar && (
         <form action={agradecerIndicador} className="linha" style={{ marginTop: 12 }}>
           <input type="hidden" name="chave" value={x.chave} /><input type="hidden" name="voltar" value={voltar} />
@@ -198,7 +199,7 @@ function Pedir({ c, editar, voltar }: { c: Candidato; editar: boolean; voltar: s
         </div>
         <Link className="btn sec" href={voltar}>Fechar</Link>
       </div>
-      <PedidoTexto inicial={mensagemPedido(c)} telefone={telefoneWhatsApp(c.telefone)} />
+      <PedidoTexto inicial={mensagemPedido(c)} telefone={telefoneWhatsApp(c.telefone)} zap={sistemaZapflow(getDb()) ? { origem: "indicacoes", nome: c.nome, clienteId: c.id } : null} />
       {editar && (
         <form action={pedirIndicacao} style={{ marginTop: 12 }}>
           <input type="hidden" name="cliente_id" value={c.id} /><input type="hidden" name="voltar" value={voltar} />

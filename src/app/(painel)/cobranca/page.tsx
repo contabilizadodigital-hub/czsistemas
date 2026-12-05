@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
 import { historicoContatos, listaParaCobrar, montarMensagem, pixCopiaECola, telefoneWhatsApp, type ItemCobranca } from "@/lib/cobranca";
 import { todasConfig } from "@/lib/config";
@@ -87,6 +88,7 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
               <Mensagem
                 inicial={sel.situacao}
                 telefone={telefoneWhatsApp(sel.telefone)}
+                zap={sistemaZapflow(db) ? { origem: "cobranca", nome: sel.cliente, clienteId: sel.cliente_id, faturaId: sel.id } : null}
                 textos={{
                   lembrete: montarMensagem(cfg.cobranca_modelos.lembrete, sel, pix),
                   hoje: montarMensagem(cfg.cobranca_modelos.hoje, sel, pix),
