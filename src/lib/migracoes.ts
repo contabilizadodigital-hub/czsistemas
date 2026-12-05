@@ -147,6 +147,26 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       `DROP TABLE IF EXISTS lancamentos_anuais`,
     ],
   },
+  {
+    id: "005-vencimentos",
+    descricao: "Vencimentos: certificados, procurações, alvarás, licenças, certidões e contratos (cliente ou escritório)",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS vencimentos (
+        id INTEGER PRIMARY KEY,
+        cliente_id INTEGER REFERENCES clientes(id) ON DELETE CASCADE,
+        tipo TEXT NOT NULL CHECK (tipo IN ('certificado','procuracao','alvara','licenca','certidao','contrato','outro')),
+        descricao TEXT NOT NULL,
+        orgao TEXT,
+        vence_em TEXT NOT NULL,
+        observacao TEXT,
+        ativo INTEGER NOT NULL DEFAULT 1,
+        renovado_em TEXT, renovado_por TEXT,
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE INDEX IF NOT EXISTS idx_vencimentos_data ON vencimentos(vence_em)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS vencimentos`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
