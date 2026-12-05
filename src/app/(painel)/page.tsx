@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { historico, resumoDoMes, type Sistema } from "@/lib/financeiro";
 import { resumoProjecao } from "@/lib/projecao";
 import { itensMeuDia } from "@/lib/meu-dia";
+import { onboardingsAbertos, oportunidades, TIPOS_OPORTUNIDADE } from "@/lib/vendas";
 import { diasAte } from "@/lib/vencimentos";
 import { lerConfig, todasConfig } from "@/lib/config";
 import { brl, dataBR, hoje, mesAtual, nomeMes } from "@/lib/util";
@@ -53,7 +54,7 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
   const comAcao = itens.some((x) => x.acao);
   const verTodos: Record<string, string> = {
     "Cobrança": "/cobranca", "Contas vencidas": "/despesas", "Reajustes": "/analises/reajuste", "Risco de sair": "/relacionamento/risco",
-    "Hora abaixo da meta": "/analises/rentabilidade", "Caixa": "/analises/projecao", "Obrigações": "/obrigacoes", "Documentos": "/documentos", "Vencimentos": "/obrigacoes?aba=vencimentos", "Diagnóstico": "/marketing/crescimento?aba=diagnostico",
+    "Hora abaixo da meta": "/analises/rentabilidade", "Caixa": "/analises/projecao", "Obrigações": "/obrigacoes", "Documentos": "/documentos", "Vencimentos": "/obrigacoes?aba=vencimentos", "Oportunidades": "/oportunidades/sugestoes", "Diagnóstico": "/marketing/crescimento?aba=diagnostico",
   };
   return (
     <div className="card">
@@ -151,6 +152,17 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     ...(nf.pagasSemNota ? [{ tipo: "operacional" as const, grupo: "Notas fiscais", chave: "nfse-sem", href: "/faturamento?status=paga&nota=sem", nome: "Pagas sem nota",
       motivo: `${nf.pagasSemNota} fatura(s) para emitir`, valor: brl(nf.valorSemNota), impacto: nf.valorSemNota, acao: "Emitir" }] : []),
     ...itensMeuDia(db, d).map((x) => ({ ...x, tipo: "operacional" as const })),
+    ...onboardingsAbertos(db).map((o) => ({ tipo: "operacional" as const, grupo: "Boas-vindas", chave: `onb${o.cliente_id}`, href: `/clientes?id=${o.cliente_id}`,
+      nome: o.nome, motivo: `cliente novo · ${o.feitos} de ${o.total} passos feitos`, valor: `${o.total - o.feitos} faltam`, impacto: 0, urgencia: 1, acao: "Abrir" })),
+    ...(() => {
+      const op = oportunidades(db, d);
+      const tipos = [...new Set(op.map((o) => o.tipo))];
+      return tipos.map((t) => {
+        const l = op.filter((o) => o.tipo === t);
+        return { tipo: "gestao" as const, grupo: "Oportunidades", chave: `op-${t}`, href: `/oportunidades/sugestoes?tipo=${t}`, nome: TIPOS_OPORTUNIDADE[t],
+          motivo: `${l.length} cliente(s)`, valor: l[0].valor_centavos ? `${brl(l.reduce((s, o) => s + (o.valor_centavos ?? 0), 0))}` : `${l.length}`, impacto: l.reduce((s, o) => s + (o.valor_centavos ?? 0), 0) };
+      });
+    })(),
     ...(() => {
       const ri = resumoInter(db);
       const ok = ri.confirmados.filter((x) => !x.divergente);
@@ -229,7 +241,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       <div className="grid duas" style={{ marginBottom: 16 }}>
         <BlocoAtencao titulo="Meu dia" sub="O que fazer hoje, do mais urgente para o menos."
           vazio="Nada para hoje: sem atrasos, prazos, documentos, vencimentos, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
-        <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair e preço."
+        <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair, preço e oportunidades."
           vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
       </div>
 
