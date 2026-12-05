@@ -277,7 +277,7 @@ export async function salvarMetas(f: FormData) {
   gravarConfig(db, "valor_hora_meta", limitar(txt(f, "meta") ?? "0", 0, 100000, 0));
   gravarConfig(db, "indice_reajuste_nome", (txt(f, "indice_nome") ?? "IPCA").slice(0, 20) || "IPCA");
   gravarConfig(db, "indice_reajuste_pct", limitar(txt(f, "indice_pct") ?? "0", -20, 100, 0));
-  await ok("/rentabilidade", "Meta e índice salvos.");
+  await ok("/analises/rentabilidade", "Meta e índice salvos.");
 }
 
 /* ---------------- Cobrança (manual) ---------------- */

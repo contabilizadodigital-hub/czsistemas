@@ -111,7 +111,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
               <div className="det">{topo.risco.pontos} ponto(s){topo.risco.sinais[0] ? ` · ${topo.risco.sinais[0].texto}` : ""}{topo.risco.tudoCertoAte ? ` · tudo certo até ${dataBR(topo.risco.tudoCertoAte)}` : ""}</div>
             </> : <><div className="val">—</div><div className="det">sem assinatura ativa</div></>}
           </Link>
-          <Link href="/rentabilidade" className="card kpi">
+          <Link href="/analises/rentabilidade" className="card kpi">
             <div className="rot">Valor da hora</div>
             {topo.rent?.porHora ? <>
               <div className={`val ${topo.rent.abaixoDaMeta ? "neg" : ""}`}>{brl(topo.rent.porHora)}/h</div>
@@ -119,7 +119,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                 {topo.cfg.valor_hora_meta > 0 ? ` · meta ${brl(topo.cfg.valor_hora_meta * 100)}/h` : ""}</div>
             </> : <><div className="val">—</div><div className="det">informe as horas/mês no cadastro</div></>}
           </Link>
-          <Link href="/reajustes" className="card kpi">
+          <Link href="/analises/reajuste" className="card kpi">
             <div className="rot">Último reajuste</div>
             {topo.reaj ? <>
               <div className="val">{nomeMes(topo.reaj.aplicar_em.slice(0, 7))}</div>
