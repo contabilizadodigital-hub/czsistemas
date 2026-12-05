@@ -16,6 +16,7 @@ import { lerCache } from "@/lib/crescimento";
 import { diagnosticoFinanceiro } from "@/lib/diagnostico";
 import { pendenciasCadastro } from "@/lib/cadastro";
 import { faltasFiscais, lerFiscal, resumoNotas } from "@/lib/nfse/servico";
+import { resumoInter } from "@/lib/inter/servico";
 import { PainelAtrasos, PainelConcentracao, PainelEquilibrio, PainelRegime } from "@/components/analise";
 
 /** "há 4 min", "há 2 h", "em 01/12". */
@@ -139,6 +140,13 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       valor: brl(nf.valorProblema), impacto: nf.valorProblema, tom: "neg" as const }] : []),
     ...(nf.pagasSemNota ? [{ tipo: "operacional" as const, grupo: "Notas fiscais", chave: "nfse-sem", href: "/faturamento?status=paga&nota=sem", nome: "Pagas sem nota",
       motivo: `${nf.pagasSemNota} fatura(s) para emitir`, valor: brl(nf.valorSemNota), impacto: nf.valorSemNota }] : []),
+    ...(() => {
+      const ri = resumoInter(db);
+      const ok = ri.confirmados.filter((x) => !x.divergente);
+      return ri.confirmados.length ? [{ tipo: "operacional" as const, grupo: "Cobrança", chave: "inter-pagos", href: "/faturamento#inter",
+        nome: "Pagos no Banco Inter", motivo: `${ri.confirmados.length} pagamento(s) confirmado(s) pelo banco · dar baixa${ri.ambiente === "sandbox" ? " · sandbox" : ""}`,
+        valor: brl(ok.reduce((t, x) => t + x.valor_centavos, 0)), impacto: ri.confirmados.reduce((t, x) => t + x.valor_centavos, 0) }] : [];
+    })(),
     ...sistemas.filter((s) => s.status === "homologacao" && s.assinaturas > 0).map((s) => ({ tipo: "operacional" as const, grupo: "Sistemas",
       chave: `s${s.id}`, href: "/sistemas", nome: s.nome,
       motivo: `está em Homologação, mas tem ${s.assinaturas} assinatura(s) ativa(s) · confira a situação`, valor: `${brl(s.mrr)}/mês`, impacto: s.mrr, tom: "neg" as const })),

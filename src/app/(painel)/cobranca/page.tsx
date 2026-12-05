@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cobrancasPorFatura } from "@/lib/inter/servico";
 import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
 import { historicoContatos, listaParaCobrar, montarMensagem, pixCopiaECola, telefoneWhatsApp, type ItemCobranca } from "@/lib/cobranca";
@@ -97,6 +98,24 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
               />
             </div>
             <div className="campo" style={{ gap: 14 }}>
+              {(() => {
+                const ci = cobrancasPorFatura(db, [sel.id]).get(sel.id);
+                if (!ci || !["A_RECEBER", "ATRASADO", "EM_PROCESSAMENTO"].includes(ci.situacao)) return null;
+                return (
+                  <div>
+                    <h2>Boleto com Pix do Inter</h2>
+                    {ci.pix_copia_e_cola ? <>
+                      <textarea readOnly rows={4} value={ci.pix_copia_e_cola} style={{ width: "100%", fontFamily: "monospace", fontSize: 13 }} />
+                      <div className="acoes" style={{ marginTop: 6 }}>
+                        <Copiar texto={ci.pix_copia_e_cola} rotulo="Copiar Pix do Inter" />
+                        {ci.linha_digitavel && <Copiar texto={ci.linha_digitavel} rotulo="Copiar linha digitável" />}
+                        <a className="btn sec mini" href={`/inter/${sel.id}/pdf`} target="_blank" rel="noopener noreferrer">Boleto (PDF)</a>
+                      </div>
+                      <p className="muted" style={{ marginBottom: 0 }}>Pago por aqui, o Inter confirma: use “Buscar pagamentos no Inter” no Faturamento e dê a baixa.</p>
+                    </> : <p className="muted">O Inter ainda está gerando. Use “Buscar pagamentos no Inter” no Faturamento em instantes.</p>}
+                  </div>
+                );
+              })()}
               <div>
                 <h2>Pix copia e cola</h2>
                 {pix ? (<>
