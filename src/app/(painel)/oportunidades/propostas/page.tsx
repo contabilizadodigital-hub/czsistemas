@@ -19,7 +19,7 @@ import {
   atualizarContratoAcao, baixarContratoAcao, cancelarContratoAcao, cancelarPropostaAcao, converterPropostaAcao, criarPropostaAcao, gerarContratoAcao,
 } from "../../acoes-propostas";
 
-type SP = Promise<{ p?: string; ver?: string; nova?: string; msg?: string }>;
+type SP = Promise<{ p?: string; ver?: string; nova?: string; msg?: string; lead?: string; nome?: string; documento?: string; telefone?: string; email?: string; plano?: string; valor?: string }>;
 
 function tagEtapa(l: Pick<LinhaProposta, "status" | "contrato_status" | "vencida">): string {
   if (l.status === "convertida" || l.contrato_status === "assinado") return "ok";
@@ -48,6 +48,8 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
   const planos = planosDaCentral(db);
   const validade = new Date(Date.parse(`${hj}T00:00:00Z`) + 15 * 86_400_000).toISOString().slice(0, 10);
   const diaPadrao = lerConfig(db, "dia_vencimento_padrao");
+  // vindo de "Fazer proposta" (lead fechado no ZapFlow): dados já preenchidos
+  const pre = (k: keyof Awaited<SP>, max = 120) => String(sp[k] ?? "").slice(0, max);
 
   return (
     <>
@@ -146,20 +148,21 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
       </div>
 
       {editar && (
-        <details className="card" id="nova" open={sp.nova ? true : undefined}>
-          <summary>Nova proposta</summary>
+        <details className="card" id="nova" open={sp.nova || sp.lead ? true : undefined}>
+          <summary>Nova proposta{sp.lead ? " (dados do lead do ZapFlow)" : ""}</summary>
           <datalist id="planos">{planos.map((p) => <option key={p.plano} value={p.plano}>{`${brl(p.valor_centavos)} · ${p.clientes} cliente(s)`}</option>)}</datalist>
           <form action={criarPropostaAcao} className="linha campos" style={{ marginTop: 10 }}>
-            <label style={{ minWidth: 220 }}>Nome / razão social<input name="nome" required maxLength={120} /></label>
-            <label>CPF/CNPJ<input name="documento" inputMode="numeric" maxLength={20} /></label>
-            <label>WhatsApp<input name="telefone" inputMode="tel" maxLength={30} /></label>
-            <label>E-mail<input type="email" name="email" maxLength={120} /></label>
+            {sp.lead && <input type="hidden" name="lead" value={pre("lead", 80)} />}
+            <label style={{ minWidth: 220 }}>Nome / razão social<input name="nome" required maxLength={120} defaultValue={pre("nome")} /></label>
+            <label>CPF/CNPJ<input name="documento" inputMode="numeric" maxLength={20} defaultValue={pre("documento", 20)} /></label>
+            <label>WhatsApp<input name="telefone" inputMode="tel" maxLength={30} defaultValue={pre("telefone", 30)} /></label>
+            <label>E-mail<input type="email" name="email" maxLength={120} defaultValue={pre("email")} /></label>
             <label>Regime<select name="regime" defaultValue=""><option value="">—</option>{Object.entries(REGIMES_OBRIG).map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>
             {sistemas.length > 1 ? (
               <label>Sistema<select name="sistema_id" defaultValue={sistemas[0]?.id}>{sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
             ) : <input type="hidden" name="sistema_id" value={sistemas[0]?.id ?? ""} />}
-            <label>Plano <Ajuda texto="Os planos que você já cobra aparecem como sugestão, com o valor mais comum." /><input name="plano" list="planos" required maxLength={80} /></label>
-            <label>Valor (R$)<input name="valor" required inputMode="decimal" placeholder="0,00" style={{ width: 110 }} /></label>
+            <label>Plano <Ajuda texto="Os planos que você já cobra aparecem como sugestão, com o valor mais comum." /><input name="plano" list="planos" required maxLength={80} defaultValue={pre("plano", 80)} /></label>
+            <label>Valor (R$)<input name="valor" required inputMode="decimal" placeholder="0,00" style={{ width: 110 }} defaultValue={pre("valor", 15)} /></label>
             <label>Ciclo<select name="ciclo" defaultValue="mensal"><option value="mensal">Mensal</option><option value="trimestral">Trimestral</option><option value="anual">Anual</option></select></label>
             <label>Dia de vencimento<input type="number" name="dia_vencimento" min={1} max={28} defaultValue={diaPadrao} style={{ width: 80 }} /></label>
             <label>Vale até<input type="date" name="valida_ate" required defaultValue={validade} /></label>

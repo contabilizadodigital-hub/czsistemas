@@ -42,7 +42,7 @@ export async function criarPropostaAcao(f: FormData) {
       nome: txt(f, "nome", 120), documento: txt(f, "documento", 20), email: txt(f, "email", 120), telefone: txt(f, "telefone", 30), regime: txt(f, "regime", 40),
       sistema_id: Number(txt(f, "sistema_id")), plano: txt(f, "plano", 80), valor_centavos: centavos(txt(f, "valor")),
       ciclo: (["mensal", "trimestral", "anual"].includes(txt(f, "ciclo")) ? txt(f, "ciclo") : "mensal") as Ciclo,
-      dia_vencimento: Number(txt(f, "dia_vencimento")) || 10, escopo: txt(f, "escopo", 4000), valida_ate: txt(f, "valida_ate"),
+      dia_vencimento: Number(txt(f, "dia_vencimento")) || 10, escopo: txt(f, "escopo", 4000), valida_ate: txt(f, "valida_ate"), lead_zapflow: txt(f, "lead", 80) || null,
     }, u.nome));
     auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `criada #${id}` });
   } catch (e) { voltar(`${PROPOSTAS}?nova=1`, `Erro: ${(e as Error).message}`); }
@@ -64,7 +64,7 @@ export async function converterPropostaAcao(f: FormData) {
   const id = Number(txt(f, "id"));
   let cliente = 0;
   try {
-    const r = converterProposta(db, id, { inicio: txt(f, "inicio") || hoje(), marcarObrigacoes: f.get("obrigacoes") === "1" });
+    const r = converterProposta(db, id, { inicio: txt(f, "inicio") || hoje(), marcarObrigacoes: f.get("obrigacoes") === "1", usuario: u.nome });
     cliente = r.clienteId;
     auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `convertida #${id} → cliente ${cliente}${r.novoCliente ? " (novo)" : " (existente)"}` });
   } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }

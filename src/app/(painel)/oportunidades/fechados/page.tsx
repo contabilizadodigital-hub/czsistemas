@@ -4,6 +4,7 @@ import { lerConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { buscarFechados, sistemaZapflow, type LeadFechado } from "@/lib/fechados";
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
+import { propostasPorLead } from "@/lib/propostas";
 import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import { Aviso } from "@/components/ui";
@@ -30,6 +31,7 @@ export default async function Fechados({ searchParams }: { searchParams: Promise
     try { ({ leads, ocultos } = await buscarFechados(db)); } catch (e) { erro = (e as Error).message; }
   }
   const sistemas = db.prepare(`SELECT id, nome, slug FROM sistemas WHERE area = 'escritorio' ORDER BY (slug = 'contabil') DESC, id`).all() as { id: number; nome: string; slug: string }[];
+  const propLead = propostasPorLead(db);
   const dia = lerConfig(db, "dia_vencimento_padrao");
 
   return (
@@ -73,10 +75,19 @@ export default async function Fechados({ searchParams }: { searchParams: Promise
                 )}
               </div>
               {editar && (
+                <div className="acoes">
+                {propLead.get(l.id) ? (
+                  <Link className="btn mini" href={`/oportunidades/propostas?p=${propLead.get(l.id)!.id}`}>Proposta: {propLead.get(l.id)!.etapa}</Link>
+                ) : (
+                  <Link className="btn mini" title="Manda a proposta com aceite e contrato; o cliente é criado no fim, sem redigitar"
+                    href={`/oportunidades/propostas?${new URLSearchParams({ lead: l.id, nome: l.nome, documento: l.documento ?? "", telefone: l.telefone ?? "", email: l.email ?? "",
+                      plano: l.proposta ?? "", valor: l.valor_centavos ? (l.valor_centavos / 100).toFixed(2).replace(".", ",") : "" }).toString()}#nova`}>Fazer proposta</Link>
+                )}
                 <form action={ignorarLeadFechado}>
                   <input type="hidden" name="contato_id" value={l.id} />
                   <button className="mini sec" type="submit" title="Some desta lista (não muda nada no ZapFlow)">Não cadastrar</button>
                 </form>
+                </div>
               )}
             </div>
             {editar && (

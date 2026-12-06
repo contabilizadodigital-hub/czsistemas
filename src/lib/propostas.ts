@@ -83,11 +83,14 @@ export type Proposta = {
   contrato_provedor: string | null; contrato_ambiente: AmbienteAssinatura | null; contrato_token: string | null; contrato_link: string | null;
   contrato_status: "pendente" | "assinado" | "cancelado" | null; contrato_enviado_em: string | null; contrato_assinado_em: string | null;
   contrato_conferido_em: string | null; cliente_id: number | null; criado_por: string | null; criado_em: string;
+  /** Lead do ZapFlow (etapa Fechado) de onde a proposta saiu. */
+  lead_zapflow: string | null;
 };
 
 export type NovaProposta = {
   nome: string; documento?: string | null; email?: string | null; telefone?: string | null; regime?: string | null;
   sistema_id: number; plano: string; valor_centavos: number; ciclo: Ciclo; dia_vencimento: number; escopo?: string | null; valida_ate: string;
+  lead_zapflow?: string | null;
 };
 
 const CICLOS: Ciclo[] = ["mensal", "trimestral", "anual"];
@@ -119,9 +122,9 @@ export function criarProposta(db: DB, d: NovaProposta, quem: string | null): { i
   const token = crypto.randomBytes(24).toString("base64url");
   const doc = (d.documento ?? "").replace(/\D/g, "") || null;
   const id = Number(db.prepare(`INSERT INTO propostas (nome, documento, email, telefone, regime, sistema_id, plano, valor_centavos, ciclo, dia_vencimento,
-      escopo, valida_ate, token_publico, criado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      escopo, valida_ate, token_publico, criado_por, lead_zapflow) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(d.nome.trim().slice(0, 120), doc, limpo(d.email, 120), limpo(d.telefone, 30), limpo(d.regime, 40), d.sistema_id, d.plano.trim().slice(0, 80),
-      d.valor_centavos, d.ciclo, Math.min(28, Math.max(1, Math.round(d.dia_vencimento) || 10)), limpo(d.escopo, 4000), d.valida_ate, token, quem).lastInsertRowid);
+      d.valor_centavos, d.ciclo, Math.min(28, Math.max(1, Math.round(d.dia_vencimento) || 10)), limpo(d.escopo, 4000), d.valida_ate, token, quem, limpo(d.lead_zapflow, 80)).lastInsertRowid);
   return { id, token };
 }
 
@@ -297,7 +300,7 @@ export function podeConverter(p: Proposta): boolean {
 }
 
 /** Cria o cliente (ou usa o que tem o mesmo CPF/CNPJ), a assinatura e o checklist de boas-vindas. Só no clique. */
-export function converterProposta(db: DB, id: number, o: { inicio: string; marcarObrigacoes: boolean }): { clienteId: number; novoCliente: boolean } {
+export function converterProposta(db: DB, id: number, o: { inicio: string; marcarObrigacoes: boolean; usuario?: string | null }): { clienteId: number; novoCliente: boolean } {
   if (!dataOk(o.inicio)) throw new Error("Informe o início da assinatura.");
   return transacao(db, () => {
     const p = proposta(db, id);
@@ -322,7 +325,17 @@ export function converterProposta(db: DB, id: number, o: { inicio: string; marca
       const ins = db.prepare(`INSERT OR IGNORE INTO obrigacoes_cliente (cliente_id, tipo_id) VALUES (?, ?)`);
       for (const t of sugeridosPara(db, p.regime)) ins.run(clienteId, t);
     }
+    // veio de um lead fechado no ZapFlow: sai da lista de Fechados
+    if (p.lead_zapflow) db.prepare(`INSERT OR IGNORE INTO leads_zapflow (contato_id, situacao, cliente_id, usuario_nome) VALUES (?, 'cadastrado', ?, ?)`)
+      .run(p.lead_zapflow, clienteId, o.usuario ?? null);
     db.prepare(`UPDATE propostas SET status = 'convertida', cliente_id = ?, atualizado_em = datetime('now') WHERE id = ?`).run(clienteId, id);
     return { clienteId, novoCliente: !existente };
   });
+}
+
+/** Propostas em andamento por lead do ZapFlow (para a lista de Fechados). */
+export function propostasPorLead(db: DB): Map<string, { id: number; etapa: string }> {
+  const hj = new Date().toISOString().slice(0, 10);
+  const rs = db.prepare(`SELECT * FROM propostas WHERE lead_zapflow IS NOT NULL AND status IN ('aberta','aceita') ORDER BY id`).all() as Proposta[];
+  return new Map(rs.map((p) => [p.lead_zapflow!, { id: p.id, etapa: etapaProposta(p, hj) }]));
 }
