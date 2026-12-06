@@ -272,6 +272,11 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS nps_pesquisas`],
   },
+  {
+    id: "009-proposta-lead",
+    descricao: "Proposta feita a partir de um lead fechado no ZapFlow (sem redigitar os dados)",
+    ...colunas("propostas", [["lead_zapflow", "TEXT"]]),
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
