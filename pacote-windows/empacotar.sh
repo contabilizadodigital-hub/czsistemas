@@ -53,6 +53,7 @@ echo "==> Central do Escritório.exe"
 ( cd pacote-windows && x86_64-w64-mingw32-windres recursos.rc -O coff -o "$CACHE/recursos.o" \
   && x86_64-w64-mingw32-gcc -O2 -municode -mconsole -o "$PKG/Central do Escritorio.exe" lancador.c "$CACHE/recursos.o" -s )
 cp pacote-windows/LEIA-ME.txt "$PKG/LEIA-ME.txt"
+cp pacote-windows/COMO-HOMOLOGAR.txt "$PKG/COMO-HOMOLOGAR.txt"
 mkdir -p "$PKG/subir-no-site"
 cp -r site/api site/painel site/.htaccess site/admin.html site/LEIA-ME.md "$PKG/subir-no-site/"
 rm -f "$PKG/subir-no-site/painel/config.php" "$PKG/subir-no-site/api/central-config.php"
