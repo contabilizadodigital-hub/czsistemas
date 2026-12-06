@@ -102,7 +102,10 @@ mensagem, para **aquele** contato, só quando você clica — e registra o conta
 
 ---
 
-## 4. Documentos que chegam sozinhos (Fase 4) — análise feita, aguardando decisão
+## 4. Documentos que chegam sozinhos (Fase 4) — adiado (decisão de 06/12/2026)
+
+> **Decisão:** NFS-e pelo ADN fica para depois (falta o texto do Swagger, que só abre com certificado).
+> NF-e pela SEFAZ: não guardar certificado de cliente por enquanto. Retomar daqui quando decidir.
 
 Fontes oficiais lidas (cópia em `docs/fontes/`, consultadas em 06/12/2026):
 
