@@ -99,3 +99,63 @@ mensagem, para **aquele** contato, só quando você clica — e registra o conta
 - [ ] Teste em **produção restrita** com o certificado A1 real.
 - [ ] Confirmar, com a resposta real da SEFIN Nacional, os nomes das propriedades do JSON de retorno
       e o caminho do DANFSe (PDF). Ajustar só depois de ver a resposta oficial.
+
+---
+
+## 4. Documentos que chegam sozinhos (Fase 4) — análise feita, aguardando decisão
+
+Fontes oficiais lidas (cópia em `docs/fontes/`, consultadas em 06/12/2026):
+
+| Documento | Arquivo | SHA-256 |
+|---|---|---|
+| Manual dos Contribuintes – Guia das APIs do ADN, v1.1 (03/11/2026), gov.br/nfse | `nfse-manual-contribuintes-api-adn-v1.1-20261103.pdf` | `f3c7cf06…7212` |
+| NT 2014.002 v1.40 – Web Service de Distribuição de DF-e (jul/2026), Portal da NF-e | `nfe-nt-2014.002-v1.40-distribuicao-dfe.pdf` | `156dcb17…a029` |
+
+### NFS-e (ADN) — viável com o certificado do escritório
+- `GET /DFe/{NSU}` devolve as NFS-e em que o cliente é **emitente, tomador ou intermediário**.
+- Com o parâmetro `cnpjConsulta`/`cpfConsulta`, o certificado do escritório consulta o cliente **se o cliente outorgou procuração**
+  no Portal de Serviços da Receita Federal (sem procuração: erro E2245). Não precisa guardar certificado de cliente.
+- **Bloqueio:** os nomes exatos do caminho, dos parâmetros e das propriedades da resposta estão no Swagger
+  (`adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html`), que **só abre com certificado digital**.
+  Sem esse texto, nada é implementado (não inventar campos).
+- Plano: botão "Buscar notas no ADN" por cliente (ou para os selecionados, com confirmação), guardar NSU por cliente,
+  guardar os XML, e marcar "notas do mês recebidas" em Documentos quando vierem notas daquele mês. Produção restrita primeiro.
+
+### NF-e (SEFAZ, Distribuição DF-e) — limitado
+- Autentica pelo **CNPJ base do certificado**: não aceita procuração. Precisaria guardar o **certificado A1 de cada cliente**.
+- **Não entrega ao emitente as próprias notas** (rejeição 641): serve para notas **recebidas** (compras), não para as de venda.
+- Para o destinatário vem só o **resumo** até ele fazer a manifestação (outro serviço, que é uma transmissão à SEFAZ).
+- Regras de uso: sempre continuar do `ultNSU`; com `cStat 137` esperar 1 hora; fora disso bloqueio `656` por 1 hora; só 90 dias para trás.
+- Endereço (Portal da NF-e › Relação de Serviços Web): produção `https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx`.
+
+### Arquivos pelo WhatsApp/Portal e extratos para o Cz
+- Dependem do Portal e do Cz Sistemas (fora por decisão sua). Ficam para quando liberar.
+
+---
+
+## 5. Fora do escopo agora (só planejamento)
+
+Nada aqui foi pesquisado a fundo nem implementado. Antes de qualquer código: achar a documentação oficial,
+guardar cópia em `docs/fontes/` e confirmar custo (só gratuito, salvo decisão sua).
+
+### 5.1 Open Finance para extratos dos clientes
+- O que resolveria: extrato do cliente chegando sem ele mandar OFX.
+- A verificar: acesso a dados no Open Finance Brasil exige ser instituição participante ou usar um agregador
+  autorizado (geralmente pago). Confirmar se existe caminho gratuito e o consentimento por cliente.
+- Enquanto isso: OFX/CSV continua manual (Conciliação).
+
+### 5.2 DTE da SEFAZ-ES e domicílio eletrônico da prefeitura
+- O que resolveria: avisos e intimações dos órgãos sem entrar em cada portal.
+- A verificar: se a SEFAZ-ES e a prefeitura publicam API oficial para leitura das mensagens (com certificado ou procuração).
+  Sem API oficial, não há integração (nada de "raspar" site).
+
+### 5.3 CND/CRF automáticas
+- O que resolveria: certidões em dia sem emitir uma a uma; os vencimentos já aparecem em Obrigações › Vencimentos.
+- A verificar: Receita/PGFN, Caixa (CRF do FGTS), SEFAZ-ES e prefeitura — quais têm API oficial e gratuita.
+  A Integra Contador (SERPRO) é paga e ficou de fora.
+- Mesmo com API: emissão só no seu clique.
+
+### 5.4 API oficial do WhatsApp no lugar do QR Code
+- O que resolveria: conexão estável, sem depender do celular aberto.
+- A verificar: a WhatsApp Business Platform (Meta) cobra por conversa e exige modelos aprovados para iniciar conversa.
+  Precisa de decisão sua sobre custo. A mudança seria no ZapFlow; a Central continua chamando `POST /central/enviar`.
