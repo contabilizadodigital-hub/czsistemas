@@ -49,3 +49,12 @@ export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
   }
   return itens;
 }
+
+/** Texto do resumo do Meu dia para mandar ao seu WhatsApp (você confere e clica). Só contagens, sem valores nem dados de clientes. */
+export function resumoMeuDia(itens: { grupo: string }[], dataBr: string, link: string): string {
+  if (!itens.length) return `Meu dia · ${dataBr}\nNada para hoje.\n${link}`;
+  const cont = new Map<string, number>();
+  for (const i of itens) cont.set(i.grupo, (cont.get(i.grupo) ?? 0) + 1);
+  const linhas = [...cont.entries()].map(([g, n]) => `• ${g}: ${n}`);
+  return [`Meu dia · ${dataBr}`, ...linhas, `Abrir: ${link}`].join("\n");
+}

@@ -66,3 +66,10 @@ test("meu dia: obrigações vencendo, documentos atrasados e vencimentos", async
   // no dia do prazo dos documentos, ninguém está atrasado ainda
   assert.equal(itensMeuDia(db, "2026-12-04").filter((x) => x.grupo === "Documentos").length, 0);
 });
+
+test("resumo do Meu dia: só contagens por assunto e o link", async () => {
+  const { resumoMeuDia } = await import("../src/lib/meu-dia.ts");
+  assert.equal(resumoMeuDia([{ grupo: "Cobrança" }, { grupo: "Obrigações" }, { grupo: "Cobrança" }], "06/12/2026", "http://central.test/"),
+    "Meu dia · 06/12/2026\n• Cobrança: 2\n• Obrigações: 1\nAbrir: http://central.test/");
+  assert.equal(resumoMeuDia([], "06/12/2026", "http://central.test/"), "Meu dia · 06/12/2026\nNada para hoje.\nhttp://central.test/");
+});

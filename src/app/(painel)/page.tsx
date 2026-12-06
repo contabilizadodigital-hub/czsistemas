@@ -4,7 +4,11 @@ import { avaliarRisco } from "@/lib/risco";
 import { getDb } from "@/lib/db";
 import { historico, resumoDoMes, type Sistema } from "@/lib/financeiro";
 import { resumoProjecao } from "@/lib/projecao";
-import { itensMeuDia } from "@/lib/meu-dia";
+import { itensMeuDia, resumoMeuDia } from "@/lib/meu-dia";
+import { headers } from "next/headers";
+import { PedidoTexto } from "@/components/documentos";
+import { telefoneWhatsApp } from "@/lib/cobranca";
+import { sistemaZapflow } from "@/lib/fechados";
 import { onboardingsAbertos, oportunidades, TIPOS_OPORTUNIDADE } from "@/lib/vendas";
 import { diasAte } from "@/lib/vencimentos";
 import { lerConfig, todasConfig } from "@/lib/config";
@@ -123,6 +127,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const sistemas = r.sistemas as (Sistema & { mrr: number; assinaturas: number })[];
   const proj = resumoProjecao(db, "base");
   const d = hoje();
+  const hh = await headers();
+  const base = `${hh.get("x-forwarded-proto") ?? "http"}://${hh.get("x-forwarded-host") ?? hh.get("host")}`;
   const contas = db.prepare(`
     SELECT id, descricao, valor_centavos, vencimento FROM despesas
     WHERE status = 'a_pagar' AND vencimento <= date(?, '+15 days') AND ${naAreaOuGeral("escritorio")} ORDER BY vencimento LIMIT 6`).all(d) as Record<string, any>[];
@@ -248,6 +254,19 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair, preço e oportunidades."
           vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
       </div>
+
+      {(() => {
+        const tel = telefoneWhatsApp(lerConfig(db, "meu_whatsapp"));
+        return (
+          <details className="card" style={{ marginBottom: 16 }}>
+            <summary>Mandar o resumo do Meu dia para o meu WhatsApp</summary>
+            {tel ? (
+              <PedidoTexto inicial={resumoMeuDia(atencao.filter((x) => x.tipo === "operacional"), dataBR(d), `${base}/`)} telefone={tel}
+                zap={sistemaZapflow(db) ? { origem: "resumo", nome: "você" } : null} />
+            ) : <p className="muted" style={{ marginBottom: 0 }}>Cadastre seu número em <Link href="/configuracoes#escritorio">Configurações › Escritório</Link>.</p>}
+          </details>
+        );
+      })()}
 
       <div className="grid duas" style={{ marginBottom: 16 }}>
         <div className="card">
