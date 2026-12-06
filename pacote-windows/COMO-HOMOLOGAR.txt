@@ -1,0 +1,58 @@
+COMO HOMOLOGAR — testar com os serviços de verdade
+===================================================
+
+Tudo já foi testado com servidores simulados. Agora é testar com os serviços reais,
+SEMPRE no ambiente de testes primeiro. Produção só no fim, por você, marcando a confirmação.
+Se der erro, copie a mensagem da tela (ela não mostra senhas nem chaves) e mande para o Claude.
+
+ANTES
+[ ] Faça backup da pasta "dados" (se já usa a Central). Ao atualizar, troque só "app", "node" e o .exe.
+[ ] Abra "Central do Escritorio.exe". O banco é atualizado sozinho (migrações 001 a 009).
+[ ] Use clientes de TESTE com o SEU telefone e e-mail. Nunca um cliente real nesta fase.
+
+1. BANCO INTER (sandbox)                                          ~30 min
+[ ] Internet Banking PJ > Integrar > Nova integração com Cobrança e Extrato (consulta).
+    Baixe o .crt e o .key e anote Client ID e Client Secret.
+[ ] Central > Configurações > Banco Inter: preencha e envie os arquivos > Testar conexão.
+[ ] Faturamento > menu ... de uma fatura pendente (mín. R$ 2,50, cliente com endereço) >
+    Gerar boleto com Pix no Inter > Buscar pagamentos no Inter.
+[ ] Copiar Pix, linha digitável, baixar PDF, cancelar um boleto.
+[ ] Pague (simulado) > Buscar pagamentos > Dar baixa.
+[ ] Análises > Projeção > Atualizar saldo do Inter.
+
+2. NOTA FISCAL DE SERVIÇO - NFS-e (produção restrita)            ~20 min
+[ ] Configurações > Fiscal: CNPJ, inscrição municipal, município, regime, código de serviço.
+[ ] Envie o certificado A1 (.pfx) com a senha. Ambiente: produção restrita.
+[ ] Faturamento: emita a nota de uma fatura paga > baixe DANFSe (PDF) e XML > cancele uma nota.
+
+3. ZAPFLOW (WhatsApp)                                             ~15 min
+[ ] Conecte o WhatsApp por QR Code no ZapFlow (menu Abrir sistemas > ZapFlow).
+[ ] Cobrança > Enviar pelo ZapFlow para um cliente de teste com o SEU número.
+[ ] Menu da nota > Enviar pelo ZapFlow com "Anexar o DANFSe"; boleto com "Anexar o boleto".
+
+4. ZAPSIGN - contrato da proposta (sandbox)                       ~20 min
+[ ] Crie conta em sandbox.app.zapsign.com.br > Configurações > Integrações > API ZapSign > copie o token.
+[ ] Central > Configurações > Assinatura eletrônica: cole o token (sandbox) e escreva as cláusulas.
+[ ] Vendas > Oportunidades > Propostas > Nova proposta com seus dados.
+[ ] Abra o link no celular (sem login) > digite o nome > Aceito a proposta.
+[ ] Gerar contrato na ZapSign > mande o link de assinatura > assine.
+[ ] Ver se já assinou > Abrir contrato assinado > Criar cliente, assinatura e boas-vindas.
+[ ] Em outra proposta: gerar contrato e Cancelar contrato.
+
+5. SATISFAÇÃO (NPS)                                               ~10 min
+[ ] Vendas > Relacionamento > Satisfação > Preparar lote (não envia nada).
+[ ] Tire do lote os clientes reais; envie só para o cliente de teste.
+[ ] Responda pelo link com nota 3 > aparece em Satisfação e em Clientes em risco.
+
+6. RESTO (sem serviço externo)                                    ~15 min
+[ ] Configurações > Escritório > "Seu WhatsApp" > Painel > Mandar o resumo do Meu dia.
+[ ] Obrigações > Vencimentos: cadastre um certificado vencendo em 10 dias > aparece no Meu dia.
+[ ] Serviços avulsos: orçamento > aprovar > fatura avulsa.
+[ ] Ficha de um cliente novo: checklist de boas-vindas.
+
+DEPOIS DE TUDO OK
+[ ] Inter, NFS-e e ZapSign: troque para PRODUÇÃO você mesmo (cada tela pede confirmação)
+    e envie as credenciais de produção. A ZapSign em produção exige plano de API (pago).
+[ ] Avise o Claude o que passou e o que deu erro (com a mensagem da tela).
+
+Detalhes de cada passo: docs/homologacao/README.md no repositório.
