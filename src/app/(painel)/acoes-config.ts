@@ -24,6 +24,7 @@ async function admin() {
 function aplicarEscritorio(db: DB, f: FormData) {
   gravarConfig(db, "escritorio_nome", txt(f, "nome").slice(0, 60) || PADRAO.escritorio_nome);
   gravarConfig(db, "escritorio_subtitulo", txt(f, "subtitulo").slice(0, 60));
+  if (f.has("meu_whatsapp")) gravarConfig(db, "meu_whatsapp", txt(f, "meu_whatsapp").replace(/\D/g, "").slice(0, 15));
 }
 
 function aplicarAparencia(db: DB, f: FormData) {

@@ -13,6 +13,7 @@ export type Cenario = { crescimento: number; churn: number; inadimplencia: numbe
 export type Configuracoes = {
   escritorio_nome: string;
   escritorio_subtitulo: string;
+  meu_whatsapp: string;           // seu número, para o resumo do Meu dia (só por clique)
   dia_vencimento_padrao: number;
   categorias_despesa: string[];
   cenarios: { pessimista: Cenario; base: Cenario; otimista: Cenario };
@@ -70,6 +71,7 @@ export const CORES_DESTAQUE: Record<string, { nome: string; cor: string; clara: 
 export const PADRAO: Configuracoes = {
   escritorio_nome: "Central do Escritório",
   escritorio_subtitulo: "CZ Sistemas",
+  meu_whatsapp: "",
   dia_vencimento_padrao: 10,
   categorias_despesa: ["Infraestrutura", "Licenças e software", "Pessoal", "Impostos", "Marketing", "Contabilidade", "Bancárias", "Outros"],
   cenarios: {
