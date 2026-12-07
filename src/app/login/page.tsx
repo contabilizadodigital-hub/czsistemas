@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import {
   autenticar, criarSessao, encerrarSegundaEtapa, iniciarSegundaEtapa, ipDaRequisicao, usuarioAtual, usuarioNaSegundaEtapa,
 } from "@/lib/auth";
-import { codigosRestantes, conferirSegundaEtapa, redefinirComCodigo } from "@/lib/acesso";
+import { codigosRestantes, conferirSegundaEtapa, duasEtapasObrigatoria, redefinirComCodigo } from "@/lib/acesso";
 import { getDb } from "@/lib/db";
 import { lerConfig } from "@/lib/config";
 import { destinoSeguro } from "@/lib/sso";
@@ -20,7 +20,8 @@ async function entrar(form: FormData) {
     redirect(`/login?etapa=2&next=${encodeURIComponent(next)}`);
   }
   await criarSessao(r.usuario);
-  redirect(r.usuario.trocar_senha ? "/conta?trocar=1" : next);
+  // vai direto para onde precisa (um redirect a mais no meio deixa a navegação do Next em laço)
+  redirect(r.usuario.trocar_senha ? "/conta?trocar=1" : duasEtapasObrigatoria(r.usuario.papel) ? "/conta?duas=1" : next);
 }
 
 /** Segunda etapa: código do aplicativo autenticador ou um código de recuperação. */
