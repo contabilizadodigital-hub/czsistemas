@@ -142,3 +142,15 @@ Se aparecer "O site recusou o token": baixe de novo o `central-config.php` e env
 - [ ] Entrada › **Esqueci a senha** com outro código → senha nova funciona.
 - [ ] Com a Central fechada, rodar **Redefinir-senha-admin.bat** → senha temporária funciona e pede o celular de novo.
 - [ ] Usuários e acessos › Auditoria mostra cada passo acima.
+
+---
+
+## 8. Backup automático criptografado
+
+- [ ] Configurações › Backup › Ajustar: pasta do OneDrive/Google Drive, hora, senha (anotar no papel) → Salvar.
+- [ ] **Fazer backup agora** → aparece o `.czbak` na pasta e sobe para a nuvem.
+- [ ] Na lista, **Testar** → "conferido: abre com a senha, banco íntegro".
+- [ ] Deixar a Central aberta na hora marcada → backup automático do dia aparece.
+- [ ] Pendrive: informar a letra (ex.: `E:\Backup Central`), fazer backup com e sem o pendrive conectado (sem ele, só aviso).
+- [ ] Restaurar num computador de teste: instalar a Central, Restaurar um backup… com o caminho do arquivo e a senha, fechar e abrir → clientes, ZapFlow e login de volta.
+- [ ] Desligar o automático por 3 dias (ou apagar a pasta) → Meu dia mostra "Backup da Central".

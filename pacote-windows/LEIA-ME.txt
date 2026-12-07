@@ -31,7 +31,11 @@ Tudo fica na pasta "dados":
   dados\central.db     banco da Central
   dados\zapflow\       ZapFlow (clientes, conversas, sessão do WhatsApp)
   dados\logs\          registro do que aconteceu (útil se algo der errado)
-FAÇA BACKUP DA PASTA "dados" (pendrive, Google Drive, OneDrive...).
+BACKUP: ligue em Configurações > Backup (pasta do Google Drive/OneDrive, pendrive
+opcional, hora e senha do backup). Todo dia a Central grava um arquivo .czbak
+criptografado com o banco, o config.env e o ZapFlow, e guarda os últimos 30.
+ANOTE A SENHA DO BACKUP: sem ela o arquivo não abre.
+Restaurar: Configurações > Backup > Restaurar um backup... e depois feche e abra o programa.
 
 ATUALIZAR PARA UMA VERSÃO NOVA
 Feche a janela, substitua as pastas "app" e "node" e o arquivo .exe pelos da versão nova.
