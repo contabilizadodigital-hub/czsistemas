@@ -176,6 +176,10 @@ const ROTULOS: Record<string, string> = {
   senha_trocada: "Trocou a senha", senha_redefinida: "Gerou nova senha para", sessoes_encerradas: "Encerrou outras sessões",
   usuario_criado: "Criou usuário", usuario_alterado: "Alterou usuário",
   sso_abrir: "Abriu sistema", sso_negado: "Acesso negado ao sistema",
+  login_senha_ok: "Senha conferida (falta o código)", login_2etapa_falhou: "Código da segunda etapa incorreto",
+  codigos_gerados: "Gerou códigos de recuperação", senha_recuperada: "Trocou a senha com código de recuperação",
+  recuperacao_falhou: "Tentativa de recuperação falhou", duas_etapas_ativada: "Ativou a verificação em duas etapas",
+  duas_etapas_desativada: "Desligou a verificação em duas etapas", senha_redefinida_local: "Senha redefinida no computador da Central",
 };
 export function rotuloEvento(e: string): string {
   return ROTULOS[e] ?? e;

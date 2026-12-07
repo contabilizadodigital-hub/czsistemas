@@ -291,6 +291,24 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     sobe: [...colunas("propostas", [["link_publicado_em", "TEXT"]]).sobe, ...colunas("nps_pesquisas", [["link_publicado_em", "TEXT"]]).sobe],
     desce: [...colunas("nps_pesquisas", [["link_publicado_em", "TEXT"]]).desce, ...colunas("propostas", [["link_publicado_em", "TEXT"]]).desce],
   },
+  {
+    id: "012-acesso",
+    descricao: "Recuperação de acesso e verificação em duas etapas: códigos de uso único e segredo do autenticador (criptografado)",
+    sobe: [
+      ...colunas("usuarios", [["totp_cifrado", "BLOB"], ["totp_pendente", "BLOB"], ["totp_ativo_em", "TEXT"], ["totp_ultimo_passo", "INTEGER"]]).sobe,
+      `CREATE TABLE IF NOT EXISTS codigos_recuperacao (
+        id INTEGER PRIMARY KEY,
+        usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+        hash TEXT NOT NULL,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        usado_em TEXT)`,
+      `CREATE INDEX IF NOT EXISTS idx_codigos_usuario ON codigos_recuperacao(usuario_id)`,
+    ],
+    desce: [
+      `DROP TABLE IF EXISTS codigos_recuperacao`,
+      ...colunas("usuarios", [["totp_cifrado", "BLOB"], ["totp_pendente", "BLOB"], ["totp_ativo_em", "TEXT"], ["totp_ultimo_passo", "INTEGER"]]).desce,
+    ],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
