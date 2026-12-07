@@ -30,6 +30,8 @@ export type Pesquisa = {
   id: number; cliente_id: number; cliente: string; telefone: string | null; documento: string | null; trimestre: string; token: string;
   enviada_em: string | null; enviada_como: "zapflow" | "whatsapp" | null; nota: number | null; comentario: string | null;
   respondida_em: string | null; resposta_por: "link" | "manual" | null;
+  /** Quando o link foi publicado no site do escritório. */
+  link_publicado_em: string | null;
 };
 
 const SEL = `SELECT n.*, c.nome AS cliente, c.telefone, c.documento FROM nps_pesquisas n JOIN clientes c ON c.id = n.cliente_id`;
@@ -64,11 +66,12 @@ export function tirarDoLote(db: DB, id: number) {
   if (!r.changes) throw new Error("Só dá para tirar do lote uma pesquisa ainda não enviada.");
 }
 
-export function mensagemNps(db: DB, p: Pick<Pesquisa, "cliente" | "token">, base: string): string {
+/** prefixo: começo do link (pelo site ou local, ver prefixoLink); o token vai no fim. */
+export function mensagemNps(db: DB, p: Pick<Pesquisa, "cliente" | "token">, prefixo: string): string {
   const esc = lerConfig(db, "escritorio_nome");
   const primeiro = p.cliente.split(/\s+/)[0];
   return `Olá, ${primeiro}! Aqui é do ${esc}. Uma pergunta rápida: ${PERGUNTA.charAt(0).toLowerCase()}${PERGUNTA.slice(1)} `
-    + `Responda com um toque: ${base.replace(/\/+$/, "")}/s/${p.token}`;
+    + `Responda com um toque: ${prefixo}${p.token}`;
 }
 
 export function marcarEnviada(db: DB, id: number, como: "zapflow" | "whatsapp", quem: string | null) {

@@ -285,6 +285,12 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       ["contrato_mesmo_documento", "INTEGER"], ["contrato_conferido_por", "TEXT"],
     ]),
   },
+  {
+    id: "011-links-site",
+    descricao: "Links públicos pelo site do escritório: quando a proposta e a pesquisa foram publicadas no site",
+    sobe: [...colunas("propostas", [["link_publicado_em", "TEXT"]]).sobe, ...colunas("nps_pesquisas", [["link_publicado_em", "TEXT"]]).sobe],
+    desce: [...colunas("nps_pesquisas", [["link_publicado_em", "TEXT"]]).desce, ...colunas("propostas", [["link_publicado_em", "TEXT"]]).desce],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
