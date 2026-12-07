@@ -39,6 +39,8 @@ cp -r zapflow/server zapflow/dist zapflow/public zapflow/package.json zapflow/pa
 echo "==> iniciador"
 npx --yes esbuild@0.25.10 scripts/iniciar-pacote.ts --bundle --platform=node --target=node22 --format=cjs \
   --outfile="$PKG/app/iniciar.cjs" --log-level=warning
+npx --yes esbuild@0.25.10 scripts/redefinir-senha-admin.ts --bundle --platform=node --target=node22 --format=cjs \
+  --outfile="$PKG/app/redefinir-senha-admin.cjs" --log-level=warning
 
 echo "==> Node.js $NODE_VERSAO para Windows"
 ZIPNODE="$CACHE/node-$NODE_VERSAO-win-x64.zip"
@@ -53,6 +55,7 @@ echo "==> Central do Escritório.exe"
 ( cd pacote-windows && x86_64-w64-mingw32-windres recursos.rc -O coff -o "$CACHE/recursos.o" \
   && x86_64-w64-mingw32-gcc -O2 -municode -mconsole -o "$PKG/Central do Escritorio.exe" lancador.c "$CACHE/recursos.o" -s )
 cp pacote-windows/LEIA-ME.txt "$PKG/LEIA-ME.txt"
+cp pacote-windows/Redefinir-senha-admin.bat "$PKG/Redefinir-senha-admin.bat"
 cp pacote-windows/COMO-HOMOLOGAR.txt "$PKG/COMO-HOMOLOGAR.txt"
 mkdir -p "$PKG/subir-no-site"
 cp -r site/api site/painel site/.htaccess site/admin.html site/LEIA-ME.md "$PKG/subir-no-site/"

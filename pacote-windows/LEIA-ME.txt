@@ -49,5 +49,8 @@ Para acessar de fora do escritório use um serviço com HTTPS (ex.: Cloudflare T
 PROBLEMAS
 - "porta em uso": outro programa usa a porta 3000 ou 4180. Troque CENTRAL_PORT
   ou ZAPFLOW_PORT em dados\config.env.
-- Esqueceu a senha: outro administrador gera uma nova em "Usuários e acessos".
+- Esqueceu a senha: na tela de entrada, "Esqueci a senha" com um código de recuperação.
+  Sem códigos: outro administrador gera uma senha temporária em "Usuários e acessos".
+  Único administrador sem códigos: feche a Central e dê dois cliques em
+  "Redefinir-senha-admin.bat" (só funciona neste computador; fica na auditoria).
 - Veja dados\logs\ para os detalhes de qualquer erro.
