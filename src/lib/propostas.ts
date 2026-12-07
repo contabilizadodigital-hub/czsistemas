@@ -6,6 +6,7 @@ import { lerConfig } from "./config.ts";
 import { transacao } from "./db.ts";
 import { cifrar, decifrar } from "./nfse/certificado.ts";
 import { sugeridosPara } from "./obrigacoes.ts";
+import { pdfDeMarkdown } from "./pdf-simples.ts";
 import { brl, dataBR } from "./util.ts";
 import { iniciarOnboarding } from "./vendas.ts";
 
@@ -15,20 +16,26 @@ type DB = DatabaseSync;
  * Propostas comerciais:
  * 1. você monta a proposta (plano, valor, vencimento, escopo) e manda o link por clique (WhatsApp/ZapFlow);
  * 2. o interessado abre o link e clica em "Aceito" (fica registrado quando, com que nome e de qual IP);
- * 3. com o aceite, você gera o contrato na ZapSign (clique + confirmação) e manda o link de assinatura;
+ * 3. com o aceite, você gera o contrato em PDF (clique + confirmação) e manda o link;
+ *    pelo gov.br (gratuito): o cliente baixa o PDF no link, assina em assinador.iti.br e devolve o PDF assinado pelo mesmo link;
+ *    você confere em validar.iti.gov.br e clica em "Assinatura conferida". (Opcional, pago: ZapSign.)
  * 4. assinado, você clica em "Criar cliente, assinatura e boas-vindas".
  * Nada é enviado, gerado ou cadastrado sozinho.
  */
 
 /* ------------------------------ configuração da assinatura eletrônica ------------------------------ */
 
+export type ProvedorEscolhido = "govbr" | "zapsign";
+
 export type ConfigAssinatura = {
-  /** Começa no sandbox. Só a pessoa troca para produção, na tela, com confirmação. */
+  /** gov.br (gratuito, padrão) ou ZapSign (pago, por API). */
+  provedor: ProvedorEscolhido;
+  /** ZapSign: começa no sandbox. Só a pessoa troca para produção, na tela, com confirmação. */
   ambiente: AmbienteAssinatura;
   /** Cláusulas do contrato, escritas por você (entram depois dos dados da proposta). */
   clausulas: string;
 };
-export const ASSINATURA_PADRAO: ConfigAssinatura = { ambiente: "sandbox", clausulas: "" };
+export const ASSINATURA_PADRAO: ConfigAssinatura = { provedor: "govbr", ambiente: "sandbox", clausulas: "" };
 const CHAVE = "assinatura";
 
 export function lerAssinatura(db: DB): ConfigAssinatura {
@@ -38,7 +45,9 @@ export function lerAssinatura(db: DB): ConfigAssinatura {
 }
 
 export function gravarAssinatura(db: DB, c: ConfigAssinatura) {
-  const v: ConfigAssinatura = { ambiente: c.ambiente === "producao" ? "producao" : "sandbox", clausulas: c.clausulas.slice(0, 20_000) };
+  const v: ConfigAssinatura = {
+    provedor: c.provedor === "zapsign" ? "zapsign" : "govbr", ambiente: c.ambiente === "producao" ? "producao" : "sandbox", clausulas: c.clausulas.slice(0, 20_000),
+  };
   db.prepare(`INSERT INTO configuracoes (chave, valor, atualizado_em) VALUES (?, ?, datetime('now'))
               ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em`).run(CHAVE, JSON.stringify(v));
 }
@@ -64,7 +73,8 @@ export function tokensAssinatura(db: DB): Record<AmbienteAssinatura, string | nu
 
 /** O provedor no ambiente escolhido, com o token decifrado só aqui (no servidor, na hora do clique). Null = não conectado. */
 export function provedorAssinatura(db: DB, transporte?: Transporte): ProvedorAssinatura | null {
-  const { ambiente } = lerAssinatura(db);
+  const { ambiente, provedor } = lerAssinatura(db);
+  if (provedor !== "zapsign") return null;
   const r = db.prepare(`SELECT token_cifrado FROM assinatura_tokens WHERE ambiente = ?`).get(ambiente) as { token_cifrado: Uint8Array } | undefined;
   if (!r) return null;
   return new ZapSign({ ambiente, token: decifrar(Buffer.from(r.token_cifrado)).toString("utf8"), transporte });
@@ -85,7 +95,15 @@ export type Proposta = {
   contrato_conferido_em: string | null; cliente_id: number | null; criado_por: string | null; criado_em: string;
   /** Lead do ZapFlow (etapa Fechado) de onde a proposta saiu. */
   lead_zapflow: string | null;
+  /** gov.br: quando o cliente devolveu o PDF assinado pelo link; se o arquivo começa exatamente com o PDF gerado (1) ou não (0). */
+  contrato_recebido_em: string | null; contrato_mesmo_documento: number | null; contrato_conferido_por: string | null;
 };
+
+/** Colunas da proposta sem os PDFs (que só são lidos na hora de baixar). */
+const COLS = `id, nome, documento, email, telefone, regime, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, escopo, valida_ate, token_publico, status,
+  aceita_em, aceite_nome, aceite_ip, contrato_provedor, contrato_ambiente, contrato_token, contrato_link, contrato_status, contrato_enviado_em,
+  contrato_assinado_em, contrato_conferido_em, cliente_id, criado_por, criado_em, lead_zapflow, contrato_recebido_em, contrato_mesmo_documento,
+  contrato_conferido_por`;
 
 export type NovaProposta = {
   nome: string; documento?: string | null; email?: string | null; telefone?: string | null; regime?: string | null;
@@ -129,7 +147,7 @@ export function criarProposta(db: DB, d: NovaProposta, quem: string | null): { i
 }
 
 export function proposta(db: DB, id: number): Proposta | null {
-  return (db.prepare(`SELECT * FROM propostas WHERE id = ?`).get(id) as Proposta | undefined) ?? null;
+  return (db.prepare(`SELECT ${COLS} FROM propostas WHERE id = ?`).get(id) as Proposta | undefined) ?? null;
 }
 
 export type LinhaProposta = Proposta & { vencida: boolean; etapa: string };
@@ -141,12 +159,13 @@ export function etapaProposta(p: Proposta, hojeISO: string): string {
   if (p.status === "recusada") return "Recusada pelo interessado";
   if (p.status === "aberta") return p.valida_ate < hojeISO ? "Vencida sem aceite" : "Aguardando aceite";
   if (p.contrato_status === "assinado") return "Contrato assinado";
+  if (p.contrato_status === "pendente" && p.contrato_provedor === "govbr") return p.contrato_recebido_em ? "Contrato assinado recebido: conferir" : "Aguardando o contrato assinado";
   if (p.contrato_status === "pendente") return "Contrato aguardando assinatura";
   return "Aceita: gerar contrato";
 }
 
 export function listaPropostas(db: DB, hojeISO: string, o: { encerradas?: boolean } = {}): LinhaProposta[] {
-  const rs = db.prepare(`SELECT * FROM propostas ${o.encerradas ? "" : "WHERE status IN ('aberta','aceita')"} ORDER BY id DESC LIMIT 200`).all() as Proposta[];
+  const rs = db.prepare(`SELECT ${COLS} FROM propostas ${o.encerradas ? "" : "WHERE status IN ('aberta','aceita')"} ORDER BY id DESC LIMIT 200`).all() as Proposta[];
   return rs.map((p) => ({ ...p, vencida: p.status === "aberta" && p.valida_ate < hojeISO, etapa: etapaProposta(p, hojeISO) }));
 }
 
@@ -155,6 +174,8 @@ export function listaPropostas(db: DB, hojeISO: string, o: { encerradas?: boolea
 export type PropostaPublica = {
   nome: string; plano: string; valor_centavos: number; ciclo: Ciclo; dia_vencimento: number; escopo: string | null; valida_ate: string;
   situacao: "aberta" | "vencida" | "aceita" | "encerrada"; aceita_em: string | null; escritorio: string;
+  /** Contrato pelo gov.br: "assinar" (baixar, assinar e devolver), "recebido" (aguardando a conferência), "assinado" ou null. */
+  contrato: "assinar" | "recebido" | "assinado" | null;
 };
 
 const tokenOk = (t: string) => /^[\w-]{20,64}$/.test(t);
@@ -162,11 +183,14 @@ const tokenOk = (t: string) => /^[\w-]{20,64}$/.test(t);
 /** O que o interessado vê pelo link (sem documento, e-mail, telefone ou dados internos). */
 export function propostaPublica(db: DB, token: string, hojeISO: string): PropostaPublica | null {
   if (!tokenOk(token)) return null;
-  const p = db.prepare(`SELECT * FROM propostas WHERE token_publico = ?`).get(token) as Proposta | undefined;
+  const p = db.prepare(`SELECT ${COLS} FROM propostas WHERE token_publico = ?`).get(token) as Proposta | undefined;
   if (!p) return null;
+  const contrato = p.contrato_provedor !== "govbr" || !p.contrato_status || p.contrato_status === "cancelado" ? null
+    : p.contrato_status === "assinado" ? "assinado" : p.contrato_recebido_em ? "recebido" : "assinar";
   const situacao = p.status === "aberta" ? (p.valida_ate < hojeISO ? "vencida" : "aberta") : p.status === "aceita" || p.status === "convertida" ? "aceita" : "encerrada";
   return { nome: p.nome, plano: p.plano, valor_centavos: p.valor_centavos, ciclo: p.ciclo, dia_vencimento: p.dia_vencimento, escopo: p.escopo,
-    valida_ate: p.valida_ate, situacao, aceita_em: p.aceita_em, escritorio: lerConfig(db, "escritorio_nome") };
+    valida_ate: p.valida_ate, situacao, aceita_em: p.aceita_em, escritorio: lerConfig(db, "escritorio_nome"),
+    contrato: p.status === "aceita" || p.status === "convertida" ? contrato : null };
 }
 
 /** O interessado clica em "Aceito" no link: registra quando, o nome digitado e o IP. */
@@ -194,7 +218,7 @@ export function recusarPropostaPublica(db: DB, token: string): void {
 export function cancelarProposta(db: DB, id: number): void {
   const p = proposta(db, id);
   if (!p || !["aberta", "aceita"].includes(p.status)) throw new Error("Proposta não encontrada ou já encerrada.");
-  if (p.contrato_status === "pendente" || p.contrato_status === "assinado") throw new Error("Há um contrato na ZapSign. Cancele o contrato primeiro.");
+  if (p.contrato_status === "pendente" || p.contrato_status === "assinado") throw new Error("Há um contrato em andamento. Cancele o contrato primeiro.");
   db.prepare(`UPDATE propostas SET status = 'cancelada', atualizado_em = datetime('now') WHERE id = ?`).run(id);
 }
 
@@ -206,8 +230,12 @@ export function mensagemProposta(p: Proposta, link: string, escritorio: string):
     + `Ela vale até ${dataBR(p.valida_ate)}. Para ver os detalhes e aceitar: ${link}`;
 }
 
-export function mensagemContrato(p: Proposta, escritorio: string): string {
+export function mensagemContrato(p: Proposta, escritorio: string, linkPublico?: string): string {
   const primeiro = p.nome.split(/\s+/)[0];
+  if (p.contrato_provedor === "govbr") {
+    return `Olá, ${primeiro}! Obrigado pelo aceite. O contrato do ${escritorio} está neste link: ${linkPublico ?? ""} `
+      + `É só baixar o PDF, assinar de graça com sua conta gov.br em assinador.iti.br e enviar o arquivo assinado pelo mesmo link.`;
+  }
   return `Olá, ${primeiro}! Obrigado pelo aceite. Segue o contrato do ${escritorio} para assinatura eletrônica: ${p.contrato_link ?? ""}`;
 }
 
@@ -241,20 +269,21 @@ export function textoContrato(db: DB, p: Proposta): string {
 export async function gerarContrato(db: DB, id: number, prov: ProvedorAssinatura, ambiente: AmbienteAssinatura, hojeISO: string): Promise<Proposta> {
   const p = proposta(db, id);
   if (!p || p.status !== "aceita") throw new Error("Só dá para gerar o contrato de uma proposta aceita.");
-  if (p.contrato_status === "pendente" || p.contrato_status === "assinado") throw new Error("Esta proposta já tem contrato na ZapSign.");
+  if (p.contrato_status === "pendente" || p.contrato_status === "assinado") throw new Error("Esta proposta já tem contrato em andamento.");
   const limite = new Date(Date.parse(`${hojeISO}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
   const c = await prov.criar({
     titulo: `Contrato - ${p.nome}`, markdown: textoContrato(db, p), idExterno: `proposta-${p.id}`, limite,
     signatario: { nome: p.nome, email: p.email, telefone: p.telefone },
   });
   db.prepare(`UPDATE propostas SET contrato_provedor = ?, contrato_ambiente = ?, contrato_token = ?, contrato_link = ?, contrato_status = 'pendente',
-      contrato_enviado_em = datetime('now'), contrato_assinado_em = NULL, contrato_conferido_em = datetime('now'), atualizado_em = datetime('now') WHERE id = ?`)
+      contrato_enviado_em = datetime('now'), contrato_assinado_em = NULL, contrato_conferido_em = datetime('now'), contrato_pdf = NULL, contrato_assinado_pdf = NULL,
+      contrato_recebido_em = NULL, contrato_mesmo_documento = NULL, contrato_conferido_por = NULL, atualizado_em = datetime('now') WHERE id = ?`)
     .run(prov.nome, ambiente, c.token, c.linkAssinatura, id);
   return proposta(db, id)!;
 }
 
 function provedorDoContrato(p: Proposta | null, ambienteAtual: AmbienteAssinatura): asserts p is Proposta & { contrato_token: string } {
-  if (!p?.contrato_token) throw new Error("Esta proposta não tem contrato.");
+  if (!p?.contrato_token || p.contrato_provedor === "govbr") throw new Error("Esta proposta não tem contrato na ZapSign.");
   if (p.contrato_ambiente !== ambienteAtual) throw new Error(`O contrato foi gerado no ambiente ${p.contrato_ambiente === "producao" ? "de produção" : "sandbox"}. Volte para esse ambiente para consultá-lo.`);
 }
 
@@ -290,6 +319,89 @@ export async function cancelarContrato(db: DB, id: number, prov: ProvedorAssinat
   if (p.contrato_status !== "pendente") throw new Error("Só dá para cancelar um contrato aguardando assinatura.");
   await prov.cancelar(p.contrato_token, motivo);
   db.prepare(`UPDATE propostas SET contrato_status = 'cancelado', contrato_conferido_em = datetime('now'), atualizado_em = datetime('now') WHERE id = ?`).run(id);
+}
+
+/* ------------------------------ contrato pelo gov.br (gratuito) ------------------------------ */
+
+/** Tamanho máximo do PDF assinado que o cliente devolve pelo link. */
+export const MAX_PDF_ASSINADO = 8 * 1024 * 1024;
+
+/**
+ * Gera o PDF do contrato na Central (clique + confirmação). Nada é enviado: você manda o link da proposta,
+ * onde o cliente baixa o PDF, assina com a conta gov.br em assinador.iti.br e devolve o arquivo assinado.
+ */
+export function gerarContratoGovbr(db: DB, id: number): Proposta {
+  const p = proposta(db, id);
+  if (!p || p.status !== "aceita") throw new Error("Só dá para gerar o contrato de uma proposta aceita.");
+  if (p.contrato_status === "pendente" || p.contrato_status === "assinado") throw new Error("Esta proposta já tem contrato em andamento.");
+  const pdf = pdfDeMarkdown(textoContrato(db, p), { titulo: `Contrato - ${p.nome}`, rodape: `Contrato · proposta ${p.id}` });
+  db.prepare(`UPDATE propostas SET contrato_provedor = 'govbr', contrato_ambiente = NULL, contrato_token = NULL, contrato_link = NULL, contrato_status = 'pendente',
+      contrato_enviado_em = datetime('now'), contrato_assinado_em = NULL, contrato_conferido_em = NULL, contrato_pdf = ?, contrato_assinado_pdf = NULL,
+      contrato_recebido_em = NULL, contrato_mesmo_documento = NULL, contrato_conferido_por = NULL, atualizado_em = datetime('now') WHERE id = ?`).run(pdf, id);
+  return proposta(db, id)!;
+}
+
+/** PDF do contrato (o gerado ou o assinado devolvido). Null se não houver. */
+export function pdfDoContrato(db: DB, id: number, qual: "original" | "assinado"): Buffer | null {
+  const r = db.prepare(`SELECT ${qual === "original" ? "contrato_pdf" : "contrato_assinado_pdf"} AS pdf FROM propostas WHERE id = ? AND contrato_provedor = 'govbr'`)
+    .get(id) as { pdf: Uint8Array | null } | undefined;
+  return r?.pdf ? Buffer.from(r.pdf) : null;
+}
+
+/** PDF para o cliente baixar pelo link (só o gerado, e só enquanto o contrato está em andamento ou assinado). */
+export function pdfContratoPublico(db: DB, token: string): { pdf: Buffer; nome: string } | null {
+  if (!tokenOk(token)) return null;
+  const r = db.prepare(`SELECT id, contrato_pdf FROM propostas WHERE token_publico = ? AND contrato_provedor = 'govbr'
+      AND contrato_status IN ('pendente','assinado') AND status IN ('aceita','convertida')`).get(token) as { id: number; contrato_pdf: Uint8Array | null } | undefined;
+  return r?.contrato_pdf ? { pdf: Buffer.from(r.contrato_pdf), nome: `contrato-${r.id}.pdf` } : null;
+}
+
+/** Confere o básico do arquivo: é PDF e tem assinatura digital (dicionário de assinatura com /ByteRange). */
+export function pareceAssinado(pdf: Buffer): boolean {
+  if (pdf.length < 100 || pdf.subarray(0, 5).toString("latin1") !== "%PDF-") return false;
+  return pdf.includes("/ByteRange") && /\/Type\s*\/Sig\b|\/FT\s*\/Sig\b|\/Filter\s*\/Adobe\.PPKLite|\/SubFilter/.test(pdf.toString("latin1"));
+}
+
+/**
+ * O cliente devolve o PDF assinado pelo link. Fica guardado aguardando a sua conferência (não vira "assinado" sozinho).
+ * Enquanto você não confere, um novo envio substitui o anterior.
+ */
+export function receberContratoAssinado(db: DB, token: string, pdf: Buffer): { id: number; mesmoDocumento: boolean } {
+  if (!tokenOk(token)) throw new Error("Proposta não encontrada.");
+  const p = db.prepare(`SELECT id, status, contrato_provedor, contrato_status, contrato_pdf FROM propostas WHERE token_publico = ?`).get(token) as
+    { id: number; status: string; contrato_provedor: string | null; contrato_status: string | null; contrato_pdf: Uint8Array | null } | undefined;
+  if (!p || p.contrato_provedor !== "govbr" || !p.contrato_pdf) throw new Error("Não há contrato para assinar neste link.");
+  if (p.status !== "aceita" || p.contrato_status !== "pendente") throw new Error("Este contrato não está mais aguardando assinatura.");
+  if (pdf.length > MAX_PDF_ASSINADO) throw new Error("Arquivo grande demais (máximo 8 MB).");
+  if (!pareceAssinado(pdf)) throw new Error("Este arquivo não parece um PDF assinado. Assine em assinador.iti.br e envie o arquivo que ele gerar.");
+  const original = Buffer.from(p.contrato_pdf);
+  const mesmo = pdf.length > original.length && pdf.subarray(0, original.length).equals(original);
+  db.prepare(`UPDATE propostas SET contrato_assinado_pdf = ?, contrato_recebido_em = datetime('now'), contrato_mesmo_documento = ?, atualizado_em = datetime('now')
+      WHERE id = ? AND contrato_status = 'pendente'`).run(pdf, mesmo ? 1 : 0, p.id);
+  return { id: p.id, mesmoDocumento: mesmo };
+}
+
+/** Você conferiu em validar.iti.gov.br e clica em "Assinatura conferida" (com confirmação). */
+export function confirmarAssinaturaGovbr(db: DB, id: number, usuario: string | null): void {
+  const p = proposta(db, id);
+  if (!p || p.contrato_provedor !== "govbr" || p.contrato_status !== "pendente") throw new Error("Não há contrato aguardando conferência.");
+  if (!p.contrato_recebido_em) throw new Error("O cliente ainda não enviou o contrato assinado.");
+  db.prepare(`UPDATE propostas SET contrato_status = 'assinado', contrato_assinado_em = contrato_recebido_em, contrato_conferido_em = datetime('now'),
+      contrato_conferido_por = ?, atualizado_em = datetime('now') WHERE id = ?`).run(usuario?.slice(0, 120) ?? null, id);
+}
+
+/** Descarta o arquivo devolvido (ex.: assinatura inválida ou documento errado). O cliente pode enviar de novo pelo mesmo link. */
+export function descartarContratoRecebido(db: DB, id: number): void {
+  const p = proposta(db, id);
+  if (!p || p.contrato_provedor !== "govbr" || p.contrato_status !== "pendente" || !p.contrato_recebido_em) throw new Error("Não há arquivo recebido para descartar.");
+  db.prepare(`UPDATE propostas SET contrato_assinado_pdf = NULL, contrato_recebido_em = NULL, contrato_mesmo_documento = NULL, atualizado_em = datetime('now') WHERE id = ?`).run(id);
+}
+
+/** Cancela o contrato gov.br (só na Central; o link deixa de aceitar o envio). A proposta continua aceita. */
+export function cancelarContratoGovbr(db: DB, id: number): void {
+  const p = proposta(db, id);
+  if (!p || p.contrato_provedor !== "govbr" || p.contrato_status !== "pendente") throw new Error("Só dá para cancelar um contrato aguardando assinatura.");
+  db.prepare(`UPDATE propostas SET contrato_status = 'cancelado', atualizado_em = datetime('now') WHERE id = ?`).run(id);
 }
 
 /* ------------------------------ virar cliente ------------------------------ */
@@ -336,6 +448,6 @@ export function converterProposta(db: DB, id: number, o: { inicio: string; marca
 /** Propostas em andamento por lead do ZapFlow (para a lista de Fechados). */
 export function propostasPorLead(db: DB): Map<string, { id: number; etapa: string }> {
   const hj = new Date().toISOString().slice(0, 10);
-  const rs = db.prepare(`SELECT * FROM propostas WHERE lead_zapflow IS NOT NULL AND status IN ('aberta','aceita') ORDER BY id`).all() as Proposta[];
+  const rs = db.prepare(`SELECT ${COLS} FROM propostas WHERE lead_zapflow IS NOT NULL AND status IN ('aberta','aceita') ORDER BY id`).all() as Proposta[];
   return new Map(rs.map((p) => [p.lead_zapflow!, { id: p.id, etapa: etapaProposta(p, hj) }]));
 }
