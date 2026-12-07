@@ -275,7 +275,7 @@ test("configurações: padrão, gravação e limites", async () => {
   const db = novo();
   assert.equal(C.lerConfig(db, "dia_vencimento_padrao"), 10);
   C.gravarConfig(db, "categorias_despesa", ["Aluguel", "Folha"]);
-  assert.deepEqual(C.lerConfig(db, "categorias_despesa"), ["Aluguel", "Folha"]);
+  assert.deepEqual(C.lerConfig(db, "categorias_despesa"), ["Aluguel", "Folha", "Retirada/pró-labore"]); // a categoria da retirada sempre aparece
   assert.equal(C.todasConfig(db).escritorio_nome, "Central do Escritório");
   assert.equal(C.limitar("500", 1, 72, 12), 72);
   assert.equal(C.limitar("abc", 1, 72, 12), 12);

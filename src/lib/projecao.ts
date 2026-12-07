@@ -1,6 +1,6 @@
 import type { DB } from "./db.ts";
 import { ultimoSaldoExtrato } from "./conciliacao.ts";
-import { todasConfig, type Cenario } from "./config.ts";
+import { CATEGORIA_RETIRADA, todasConfig, type Cenario } from "./config.ts";
 import { naArea, naAreaOuGeral, saldoRealizado, type Assinatura, type DespesaRecorrente } from "./financeiro.ts";
 import { valorNaCompetencia } from "./reajuste.ts";
 import { cobraNoMes, dentroDoPeriodo, hoje, mesAtual, somarMeses, valorMensal } from "./util.ts";
@@ -133,8 +133,9 @@ export type PremissasProjecao = Cenario & {
   meses: number;
   saldoInicial: number;   // centavos
   imposto: number;        // % sobre os honorários faturados
-  retirada: number;       // centavos por mês
+  retirada: number;       // centavos por mês (0 = usa as despesas da categoria Retirada/pró-labore)
   inicio?: string;        // competência inicial (padrão: mês atual)
+  semRetirada?: boolean;  // projeta sem nenhuma retirada (cálculo da retirada possível)
 };
 
 export type MesProjetado = {
@@ -147,9 +148,9 @@ export type MesProjetado = {
   honorarios: number;      // soma das entradas brutas
   inadimplencia: number;
   imposto: number;
-  despesas: number;        // recorrentes + a pagar + anuais (sem a categoria Impostos quando o imposto vem da alíquota)
+  despesas: number;        // recorrentes + a pagar + anuais (sem Impostos quando o imposto vem da alíquota, e sem a retirada)
   despesasAnuais: number;
-  retirada: number;
+  retirada: number;        // a planejada em Configurações ou, se não houver, as despesas da categoria Retirada/pró-labore
   resultado: number;
   saldo: number;
 };
@@ -162,14 +163,19 @@ export function projetarCaixa(db: DB, p: PremissasProjecao): MesProjetado[] {
   const recsTodas = db.prepare(`SELECT * FROM despesas_recorrentes WHERE ativa = 1 AND ${naAreaOuGeral("escritorio")}`).all() as unknown as DespesaRecorrente[];
   // imposto pela alíquota: tira a categoria "Impostos" das despesas para não contar duas vezes
   const contaCategoria = (c: string | null) => !(p.imposto > 0 && c === "Impostos");
-  const recs = recsTodas.filter((r) => contaCategoria(r.categoria));
+  // retirada do dono: nunca entra em "despesas"; vai para a linha Retirada (só uma vez)
+  const ehRet = (c: string | null) => c === CATEGORIA_RETIRADA;
+  const recs = recsTodas.filter((r) => contaCategoria(r.categoria) && !ehRet(r.categoria));
+  const recsRet = recsTodas.filter((r) => ehRet(r.categoria));
   const fatPend = db.prepare(`SELECT assinatura_id, competencia, substr(vencimento,1,7) AS mv, valor_centavos FROM faturas WHERE status = 'pendente' AND ${naArea("escritorio")}`)
     .all() as { assinatura_id: number | null; competencia: string; mv: string; valor_centavos: number }[];
-  const despPend = (db.prepare(`SELECT recorrente_id, categoria, competencia, substr(vencimento,1,7) AS mv, valor_centavos FROM despesas WHERE status = 'a_pagar' AND ${naAreaOuGeral("escritorio")}`)
+  const despPendTodas = (db.prepare(`SELECT recorrente_id, categoria, competencia, substr(vencimento,1,7) AS mv, valor_centavos FROM despesas WHERE status = 'a_pagar' AND ${naAreaOuGeral("escritorio")}`)
     .all() as { recorrente_id: number | null; categoria: string; competencia: string; mv: string; valor_centavos: number }[]).filter((d) => contaCategoria(d.categoria));
+  const despPend = despPendTodas.filter((d) => !ehRet(d.categoria));
+  const pendRet = despPendTodas.filter((d) => ehRet(d.categoria));
   const comFatura = new Set((db.prepare(`SELECT assinatura_id FROM faturas WHERE competencia = ? AND assinatura_id IS NOT NULL`).all(ini) as { assinatura_id: number }[]).map((r) => r.assinatura_id));
   const despLancadas = new Set((db.prepare(`SELECT recorrente_id FROM despesas WHERE competencia = ? AND recorrente_id IS NOT NULL`).all(ini) as { recorrente_id: number }[]).map((r) => r.recorrente_id));
-  const anuais = lancamentosAnuais(db).filter((a) => a.ativo && (a.tipo === "receita" || contaCategoria(a.categoria)));
+  const anuais = lancamentosAnuais(db).filter((a) => a.ativo && (a.tipo === "receita" || (contaCategoria(a.categoria) && !ehRet(a.categoria))));
   // quando o lançamento anual já foi lançado de verdade no mês (mesma descrição), o real substitui o previsto
   const jaLancado = (tipo: "receita" | "despesa", c: string, desc: string) => {
     const t = tipo === "receita" ? "faturas" : "despesas";
@@ -182,7 +188,7 @@ export function projetarCaixa(db: DB, p: PremissasProjecao): MesProjetado[] {
   let saldo = p.saldoInicial;
   for (let i = 0; i < p.meses; i++) {
     const c = somarMeses(ini, i);
-    let recorrentes = 0, previstasSemFatura = 0, qtdSemFatura = 0, avulsas = 0, despesas = 0;
+    let recorrentes = 0, previstasSemFatura = 0, qtdSemFatura = 0, avulsas = 0, despesas = 0, retCat = 0;
     if (i === 0) {
       // o que já está faturado e em aberto (inclusive atrasado) + assinaturas ativas sem fatura gerada neste mês
       for (const f of fatPend) {
@@ -196,6 +202,8 @@ export function projetarCaixa(db: DB, p: PremissasProjecao): MesProjetado[] {
       }
       for (const d of despPend) if (d.competencia <= c || (d.recorrente_id === null && d.mv <= c)) despesas += n(d.valor_centavos);
       for (const r of recs) if (dentroDoPeriodo(r.inicio, r.fim, c) && !despLancadas.has(r.id)) despesas += n(r.valor_centavos);
+      for (const d of pendRet) if (d.competencia <= c || (d.recorrente_id === null && d.mv <= c)) retCat += n(d.valor_centavos);
+      for (const r of recsRet) if (dentroDoPeriodo(r.inicio, r.fim, c) && !despLancadas.has(r.id)) retCat += n(r.valor_centavos);
     } else {
       const mult = Math.pow(fator, i);
       for (const a of ass) if (cobraNoMes(a, c)) recorrentes += Math.round(valorNaCompetencia(db, a, c) * mult);
@@ -203,6 +211,8 @@ export function projetarCaixa(db: DB, p: PremissasProjecao): MesProjetado[] {
       const multDesp = Math.pow(1 + p.reajusteDespesas / 100, i);
       for (const r of recs) if (dentroDoPeriodo(r.inicio, r.fim, c)) despesas += Math.round(n(r.valor_centavos) * multDesp);
       for (const d of despPend) if (d.recorrente_id === null && d.mv === c && d.competencia > ini) despesas += n(d.valor_centavos);
+      for (const r of recsRet) if (dentroDoPeriodo(r.inicio, r.fim, c)) retCat += n(r.valor_centavos);
+      for (const d of pendRet) if (d.recorrente_id === null && d.mv === c && d.competencia > ini) retCat += n(d.valor_centavos);
     }
     let receitasAnuais = 0, despesasAnuais = 0;
     for (const a of anuais) {
@@ -213,20 +223,22 @@ export function projetarCaixa(db: DB, p: PremissasProjecao): MesProjetado[] {
     const honorarios = recorrentes + previstasSemFatura + avulsas + receitasAnuais;
     const inad = Math.round(honorarios * (p.inadimplencia / 100));
     const imposto = Math.round(honorarios * (p.imposto / 100));
-    const resultado = honorarios - inad - imposto - despesas - p.retirada;
+    // planejada em Configurações vale no lugar da lançada como despesa (nunca as duas)
+    const retirada = p.semRetirada ? 0 : p.retirada > 0 ? p.retirada : retCat;
+    const resultado = honorarios - inad - imposto - despesas - retirada;
     saldo += resultado;
     linhas.push({
       competencia: c, recorrentes, previstasSemFatura, qtdSemFatura, avulsas, receitasAnuais, honorarios,
-      inadimplencia: inad, imposto, despesas, despesasAnuais, retirada: p.retirada, resultado, saldo,
+      inadimplencia: inad, imposto, despesas, despesasAnuais, retirada, resultado, saldo,
     });
   }
   return linhas;
 }
 
-/** Despesa fixa mensal: despesas recorrentes ativas hoje (base da reserva mínima). */
+/** Despesa fixa mensal: despesas recorrentes ativas hoje, sem a retirada do dono (base da reserva mínima). */
 export function despesaFixaMensal(db: DB, ref = mesAtual()): number {
-  return (db.prepare(`SELECT valor_centavos, inicio, fim FROM despesas_recorrentes WHERE ativa = 1 AND ${naAreaOuGeral("escritorio")}`)
-    .all() as { valor_centavos: number; inicio: string; fim: string | null }[])
+  return (db.prepare(`SELECT valor_centavos, inicio, fim FROM despesas_recorrentes WHERE ativa = 1 AND COALESCE(categoria,'') != ? AND ${naAreaOuGeral("escritorio")}`)
+    .all(CATEGORIA_RETIRADA) as { valor_centavos: number; inicio: string; fim: string | null }[])
     .filter((r) => dentroDoPeriodo(r.inicio, r.fim, ref)).reduce((t, r) => t + n(r.valor_centavos), 0);
 }
 
@@ -255,6 +267,8 @@ export type ResumoProjecao = {
   final: number;
   abaixoReserva: MesProjetado | null;
   negativo: MesProjetado | null;
+  /** retirada planejada em Configurações E despesa recorrente na categoria Retirada: a Projeção usa só a planejada */
+  retiradaDupla: { planejada: number; lancada: number } | null;
 };
 
 /** Tudo o que a Projeção e o Painel mostram, num cálculo só. `ajustes` = premissas mudadas na tela (não são salvas). */
@@ -268,7 +282,10 @@ export function resumoProjecao(db: DB, cenario: keyof Cenarios = "base", ajustes
   };
   premissas.meses = Math.min(36, Math.max(1, Math.round(premissas.meses)));
   const linhas = projetarCaixa(db, premissas);
-  const semRetirada = premissas.retirada ? projetarCaixa(db, { ...premissas, retirada: 0 }) : linhas;
+  const semRetirada = linhas.some((l) => l.retirada) ? projetarCaixa(db, { ...premissas, semRetirada: true }) : linhas;
+  const lancada = (db.prepare(`SELECT valor_centavos, inicio, fim FROM despesas_recorrentes WHERE ativa = 1 AND categoria = ? AND ${naAreaOuGeral("escritorio")}`)
+    .all(CATEGORIA_RETIRADA) as { valor_centavos: number; inicio: string; fim: string | null }[])
+    .filter((r) => dentroDoPeriodo(r.inicio, r.fim, mesAtual())).reduce((t, r) => t + n(r.valor_centavos), 0);
   const despesaFixa = despesaFixaMensal(db);
   const reserva = Math.round(Math.max(0, cfg.reserva_meses) * despesaFixa);
   const menorL = linhas.reduce((m, l) => (l.saldo < m.saldo ? l : m), linhas[0]);
@@ -279,13 +296,18 @@ export function resumoProjecao(db: DB, cenario: keyof Cenarios = "base", ajustes
     final: linhas.at(-1)!.saldo,
     abaixoReserva: reserva > 0 ? linhas.find((l) => l.saldo < reserva) ?? null : null,
     negativo: linhas.find((l) => l.saldo < 0) ?? null,
+    retiradaDupla: premissas.retirada > 0 && lancada > 0 ? { planejada: premissas.retirada, lancada } : null,
   };
 }
 
 /* ------------------------------------------------------------------ DRE simples */
 
 export type BaseDre = "caixa" | "competencia";
-export type MesDre = { honorarios: number; avulsos: number; receita: number; categorias: Record<string, number>; despesas: number; resultado: number };
+/** resultado = operacional (receita − despesas, sem a retirada); aposRetirada = resultado − retirada do dono. */
+export type MesDre = {
+  honorarios: number; avulsos: number; receita: number; categorias: Record<string, number>; despesas: number; resultado: number;
+  retirada: number; aposRetirada: number;
+};
 
 /** DRE do mês: por caixa (pelo dia do pagamento) ou por competência (pelo mês de referência). */
 export function dreDoMes(db: DB, c: string, base: BaseDre): MesDre {
@@ -299,10 +321,15 @@ export function dreDoMes(db: DB, c: string, base: BaseDre): MesDre {
       COALESCE(SUM(CASE WHEN assinatura_id IS NULL THEN valor_centavos END),0) a FROM faturas WHERE ${fat} AND ${naArea("escritorio")}`).get(c) as { h: number; a: number };
   const cats = db.prepare(`SELECT categoria, SUM(valor_centavos) v FROM despesas WHERE ${desp} AND ${naAreaOuGeral("escritorio")} GROUP BY categoria`).all(c) as { categoria: string; v: number }[];
   const categorias: Record<string, number> = {};
-  for (const r of cats) categorias[r.categoria] = n(r.v);
-  const despesas = cats.reduce((t, r) => t + n(r.v), 0);
+  let retirada = 0;
+  for (const r of cats) {
+    if (r.categoria === CATEGORIA_RETIRADA) retirada += n(r.v);
+    else categorias[r.categoria] = n(r.v);
+  }
+  const despesas = Object.values(categorias).reduce((t, v) => t + v, 0);
   const receita = n(f.h) + n(f.a);
-  return { honorarios: n(f.h), avulsos: n(f.a), receita, categorias, despesas, resultado: receita - despesas };
+  const resultado = receita - despesas;
+  return { honorarios: n(f.h), avulsos: n(f.a), receita, categorias, despesas, resultado, retirada, aposRetirada: resultado - retirada };
 }
 
 /** O mês, o anterior e a média dos 3 meses antes dele. */
@@ -315,6 +342,7 @@ export function dreComparativo(db: DB, c: string, base: BaseDre) {
   const media: MesDre = {
     honorarios: med((m) => m.honorarios), avulsos: med((m) => m.avulsos), receita: med((m) => m.receita),
     categorias: Object.fromEntries(nomes.map((k) => [k, med((m) => m.categorias[k] ?? 0)])), despesas: med((m) => m.despesas), resultado: med((m) => m.resultado),
+    retirada: med((m) => m.retirada), aposRetirada: med((m) => m.aposRetirada),
   };
   return { atual, anterior, media, categorias: nomes };
 }
