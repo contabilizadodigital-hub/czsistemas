@@ -9,6 +9,7 @@ import { marcarEnviada, mensagemNps, pesquisasDo, prepararLote, registrarNota, t
 import { auditar } from "@/lib/usuarios";
 import { hoje } from "@/lib/util";
 import { enviarPeloZapflow } from "@/lib/zapflow-envio";
+import { canalDoSite, prefixoLink, publicarPesquisas } from "@/lib/links-publicos";
 
 /** Satisfação: preparar o lote não envia nada; o envio é um clique seu, com confirmação. */
 
@@ -26,7 +27,16 @@ export async function prepararLoteAcao() {
   const t = trimestreDe(hoje());
   const n = prepararLote(db, t, u.nome);
   auditar(db, "nps", { usuarioId: u.id, email: u.email, detalhe: `lote ${t} preparado: ${n}` });
-  voltar(n ? `Lote preparado: ${n} pesquisa(s). Nada foi enviado; confira e envie.` : "Todos os clientes já estão no lote deste trimestre.", "lote");
+  const site = await publicarNoSite(db, t);
+  voltar((n ? `Lote preparado: ${n} pesquisa(s). Nada foi enviado ao cliente; confira e envie.` : "Todos os clientes já estão no lote deste trimestre.") + site, "lote");
+}
+
+/** Publica no site os links do lote ainda não publicados. Devolve um aviso curto (vazio se deu certo ou sem site). */
+async function publicarNoSite(db: ReturnType<typeof getDb>, trimestre: string): Promise<string> {
+  const canal = canalDoSite(db);
+  if (!canal) return "";
+  const ids = pesquisasDo(db, trimestre).filter((p) => p.nota === null && !p.link_publicado_em).map((p) => p.id);
+  try { await publicarPesquisas(db, canal, ids); return ""; } catch (e) { return ` Atenção: os links não foram publicados no site (${(e as Error).message}).`; }
 }
 
 /** Envia pelo ZapFlow as pesquisas do lote ainda não enviadas (uma mensagem por cliente). */
@@ -34,17 +44,28 @@ export async function enviarLoteAcao() {
   const u = await exigirPermissao("cadastros.editar");
   const db = getDb();
   const h = await headers();
-  const base = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+  const { prefixo } = prefixoLink(db, "s", `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`);
+  // com o site conectado, só envia links que já estão no ar
+  const aviso = await publicarNoSite(db, trimestreDe(hoje()));
+  if (aviso) voltar(`Nada foi enviado.${aviso}`, "lote");
   const pend = pesquisasDo(db, trimestreDe(hoje())).filter((p) => !p.enviada_em && p.nota === null && p.telefone);
   let ok = 0;
   const falhas: string[] = [];
   for (const p of pend) {
-    const r = await enviarPeloZapflow(db, { telefone: p.telefone, documento: p.documento, texto: mensagemNps(db, p, base), chave: `nps-${p.id}` });
+    const r = await enviarPeloZapflow(db, { telefone: p.telefone, documento: p.documento, texto: mensagemNps(db, p, prefixo), chave: `nps-${p.id}` });
     if (r.ok) { marcarEnviada(db, p.id, "zapflow", u.nome); ok++; } else falhas.push(`${p.cliente}: ${r.erro}`);
     if (falhas.length >= 3 && ok === 0) break; // ZapFlow fora: para logo
   }
   auditar(db, "nps", { usuarioId: u.id, email: u.email, detalhe: `lote enviado pelo ZapFlow: ${ok} ok, ${falhas.length} com erro` });
   voltar(falhas.length ? `${ok} enviada(s). Erro em ${falhas.length}: ${falhas.slice(0, 2).join(" · ")}` : `${ok} pesquisa(s) enviada(s) pelo ZapFlow.`, "lote");
+}
+
+export async function publicarLoteAcao() {
+  const u = await exigirPermissao("cadastros.editar");
+  const db = getDb();
+  const aviso = await publicarNoSite(db, trimestreDe(hoje()));
+  auditar(db, "nps", { usuarioId: u.id, email: u.email, detalhe: `links do lote publicados no site${aviso ? " (com erro)" : ""}` });
+  voltar(aviso ? `Erro:${aviso}` : "Links publicados no site.", "lote");
 }
 
 export async function marcarEnviadaAcao(f: FormData) {

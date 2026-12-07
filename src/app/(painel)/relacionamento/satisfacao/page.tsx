@@ -6,10 +6,11 @@ import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
+import { prefixoLink, siteConectado } from "@/lib/links-publicos";
 import { candidatosNps, categoria, evolucao, mensagemNps, nomeTrimestre, pesquisasDo, trimestreDe } from "@/lib/nps";
 import { pode } from "@/lib/usuarios";
 import { dataBR, hoje } from "@/lib/util";
-import { enviarLoteAcao, marcarEnviadaAcao, prepararLoteAcao, registrarNotaAcao, tirarDoLoteAcao } from "../../acoes-nps";
+import { enviarLoteAcao, marcarEnviadaAcao, prepararLoteAcao, publicarLoteAcao, registrarNotaAcao, tirarDoLoteAcao } from "../../acoes-nps";
 
 type SP = Promise<{ msg?: string }>;
 const TOM: Record<string, string> = { promotor: "ok", neutro: "warn", detrator: "bad" };
@@ -29,7 +30,9 @@ export default async function Satisfacao({ searchParams }: { searchParams: SP })
   const faltam = candidatosNps(db, t).length;
   const zap = Boolean(sistemaZapflow(db));
   const h = await headers();
-  const base = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+  const { prefixo: base } = prefixoLink(db, "s", `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`);
+  const site = Boolean(siteConectado(db));
+  const naoPublicadas = site ? lote.filter((p) => p.nota === null && !p.link_publicado_em).length : 0;
   const aEnviar = lote.filter((p) => !p.enviada_em && p.nota === null);
   const comTel = aEnviar.filter((p) => p.telefone).length;
   const respostas = lote.filter((p) => p.nota !== null).sort((a, b) => a.nota! - b.nota!);
@@ -65,6 +68,13 @@ export default async function Satisfacao({ searchParams }: { searchParams: SP })
             </div>
           )}
         </div>
+        {naoPublicadas > 0 && editar && (
+          <form action={publicarLoteAcao} className="aviso erro linha" style={{ alignItems: "center", justifyContent: "space-between" }}>
+            <span>{naoPublicadas} link(s) ainda não estão no site: o cliente não conseguiria abrir.</span>
+            <button className="mini" type="submit">Publicar no site</button>
+          </form>
+        )}
+        {!site && lote.length > 0 && <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>Sem o site conectado, o link só abre neste computador. <Link href="/integracoes">Conectar site</Link></p>}
         {lote.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhuma pesquisa preparada neste trimestre.</p> : (
           <div className="tabela"><table>
             <thead><tr><th>Cliente</th><th>Enviada</th><th>Nota</th><th>Comentário</th>{editar && <th />}</tr></thead>

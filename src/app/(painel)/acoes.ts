@@ -8,6 +8,7 @@ import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { gerarFaturasDoMes, lancarDespesasDoMes, type Sistema } from "@/lib/financeiro";
 import { novoSegredo, registrarEvento, sincronizar } from "@/lib/integracoes";
+import { buscarERegistrar, canalDoSite } from "@/lib/links-publicos";
 import { hoje, paraCentavos } from "@/lib/util";
 import { aplicarObrigacoesPadrao, definirHoras, definirRegime, REGIMES_VALIDOS } from "@/lib/cadastro";
 import { soDigitos, tipoDocumento } from "@/lib/formatos";
@@ -226,6 +227,11 @@ export async function sincronizarSistema(f: FormData) {
     const r = await sincronizar(db, s);
     msg = `Sincronizado: ${Object.entries(r.contagem).map(([k, v]) => `${v.ok} ${k}`).join(", ")}` +
       (r.erros.length ? ` — ${r.erros.length} erro(s), veja o log.` : ".");
+    const canal = s.slug === "portal" ? canalDoSite(db) : null;
+    if (canal) {
+      const rr = await buscarERegistrar(db, canal, hoje()).catch((e) => ({ erro: (e as Error).message }));
+      msg += "erro" in rr ? ` Respostas dos links: ${rr.erro}` : rr.aplicadas ? ` ${rr.aplicadas} resposta(s) dos links (propostas, contratos, pesquisas).` : "";
+    }
   } catch (e) {
     msg = `Falha na sincronização: ${(e as Error).message}`;
   }

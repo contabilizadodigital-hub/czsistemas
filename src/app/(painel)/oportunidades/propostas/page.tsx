@@ -8,6 +8,7 @@ import { telefoneWhatsApp } from "@/lib/cobranca";
 import { lerConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
+import { prefixoLink, siteConectado, ultimaBusca } from "@/lib/links-publicos";
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
 import {
   NOME_CICLO, etapaProposta, lerAssinatura, listaPropostas, mensagemContrato, mensagemProposta, planosDaCentral, podeConverter, proposta,
@@ -17,7 +18,7 @@ import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import {
   atualizarContratoAcao, baixarContratoAcao, cancelarContratoAcao, cancelarPropostaAcao, confirmarAssinaturaAcao, converterPropostaAcao, criarPropostaAcao,
-  descartarContratoAcao, gerarContratoAcao,
+  buscarRespostasAcao, descartarContratoAcao, gerarContratoAcao, publicarPropostaAcao,
 } from "../../acoes-propostas";
 
 type SP = Promise<{ p?: string; ver?: string; nova?: string; msg?: string; lead?: string; nome?: string; documento?: string; telefone?: string; email?: string; plano?: string; valor?: string }>;
@@ -47,7 +48,10 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
   const zapsign = !govbr && Boolean(tokensAssinatura(db)[assinatura.ambiente]);
   const podeGerar = govbr || zapsign;
   const h = await headers();
-  const base = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+  const { prefixo } = prefixoLink(db, "p", `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`);
+  const site = Boolean(siteConectado(db));
+  const buscadoEm = site ? ultimaBusca(db) : null;
+  const aberta = (st: string) => st === "aberta" || st === "aceita";
   const sistemas = db.prepare(`SELECT id, nome FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string }[];
   const planos = planosDaCentral(db);
   const validade = new Date(Date.parse(`${hj}T00:00:00Z`) + 15 * 86_400_000).toISOString().slice(0, 10);
@@ -69,17 +73,25 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
             {sel.plano} · {brl(sel.valor_centavos)} {NOME_CICLO[sel.ciclo]} · vence dia {sel.dia_vencimento} · vale até {dataBR(sel.valida_ate)}
             {" · "}<span className={`tag ${tagEtapa({ ...sel, vencida: sel.status === "aberta" && sel.valida_ate < hj })}`}>{etapaProposta(sel, hj)}</span>
           </p>
+          {site && aberta(sel.status) && !sel.link_publicado_em && editar && (
+            <form action={publicarPropostaAcao} className="aviso erro linha" style={{ alignItems: "center", justifyContent: "space-between" }}>
+              <input type="hidden" name="id" value={sel.id} />
+              <span>O link ainda não está no site: o cliente não conseguiria abrir.</span>
+              <button className="mini" type="submit">Publicar no site</button>
+            </form>
+          )}
+          {!site && aberta(sel.status) && <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>Sem o site conectado, o link só abre neste computador. <Link href="/integracoes">Conectar site</Link></p>}
           {sel.aceita_em && <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>Aceita pelo link em {dataBR(sel.aceita_em)} por “{sel.aceite_nome}”{sel.aceite_ip ? ` (IP ${sel.aceite_ip})` : ""}.</p>}
 
           {sel.status === "aberta" && (
-            <PedidoTexto key={`p${sel.id}`} inicial={mensagemProposta(sel, `${base}/p/${sel.token_publico}`, esc)} telefone={telefoneWhatsApp(sel.telefone)}
+            <PedidoTexto key={`p${sel.id}`} inicial={mensagemProposta(sel, `${prefixo}${sel.token_publico}`, esc)} telefone={telefoneWhatsApp(sel.telefone)}
               zap={zap ? { origem: "propostas", nome: sel.nome } : null} />
           )}
 
           {sel.status === "aceita" && editar && (
             <>
               {sel.contrato_status === "pendente" && (sel.contrato_link || (sel.contrato_provedor === "govbr" && !sel.contrato_recebido_em)) && (
-                <PedidoTexto key={`c${sel.id}`} inicial={mensagemContrato(sel, esc, `${base}/p/${sel.token_publico}`)} telefone={telefoneWhatsApp(sel.telefone)}
+                <PedidoTexto key={`c${sel.id}`} inicial={mensagemContrato(sel, esc, `${prefixo}${sel.token_publico}`)} telefone={telefoneWhatsApp(sel.telefone)}
                   zap={zap ? { origem: "propostas", nome: sel.nome } : null} />
               )}
 
@@ -170,6 +182,13 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
             <Link className={todas ? "ativa" : ""} href="/oportunidades/propostas?ver=todas">Ver todas</Link>
           </div>
         </div>
+        {site && (
+          <form action={buscarRespostasAcao} className="linha" style={{ alignItems: "center", gap: 8, margin: "0 0 8px" }}>
+            <span className="muted" style={{ fontSize: 13 }}>Respostas do site {buscadoEm ? `buscadas em ${dataBR(buscadoEm)} ${buscadoEm.slice(11, 16)}` : "ainda não buscadas"}</span>
+            <Ajuda texto="Aceites, recusas e contratos assinados ficam no site até a Central buscar. A sincronização busca sozinha; este botão busca agora." />
+            <button className="mini sec" type="submit">Buscar agora</button>
+          </form>
+        )}
         {lista.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhuma proposta {todas ? "" : "em andamento"}.</p> : (
           <div className="tabela"><table>
             <thead><tr><th>Data</th><th>Interessado</th><th>Plano</th><th className="num">Valor</th><th>Vale até</th><th>Situação</th><th /></tr></thead>
