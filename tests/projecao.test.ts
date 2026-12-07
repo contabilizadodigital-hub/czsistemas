@@ -139,3 +139,31 @@ test("DRE: caixa pelo dia do pagamento, competência pelo mês de referência, c
   assert.equal(comp.anterior.honorarios, 100000);
   assert.equal(comp.media.honorarios, Math.round(100000 / 3));
 });
+
+test("retirada/pró-labore: fora das despesas, conta uma vez só e DRE mostra operacional e após retirada", async () => {
+  const { resumoProjecao, despesaFixaMensal, dreDoMes } = await import("../src/lib/projecao.ts");
+  const { db, ass, fatura } = banco();
+  ass(1000000, "2026-01-01");
+  db.prepare("INSERT INTO despesas_recorrentes (categoria, descricao, valor_centavos, inicio) VALUES ('Infraestrutura','VPS',100000,'2026-01-01')").run();
+  db.prepare("INSERT INTO despesas_recorrentes (categoria, descricao, valor_centavos, inicio) VALUES ('Retirada/pró-labore','Pró-labore',300000,'2026-01-01')").run();
+  // só lançada como despesa: vai para a linha Retirada, não para Despesas
+  let l = projetarCaixa(db, { ...zero, meses: 2 });
+  assert.deepEqual(l.map((x) => [x.despesas, x.retirada, x.resultado]), [[100000, 300000, 600000], [100000, 300000, 600000]]);
+  // também planejada: usa só a planejada (não desconta duas vezes)
+  l = projetarCaixa(db, { ...zero, meses: 2, retirada: 500000 });
+  assert.deepEqual(l.map((x) => [x.despesas, x.retirada, x.resultado]), [[100000, 500000, 400000], [100000, 500000, 400000]]);
+  assert.equal(despesaFixaMensal(db, "2026-12"), 100000); // reserva não conta a retirada
+  gravarConfig(db, "retirada_mensal", 500000);
+  const r = resumoProjecao(db);
+  assert.deepEqual(r.retiradaDupla, { planejada: 500000, lancada: 300000 });
+  assert.ok(r.linhas.every((x) => x.retirada === 500000));
+  gravarConfig(db, "retirada_mensal", 0);
+  assert.equal(resumoProjecao(db).retiradaDupla, null);
+  // DRE (caixa): receita 10.000, despesas 1.000, retirada 3.000
+  fatura(null, "2026-11", 1000000, "2026-11-10", "paga", "2026-11-10");
+  db.prepare("INSERT INTO despesas (categoria, descricao, competencia, valor_centavos, vencimento, status, pago_em) VALUES ('Infraestrutura','VPS','2026-11',100000,'2026-11-05','paga','2026-11-05')").run();
+  db.prepare("INSERT INTO despesas (categoria, descricao, competencia, valor_centavos, vencimento, status, pago_em) VALUES ('Retirada/pró-labore','Pró-labore','2026-11',300000,'2026-11-05','paga','2026-11-05')").run();
+  const d = dreDoMes(db, "2026-11", "caixa");
+  assert.deepEqual([d.receita, d.despesas, d.resultado, d.retirada, d.aposRetirada], [1000000, 100000, 900000, 300000, 600000]);
+  assert.equal(d.categorias["Retirada/pró-labore"], undefined);
+});

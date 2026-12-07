@@ -68,12 +68,22 @@ export const CORES_DESTAQUE: Record<string, { nome: string; cor: string; clara: 
   ambar: { nome: "Âmbar", cor: "#f59e0b", clara: "#fcd34d", fraca: "rgba(245,158,11,.18)" },
 };
 
+/**
+ * Categoria da retirada do dono (pró-labore e lucros). Não é custo da operação: Projeção e DRE mostram numa linha própria,
+ * fora das despesas, e ela sempre aparece na lista de categorias.
+ */
+export const CATEGORIA_RETIRADA = "Retirada/pró-labore";
+
+function comRetirada(l: string[]): string[] {
+  return l.includes(CATEGORIA_RETIRADA) ? l : [...l.filter((c) => c !== "Outros"), CATEGORIA_RETIRADA, ...(l.includes("Outros") ? ["Outros"] : [])];
+}
+
 export const PADRAO: Configuracoes = {
   escritorio_nome: "Central do Escritório",
   escritorio_subtitulo: "CZ Sistemas",
   meu_whatsapp: "",
   dia_vencimento_padrao: 10,
-  categorias_despesa: ["Infraestrutura", "Licenças e software", "Pessoal", "Impostos", "Marketing", "Contabilidade", "Bancárias", "Outros"],
+  categorias_despesa: ["Infraestrutura", "Licenças e software", "Pessoal", "Impostos", "Marketing", "Contabilidade", "Bancárias", "Retirada/pró-labore", "Outros"],
   cenarios: {
     pessimista: { crescimento: 0, churn: 3, inadimplencia: 10, reajusteDespesas: 1 },
     base: { crescimento: 2, churn: 1.5, inadimplencia: 5, reajusteDespesas: 0.5 },
@@ -113,7 +123,8 @@ export function lerConfig<K extends keyof Configuracoes>(db: DB, chave: K): Conf
   const r = db.prepare(`SELECT valor FROM configuracoes WHERE chave = ?`).get(chave) as { valor: string } | undefined;
   if (!r) return PADRAO[chave];
   try {
-    return JSON.parse(r.valor) as Configuracoes[K];
+    const v = JSON.parse(r.valor) as Configuracoes[K];
+    return (chave === "categorias_despesa" && Array.isArray(v) ? comRetirada(v as string[]) : v) as Configuracoes[K];
   } catch {
     return PADRAO[chave];
   }
@@ -124,6 +135,7 @@ export function todasConfig(db: DB): Configuracoes {
   for (const r of db.prepare(`SELECT chave, valor FROM configuracoes`).all() as { chave: string; valor: string }[]) {
     if (r.chave in PADRAO) { try { out[r.chave] = JSON.parse(r.valor); } catch { /* mantém o padrão */ } }
   }
+  if (Array.isArray(out.categorias_despesa)) out.categorias_despesa = comRetirada(out.categorias_despesa as string[]);
   return out as Configuracoes;
 }
 
