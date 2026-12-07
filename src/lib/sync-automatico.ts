@@ -5,6 +5,7 @@ import { sincronizar } from "./integracoes.ts";
 import { buscarCrescimento } from "./crescimento.ts";
 import { buscarERegistrar, canalDoSite } from "./links-publicos.ts";
 import { hoje } from "./util.ts";
+import { fazerBackup, horaDoAutomatico } from "./backup.ts";
 
 /**
  * Sincronização automática. O intervalo vem de Configurações > Sincronização (0 = desligada)
@@ -31,7 +32,25 @@ export async function sincronizarTodos() {
   if (r.erro) console.error(`[central] crescimento:`, r.erro);
 }
 
+/** Backup automático: uma vez por dia, depois da hora marcada em Configurações › Backup. */
+const gb = globalThis as unknown as { __centralBackupRodando?: boolean };
+function tiqueBackup() {
+  if (gb.__centralBackupRodando) return;
+  const db = getDb();
+  if (!horaDoAutomatico(db)) return;
+  gb.__centralBackupRodando = true;
+  try {
+    const r = fazerBackup(db, "automatico");
+    console.log(r.ok ? `[central] backup feito: ${r.arquivo}` : `[central] backup falhou: ${r.erro}`);
+  } catch (e) {
+    console.error(`[central] backup:`, (e as Error).message);
+  } finally {
+    gb.__centralBackupRodando = false;
+  }
+}
+
 async function tique() {
+  try { tiqueBackup(); } catch { /* registrado acima */ }
   if (g.__centralSincronizando) return;
   const minutos = Number(lerConfig(getDb(), "sync_intervalo_min")) || 0;
   if (minutos < 1) return;
