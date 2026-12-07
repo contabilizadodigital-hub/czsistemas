@@ -309,6 +309,22 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       ...colunas("usuarios", [["totp_cifrado", "BLOB"], ["totp_pendente", "BLOB"], ["totp_ativo_em", "TEXT"], ["totp_ultimo_passo", "INTEGER"]]).desce,
     ],
   },
+  {
+    id: "013-backups",
+    descricao: "Histórico dos backups criptografados (automático, manual, antes de restaurar) e quando cada um foi testado",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS backups_log (
+        id INTEGER PRIMARY KEY,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        motivo TEXT NOT NULL,
+        ok INTEGER NOT NULL,
+        arquivo TEXT,
+        tamanho INTEGER,
+        detalhe TEXT,
+        testado_em TEXT)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS backups_log`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
