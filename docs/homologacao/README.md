@@ -154,3 +154,12 @@ Se aparecer "O site recusou o token": baixe de novo o `central-config.php` e env
 - [ ] Pendrive: informar a letra (ex.: `E:\Backup Central`), fazer backup com e sem o pendrive conectado (sem ele, só aviso).
 - [ ] Restaurar num computador de teste: instalar a Central, Restaurar um backup… com o caminho do arquivo e a senha, fechar e abrir → clientes, ZapFlow e login de volta.
 - [ ] Desligar o automático por 3 dias (ou apagar a pasta) → Meu dia mostra "Backup da Central".
+
+---
+
+## 9. Retirada/pró-labore contada uma vez
+
+- [ ] Despesas: lançar o pró-labore na categoria **Retirada/pró-labore** (recorrente).
+- [ ] Análises › DRE: a retirada aparece fora das despesas, com "Resultado operacional" e "Resultado após retirada".
+- [ ] Análises › Projeção: a linha Retirada mostra o pró-labore; Despesas não o repete.
+- [ ] Configurações › Retirada mensal planejada preenchida também → aviso "Retirada informada duas vezes"; a Projeção usa só a de Configurações.
