@@ -112,7 +112,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           <label>Meta de lucro por mês (R$)<input form="cfg" name="meta_lucro" inputMode="decimal" defaultValue={c.meta_lucro_mensal || ""} placeholder="ex.: 10000" style={{ width: 130 }} /></label>
           <label>Reserva mínima (meses de despesa fixa) <Ajuda texto="Quanto deixar sempre em caixa. A Projeção desenha essa linha no gráfico e o Painel avisa quando o saldo previsto fica abaixo." />
             <input form="cfg" name="reserva_meses" inputMode="decimal" defaultValue={String(c.reserva_meses).replace(".", ",")} style={{ width: 90 }} /></label>
-          <label>Retirada mensal planejada (R$) <Ajuda texto="Quanto você tira por mês (pró-labore e lucros). Entra como saída na Projeção." />
+          <label>Retirada mensal planejada (R$) <Ajuda texto="Quanto você tira por mês (pró-labore e lucros). Entra como saída na Projeção, numa linha própria. Se ficar em branco, a Projeção usa as despesas da categoria Retirada/pró-labore. Preencha só um dos dois." />
             <input form="cfg" name="retirada" inputMode="decimal" defaultValue={c.retirada_mensal ? (c.retirada_mensal / 100).toFixed(2).replace(".", ",") : ""} placeholder="ex.: 5000" style={{ width: 130 }} /></label>
           <CampoChips name="categorias" form="cfg" rotulo="Categorias de despesa" inicial={c.categorias_despesa} />
           <fieldset style={{ flexBasis: "100%", border: 0, padding: 0, margin: 0 }}>
