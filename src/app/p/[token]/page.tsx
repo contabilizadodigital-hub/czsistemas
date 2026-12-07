@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Proposta", robots: { index: false, follow: false } };
 
 type P = Promise<{ token: string }>;
-type SP = Promise<{ erro?: string; ok?: string; recusou?: string }>;
+type SP = Promise<{ erro?: string; ok?: string; recusou?: string; enviado?: string }>;
 
 /** Página pública da proposta: o interessado lê e clica em "Aceito". Não mostra nada além da proposta. */
 export default async function PaginaProposta({ params, searchParams }: { params: P; searchParams: SP }) {
@@ -49,7 +49,24 @@ export default async function PaginaProposta({ params, searchParams }: { params:
                 <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>Depois do aceite, o escritório envia o contrato para assinatura eletrônica.</p>
               </>
             )}
-            {p.situacao === "aceita" && <div className="aviso">{sp.ok ? "Obrigado! Proposta aceita." : `Proposta aceita${p.aceita_em ? ` em ${dataBR(p.aceita_em)}` : ""}.`} O escritório vai enviar o contrato para assinatura.</div>}
+            {p.situacao === "aceita" && !p.contrato && <div className="aviso">{sp.ok ? "Obrigado! Proposta aceita." : `Proposta aceita${p.aceita_em ? ` em ${dataBR(p.aceita_em)}` : ""}.`} O escritório vai enviar o contrato para assinatura.</div>}
+
+            {p.contrato === "assinar" && (
+              <div style={{ marginTop: 12 }}>
+                <h3 style={{ margin: "12px 0 6px" }}>Assinar o contrato (gratuito, pelo gov.br)</h3>
+                <ol style={{ margin: "0 0 10px", paddingLeft: 20, lineHeight: 1.6 }}>
+                  <li><a href={`/p/${encodeURIComponent(token)}/contrato`}>Baixe o contrato (PDF)</a>.</li>
+                  <li>Abra <a href="https://assinador.iti.br" target="_blank" rel="noreferrer">assinador.iti.br</a>, entre com sua conta gov.br (nível prata ou ouro), envie o PDF e assine.</li>
+                  <li>Baixe o arquivo assinado e envie aqui:</li>
+                </ol>
+                <form action={`/p/${encodeURIComponent(token)}/contrato`} method="post" encType="multipart/form-data">
+                  <input type="file" name="arquivo" accept="application/pdf,.pdf" required />
+                  <button type="submit" style={{ marginTop: 8 }}>Enviar contrato assinado</button>
+                </form>
+              </div>
+            )}
+            {p.contrato === "recebido" && <div className="aviso" style={{ marginTop: 12 }}>{sp.enviado ? "Recebemos o contrato assinado. Obrigado!" : "Contrato assinado recebido."} O escritório vai conferir a assinatura.</div>}
+            {p.contrato === "assinado" && <div className="aviso" style={{ marginTop: 12 }}>Contrato assinado e conferido pelo escritório. Obrigado!</div>}
             {p.situacao === "vencida" && <div className="aviso erro">Esta proposta venceu. Fale com o escritório para receber uma nova.</div>}
             {p.situacao === "encerrada" && <div className="aviso">{sp.recusou ? "Tudo bem, registramos sua resposta. Obrigado!" : "Esta proposta foi encerrada."}</div>}
           </>

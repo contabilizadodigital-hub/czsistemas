@@ -159,7 +159,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     ...(nf.pagasSemNota ? [{ tipo: "operacional" as const, grupo: "Notas fiscais", chave: "nfse-sem", href: "/faturamento?status=paga&nota=sem", nome: "Pagas sem nota",
       motivo: `${nf.pagasSemNota} fatura(s) para emitir`, valor: brl(nf.valorSemNota), impacto: nf.valorSemNota, acao: "Emitir" }] : []),
     ...itensMeuDia(db, d).map((x) => ({ ...x, tipo: "operacional" as const })),
-    ...listaPropostas(db, d).filter((p) => p.status === "aceita" && p.contrato_status !== "pendente").map((p) => ({ tipo: "operacional" as const, grupo: "Propostas",
+    ...listaPropostas(db, d).filter((p) => p.status === "aceita" && (p.contrato_status !== "pendente" || Boolean(p.contrato_recebido_em))).map((p) => ({ tipo: "operacional" as const, grupo: "Propostas",
       chave: `prop${p.id}`, href: `/oportunidades/propostas?p=${p.id}`, nome: p.nome, motivo: p.etapa, valor: brl(p.valor_centavos), impacto: p.valor_centavos, urgencia: 1,
       acao: "Abrir" })),
     ...onboardingsAbertos(db).map((o) => ({ tipo: "operacional" as const, grupo: "Boas-vindas", chave: `onb${o.cliente_id}`, href: `/clientes?id=${o.cliente_id}`,
