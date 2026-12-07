@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "./db.ts";
 import { chaveApiPortal, lerConfig } from "./config.ts";
+import { duasEtapasAtiva, duasEtapasObrigatoria } from "./acesso.ts";
 import {
   auditar, bloqueado, buscarPorEmail, buscarPorId, conferirSenha, limparFalhas, pode, registrarFalha,
   type Permissao, type Usuario,
@@ -81,9 +82,9 @@ export async function logado(): Promise<boolean> {
 export async function exigirLogin(permissao?: Permissao): Promise<Usuario> {
   const u = await usuarioAtual();
   if (!u) redirect("/login");
-  if (u.trocar_senha) {
+  if (u.trocar_senha || (duasEtapasObrigatoria(u.papel) && !duasEtapasAtiva(getDb(), u.id))) {
     const h = await headers();
-    if (!(h.get("x-central-pathname") ?? "").startsWith("/conta")) redirect("/conta?trocar=1");
+    if (!(h.get("x-central-pathname") ?? "").startsWith("/conta")) redirect(u.trocar_senha ? "/conta?trocar=1" : "/conta?duas=1");
   }
   if (permissao && !pode(u, permissao)) redirect("/?msg=" + encodeURIComponent("Você não tem permissão para acessar essa área."));
   return u;
@@ -97,7 +98,7 @@ export async function exigirPermissao(permissao: Permissao): Promise<Usuario> {
   return u;
 }
 
-export type ResultadoLogin = { ok: true; usuario: Usuario } | { ok: false; erro: string };
+export type ResultadoLogin = { ok: true; usuario: Usuario; duasEtapas: boolean } | { ok: false; erro: string };
 
 export async function autenticar(email: string, senha: string): Promise<ResultadoLogin> {
   const db = getDb();
@@ -112,9 +113,41 @@ export async function autenticar(email: string, senha: string): Promise<Resultad
     return { ok: false, erro: "E-mail ou senha incorretos." };
   }
   limparFalhas(chave);
-  auditar(db, "login", { usuarioId: u.id, email: u.email, ip });
+  const duas = duasEtapasAtiva(db, u.id);
+  auditar(db, duas ? "login_senha_ok" : "login", { usuarioId: u.id, email: u.email, ip });
   const { senha_hash: _, ...usuario } = u;
-  return { ok: true, usuario };
+  return { ok: true, usuario, duasEtapas: duas };
+}
+
+/* --------------------- segunda etapa do login --------------------- */
+
+const COOKIE_2 = "central_2etapa";
+const DURACAO_2_S = 5 * 60;
+
+/** Senha conferida: guarda por 5 minutos (cookie assinado) quem está entre a senha e o código. */
+export async function iniciarSegundaEtapa(u: Pick<Usuario, "id" | "sessao_versao">) {
+  const exp = Math.floor(Date.now() / 1000) + DURACAO_2_S;
+  const base = `${u.id}.${u.sessao_versao}.${exp}`;
+  (await cookies()).set(COOKIE_2, `${base}.${assinar("2etapa:" + base)}`, {
+    httpOnly: true, sameSite: "strict", path: "/login", maxAge: DURACAO_2_S, secure: await cookieSeguro(),
+  });
+}
+
+/** Quem está na segunda etapa (ou null se expirou / não há). */
+export async function usuarioNaSegundaEtapa(): Promise<Usuario | null> {
+  const v = (await cookies()).get(COOKIE_2)?.value;
+  const partes = v?.split(".") ?? [];
+  if (partes.length !== 4) return null;
+  const [id, versao, exp, sig] = partes;
+  if (!iguais(sig, assinar(`2etapa:${id}.${versao}.${exp}`))) return null;
+  if (Number(exp) <= Date.now() / 1000) return null;
+  const u = buscarPorId(getDb(), Number(id));
+  if (!u || !u.ativo || u.sessao_versao !== Number(versao)) return null;
+  return u;
+}
+
+export async function encerrarSegundaEtapa() {
+  (await cookies()).delete({ name: COOKIE_2, path: "/login" });
 }
 
 /** Autenticação das rotas /api/v1 (Portal -> Central). */
