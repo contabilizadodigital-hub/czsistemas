@@ -70,6 +70,12 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
           <Link href="/faturamento">Gerar faturas</Link>
         </div>
       )}
+      {r.retiradaDupla && (
+        <div className="aviso">
+          Retirada informada duas vezes: {brl(r.retiradaDupla.planejada)}/mês em Configurações e {brl(r.retiradaDupla.lancada)}/mês como despesa recorrente
+          (Retirada/pró-labore). A Projeção desconta só a de Configurações. <Link href="/configuracoes#projecao">Ajustar</Link>
+        </div>
+      )}
       {r.negativo ? (
         <div className="aviso erro">O caixa fica negativo em {nomeMes(r.negativo.competencia)} ({brl(r.negativo.saldo)}) neste cenário.</div>
       ) : r.abaixoReserva && (
@@ -103,7 +109,7 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
         <div className="card kpi">
           <div className="rot">Retirada possível por mês <Ajuda texto={`Quanto dá para tirar todo mês sem o saldo ficar abaixo da reserva (${brl(r.reserva)} = ${cfg.reserva_meses.toLocaleString("pt-BR")} mês(es) de despesa fixa de ${brl(r.despesaFixa)}) em nenhum mês do período.`} /></div>
           <div className={`val ${r.retiradaPossivel > 0 ? "pos" : "neg"}`}>{brl(r.retiradaPossivel)}</div>
-          <div className="det">{p.retirada ? `planejada ${brl(p.retirada)}` : "nenhuma retirada planejada"}</div>
+          <div className="det">{p.retirada ? `planejada ${brl(p.retirada)}` : l0.retirada ? `lançada como despesa ${brl(l0.retirada)}` : "nenhuma retirada planejada"}</div>
         </div>
       </div>
 

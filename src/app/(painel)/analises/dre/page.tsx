@@ -56,11 +56,13 @@ export default async function Dre({ searchParams }: { searchParams: SP }) {
             {linha("Receita", (m) => m.receita, { forte: true })}
             {d.categorias.map((k) => <Fragment key={k}>{linha(k, (m) => m.categorias[k] ?? 0, { menos: true })}</Fragment>)}
             {linha("Despesas", (m) => m.despesas, { forte: true })}
-            {linha("Resultado", (m) => m.resultado, { forte: true, resultado: true })}
+            {linha(<>Resultado operacional <Ajuda texto="Receita menos as despesas do escritório, sem a retirada do dono." /></>, (m) => m.resultado, { forte: true, resultado: true })}
+            {linha("Retirada/pró-labore", (m) => m.retirada, { menos: true })}
+            {linha("Resultado após retirada", (m) => m.aposRetirada, { forte: true, resultado: true })}
           </tbody>
         </table></div>
         <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>
-          Sem pró-labore e retiradas, a não ser que estejam lançados como despesa. Mês atual ainda em andamento.
+          A retirada vem das despesas lançadas na categoria Retirada/pró-labore (fica fora das despesas e conta uma vez só). Mês atual ainda em andamento.
         </p>
       </div>
     </>
