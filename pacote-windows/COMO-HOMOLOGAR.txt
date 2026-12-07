@@ -30,13 +30,15 @@ ANTES
 [ ] Cobrança > Enviar pelo ZapFlow para um cliente de teste com o SEU número.
 [ ] Menu da nota > Enviar pelo ZapFlow com "Anexar o DANFSe"; boleto com "Anexar o boleto".
 
-4. ZAPSIGN - contrato da proposta (sandbox)                       ~20 min
-[ ] Crie conta em sandbox.app.zapsign.com.br > Configurações > Integrações > API ZapSign > copie o token.
-[ ] Central > Configurações > Assinatura eletrônica: cole o token (sandbox) e escreva as cláusulas.
+4. CONTRATO PELO GOV.BR (gratuito)                               ~20 min
+[ ] Configurações > Assinatura eletrônica: "gov.br (gratuito)" (já é o padrão) e escreva as cláusulas.
 [ ] Vendas > Oportunidades > Propostas > Nova proposta com seus dados.
 [ ] Abra o link no celular (sem login) > digite o nome > Aceito a proposta.
-[ ] Gerar contrato na ZapSign > mande o link de assinatura > assine.
-[ ] Ver se já assinou > Abrir contrato assinado > Criar cliente, assinatura e boas-vindas.
+[ ] Na proposta: Gerar contrato (gov.br) > mande a mensagem com o link.
+[ ] No link: Baixe o contrato > assinador.iti.br > entre com sua conta gov.br > assine > baixe o assinado.
+[ ] No mesmo link: envie o arquivo assinado. (Teste também enviar o PDF sem assinar: deve recusar.)
+[ ] Na Central: Baixe o PDF assinado > confira em validar.iti.gov.br.
+[ ] Marque "Conferi" > Assinatura conferida > Criar cliente, assinatura e boas-vindas.
 [ ] Em outra proposta: gerar contrato e Cancelar contrato.
 
 5. SATISFAÇÃO (NPS)                                               ~10 min
@@ -51,8 +53,8 @@ ANTES
 [ ] Ficha de um cliente novo: checklist de boas-vindas.
 
 DEPOIS DE TUDO OK
-[ ] Inter, NFS-e e ZapSign: troque para PRODUÇÃO você mesmo (cada tela pede confirmação)
-    e envie as credenciais de produção. A ZapSign em produção exige plano de API (pago).
+[ ] Inter e NFS-e: troque para PRODUÇÃO você mesmo (cada tela pede confirmação)
+    e envie as credenciais de produção. O gov.br não tem ambiente: já é a assinatura real.
 [ ] Avise o Claude o que passou e o que deu erro (com a mensagem da tela).
 
 Detalhes de cada passo: docs/homologacao/README.md no repositório.

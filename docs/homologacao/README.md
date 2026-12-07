@@ -11,7 +11,8 @@ Quando um item for aprovado, marque o `[x]` aqui.
 | NFS-e: emissão, DANFSe, cancelamento | ✅ | ✅ | ⏳ produção restrita com o A1 |
 | ZapFlow: envio de texto | ✅ | ✅ | ⏳ |
 | ZapFlow: envio de PDF (boleto e DANFSe) | ✅ | ✅ | ⏳ WhatsApp por QR Code |
-| ZapSign: contrato da proposta, situação, cancelamento | ✅ | ✅ | ⏳ sandbox |
+| Contrato da proposta assinado pelo gov.br (gratuito) | ✅ | ✅ | ⏳ assinatura real no assinador.iti.br |
+| ZapSign (opcional, pago): contrato, situação, cancelamento | ✅ | ✅ | não usado |
 
 ---
 
@@ -78,23 +79,25 @@ Antes de tudo: `git pull`, `npm install`, `npm run build` e abra a Central.
 
 ---
 
-## 4. ZapSign (sandbox)
+## 4. Contrato assinado pelo gov.br (gratuito)
 
-Documentação usada: cópia em `docs/zapsign/`. Endpoints: `POST /docs/`, `GET /docs/{token}/`, `POST /refuse/`.
+A API de assinatura do gov.br é só para órgãos públicos. Por isso o caminho é: a Central gera o PDF, o cliente assina
+de graça no **assinador.iti.br** com a conta gov.br (prata ou ouro) e devolve o arquivo pelo link da proposta.
+Você confere a assinatura no **validar.iti.gov.br** e clica em "Assinatura conferida". Nada vira "assinado" sozinho.
 
-- [ ] Criar a conta de testes em sandbox.app.zapsign.com.br e copiar o token em Configurações › Integrações › API ZapSign.
-- [ ] Central › Configurações › **Assinatura eletrônica**: ambiente **Sandbox**, colar o token › **Guardar token** (aparece "conectado").
-- [ ] Escrever as cláusulas do contrato › **Salvar cláusulas**.
-- [ ] Vendas › Oportunidades › **Propostas** › Nova proposta com os seus dados (seu WhatsApp e e-mail).
+- [ ] Configurações › **Assinatura eletrônica**: "Assinar contratos por" = **gov.br (gratuito)** (é o padrão). Escrever as cláusulas › **Salvar cláusulas**.
+- [ ] Vendas › Oportunidades › **Propostas** › Nova proposta com os seus dados (seu WhatsApp).
 - [ ] Abrir o link da mensagem no celular (sem login) › digitar o nome › **Aceito a proposta**.
-- [ ] Na proposta: **Gerar contrato na ZapSign** › confirmar → aparece a mensagem com o link de assinatura. A ZapSign **não** deve mandar e-mail nem WhatsApp sozinha.
-- [ ] No painel do sandbox da ZapSign, o documento aparece com o texto da proposta e as cláusulas.
-- [ ] Abrir o link de assinatura e assinar › na Central, **Ver se já assinou** → "Contrato assinado".
-- [ ] **Abrir contrato assinado** abre o PDF da ZapSign.
-- [ ] **Criar cliente, assinatura e boas-vindas** → abre a ficha do cliente novo com o checklist.
-- [ ] Outra proposta: gerar contrato › **Cancelar contrato** › no painel da ZapSign o documento fica recusado.
-- [ ] Só depois de tudo certo, e com plano de API na ZapSign: trocar para **Produção** (marcar a confirmação) e guardar o token de produção.
+- [ ] Na proposta: **Gerar contrato (gov.br)** › confirmar → aparece a mensagem com o link. **Ver contrato (PDF)** mostra o texto e as cláusulas.
+- [ ] No link (celular): **Baixe o contrato (PDF)** › abrir assinador.iti.br › entrar com a sua conta gov.br › enviar o PDF › assinar › baixar o assinado.
+- [ ] No mesmo link: escolher o arquivo assinado › **Enviar contrato assinado** → "Recebemos o contrato assinado".
+- [ ] Teste de erro: enviar o PDF **sem** assinar → a página recusa ("não parece um PDF assinado").
+- [ ] Na Central: o Painel mostra "Contrato assinado recebido: conferir". Na proposta, o aviso deve dizer "O arquivo é o contrato gerado aqui" (se disser "Atenção", anote: o assinador pode ter regravado o arquivo inteiro; a conferência no validar continua valendo).
+- [ ] **Baixe o PDF assinado** › validar.iti.gov.br › a assinatura aparece válida e com o seu nome.
+- [ ] Marcar "Conferi no validar.iti.gov.br" › **Assinatura conferida** › **Criar cliente, assinatura e boas-vindas**.
+- [ ] Outra proposta: gerar contrato › **Cancelar contrato** › o link deixa de oferecer o PDF. Também testar **Descartar e pedir de novo** depois de um envio.
 
+ZapSign continua disponível como opção paga (Configurações › Assinatura eletrônica › ZapSign); documentação em `docs/zapsign/`.
 
 ---
 
