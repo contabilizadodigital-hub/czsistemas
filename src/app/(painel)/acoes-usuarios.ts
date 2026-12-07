@@ -119,7 +119,8 @@ export async function gerarNovaSenha(f: FormData) {
   const alvo = buscarPorId(db, id);
   if (!alvo) voltar("/usuarios", "Erro: usuário não encontrado.");
   const senha = senhaTemporaria();
-  db.prepare(`UPDATE usuarios SET senha_hash = ?, trocar_senha = 1, sessao_versao = sessao_versao + 1 WHERE id = ?`)
+  db.prepare(`UPDATE usuarios SET senha_hash = ?, trocar_senha = 1, sessao_versao = sessao_versao + 1,
+              totp_cifrado = NULL, totp_pendente = NULL, totp_ativo_em = NULL, totp_ultimo_passo = NULL WHERE id = ?`)
     .run(hashSenha(senha), id);
   await sairDosSistemas(db, alvo);
   auditar(db, "senha_redefinida", { usuarioId: admin.id, email: admin.email, detalhe: alvo.email });
@@ -130,4 +131,53 @@ export async function gerarNovaSenha(f: FormData) {
   await mostrarSenha(id, senha);
   revalidatePath("/usuarios");
   redirect(`/usuarios?id=${id}`);
+}
+
+/* ------------------ Recuperação de acesso e duas etapas ------------------ */
+
+import type { EstadoCodigos } from "@/components/acesso";
+import {
+  codigosRestantes, confirmarDuasEtapas, desativarDuasEtapas, duasEtapasObrigatoria, gerarCodigosRecuperacao, iniciarDuasEtapas,
+} from "@/lib/acesso";
+import { lerConfig } from "@/lib/config";
+
+const emissor = () => lerConfig(getDb(), "escritorio_nome") || "Central do Escritório";
+
+/** Liga a verificação: cria a chave e mostra o QR em Minha conta. */
+export async function comecarDuasEtapas() {
+  const u = await usuarioAtual();
+  if (!u) redirect("/login");
+  iniciarDuasEtapas(getDb(), u.id, emissor());
+  redirect("/conta?duas=1");
+}
+
+/** Primeiro código do aplicativo: ativa e, se ainda não houver códigos de recuperação, gera e mostra. */
+export async function confirmarDuasEtapasAcao(_: EstadoCodigos, f: FormData): Promise<EstadoCodigos> {
+  const u = await usuarioAtual();
+  if (!u) redirect("/login");
+  const db = getDb();
+  if (!confirmarDuasEtapas(db, u.id, txt(f, "codigo")))
+    return { erro: "Código incorreto. Confira se o relógio do celular está certo e digite o código que aparece agora." };
+  if (codigosRestantes(db, u.id) > 0) redirect(`/conta?msg=${encodeURIComponent("Verificação em duas etapas ativada.")}`);
+  return { codigos: gerarCodigosRecuperacao(db, u.id) };
+}
+
+/** Códigos novos (os antigos deixam de valer). Pede a senha. */
+export async function gerarCodigosAcao(_: EstadoCodigos, f: FormData): Promise<EstadoCodigos> {
+  const u = await usuarioAtual();
+  if (!u) redirect("/login");
+  const db = getDb();
+  if (!conferirSenha(txt(f, "senha"), buscarPorEmail(db, u.email)!.senha_hash)) return { erro: "Senha incorreta." };
+  return { codigos: gerarCodigosRecuperacao(db, u.id) };
+}
+
+/** Desligar a verificação (só quem não é administrador). Pede a senha. */
+export async function desligarDuasEtapas(f: FormData) {
+  const u = await usuarioAtual();
+  if (!u) redirect("/login");
+  const db = getDb();
+  if (duasEtapasObrigatoria(u.papel)) voltar("/conta", "Erro: para administrador a verificação em duas etapas é obrigatória.");
+  if (!conferirSenha(txt(f, "senha"), buscarPorEmail(db, u.email)!.senha_hash)) voltar("/conta", "Erro: senha incorreta.");
+  desativarDuasEtapas(db, u.id, "pelo próprio usuário");
+  voltar("/conta", "Verificação em duas etapas desligada.");
 }
