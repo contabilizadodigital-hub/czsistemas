@@ -277,6 +277,14 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     descricao: "Proposta feita a partir de um lead fechado no ZapFlow (sem redigitar os dados)",
     ...colunas("propostas", [["lead_zapflow", "TEXT"]]),
   },
+  {
+    id: "010-contrato-govbr",
+    descricao: "Contrato assinado pelo gov.br (gratuito): PDF gerado, PDF assinado recebido pelo link e conferência do escritório",
+    ...colunas("propostas", [
+      ["contrato_pdf", "BLOB"], ["contrato_assinado_pdf", "BLOB"], ["contrato_recebido_em", "TEXT"],
+      ["contrato_mesmo_documento", "INTEGER"], ["contrato_conferido_por", "TEXT"],
+    ]),
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

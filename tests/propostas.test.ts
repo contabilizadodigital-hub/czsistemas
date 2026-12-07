@@ -6,6 +6,8 @@ import {
   aceitarProposta, atualizarContrato, cancelarContrato, cancelarProposta, converterProposta, criarProposta,
   gerarContrato, gravarAssinatura, guardarTokenAssinatura, lerAssinatura, linkContratoAssinado, listaPropostas, mensagemContrato, mensagemProposta,
   planosDaCentral, proposta, propostaPublica, propostasPorLead, provedorAssinatura, recusarPropostaPublica, textoContrato, tokensAssinatura,
+  gerarContratoGovbr, pdfDoContrato, pdfContratoPublico, receberContratoAssinado, confirmarAssinaturaGovbr, descartarContratoRecebido,
+  cancelarContratoGovbr, etapaProposta, podeConverter, pareceAssinado,
 } from "../src/lib/propostas.ts";
 
 process.env.NFSE_CHAVE = "ab".repeat(32); // criptografia dos segredos sem arquivo de chave
@@ -95,6 +97,7 @@ test("proposta: criar, link público sem dados internos, aceite único e vencime
 test("ZapSign: token criptografado por ambiente, começa no sandbox, pedidos como na documentação", async () => {
   const { db, sis } = banco();
   assert.equal(lerAssinatura(db).ambiente, "sandbox");
+  assert.equal(lerAssinatura(db).provedor, "govbr"); // padrão: gov.br (gratuito)
   assert.equal(provedorAssinatura(db), null); // não conectado
   assert.throws(() => guardarTokenAssinatura(db, "sandbox", "curto"), /token/);
   guardarTokenAssinatura(db, "sandbox", " tok-sandbox-123456 ");
@@ -103,9 +106,9 @@ test("ZapSign: token criptografado por ambiente, começa no sandbox, pedidos com
   assert.deepEqual(Object.keys(tokensAssinatura(db)), ["sandbox", "producao"]);
   assert.equal(tokensAssinatura(db).producao, null);
 
-  gravarAssinatura(db, { ambiente: "producao", clausulas: "" });
+  gravarAssinatura(db, { provedor: "zapsign", ambiente: "producao", clausulas: "" });
   assert.equal(provedorAssinatura(db), null); // token do sandbox não vale em produção
-  gravarAssinatura(db, { ambiente: "sandbox", clausulas: "1. Prazo indeterminado.\n2. Aviso de 30 dias para rescisão." });
+  gravarAssinatura(db, { provedor: "zapsign", ambiente: "sandbox", clausulas: "1. Prazo indeterminado.\n2. Aviso de 30 dias para rescisão." });
 
   const z = zapFalsa();
   const prov = provedorAssinatura(db, z.t)!;
@@ -150,6 +153,7 @@ test("ZapSign: token criptografado por ambiente, começa no sandbox, pedidos com
 test("ZapSign: cancelar com confirmação, erros da documentação, gerar outro contrato", async () => {
   const { db, sis } = banco();
   guardarTokenAssinatura(db, "sandbox", "tok-sandbox-123456");
+  gravarAssinatura(db, { ...lerAssinatura(db), provedor: "zapsign" });
   const z = zapFalsa();
   const prov = provedorAssinatura(db, z.t)!;
   const { id, token } = criarProposta(db, { ...base(sis), telefone: null, email: null }, "Ana");
@@ -231,4 +235,75 @@ test("lead fechado no ZapFlow → proposta → cliente, sem redigitar; sai da li
   assert.equal(propostasPorLead(db).size, 0);
   const c = db.prepare(`SELECT nome, documento, telefone, email FROM clientes WHERE id = ?`).get(r.clienteId) as Record<string, unknown>;
   assert.deepEqual({ ...c }, { nome: "Maria Souza Comércio", documento: "12345678000190", telefone: "(27) 99999-0000", email: "maria@exemplo.test" });
+});
+
+/** Simula o que o assinador do ITI devolve: o PDF original com uma atualização incremental que traz o dicionário de assinatura. */
+const assinar = (pdf: Buffer) => Buffer.concat([pdf, Buffer.from(
+  "\n99 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 100 200 300] /Contents <00> >>\nendobj\n%%EOF\n", "latin1")]);
+
+test("gov.br: gera o PDF, o cliente devolve assinado pelo link, você confere e cria o cliente", () => {
+  const { db, sis } = banco();
+  const { id, token } = criarProposta(db, base(sis), "Ana");
+  assert.throws(() => gerarContratoGovbr(db, id), /aceita/);
+  aceitarProposta(db, token, "Maria Souza", null, "2026-12-05");
+  assert.equal(propostaPublica(db, token, "2026-12-05")!.contrato, null);
+
+  const p = gerarContratoGovbr(db, id);
+  assert.equal(p.contrato_provedor, "govbr");
+  assert.equal(etapaProposta(p, "2026-12-05"), "Aguardando o contrato assinado");
+  assert.equal(podeConverter(p), false);
+  assert.ok(!("contrato_pdf" in p)); // a lista e a proposta não carregam os PDFs
+  const original = pdfDoContrato(db, id, "original")!;
+  assert.equal(original.subarray(0, 5).toString("latin1"), "%PDF-");
+  assert.deepEqual(pdfContratoPublico(db, token)!.pdf, original);
+  assert.equal(pdfContratoPublico(db, "x".repeat(30)), null);
+  assert.equal(propostaPublica(db, token, "2026-12-05")!.contrato, "assinar");
+  assert.throws(() => gerarContratoGovbr(db, id), /andamento/);
+  assert.match(mensagemContrato(p, "Escritório Teste", "https://central.test/p/abc"), /https:\/\/central\.test\/p\/abc .*assinador\.iti\.br/);
+
+  // arquivo errado: sem assinatura, ou não PDF
+  assert.throws(() => receberContratoAssinado(db, token, original), /não parece um PDF assinado/);
+  assert.throws(() => receberContratoAssinado(db, token, Buffer.from("olá".repeat(100))), /não parece/);
+  assert.throws(() => confirmarAssinaturaGovbr(db, id, "Ana"), /ainda não enviou/);
+
+  // assinou outro documento: recebe, mas marca que não é o mesmo arquivo
+  const outro = assinar(Buffer.from("%PDF-1.4\n" + "x".repeat(200)));
+  assert.deepEqual(receberContratoAssinado(db, token, outro), { id, mesmoDocumento: false });
+  descartarContratoRecebido(db, id);
+  assert.equal(proposta(db, id)!.contrato_recebido_em, null);
+  assert.equal(pdfDoContrato(db, id, "assinado"), null);
+
+  const assinado = assinar(original);
+  assert.ok(pareceAssinado(assinado));
+  assert.deepEqual(receberContratoAssinado(db, token, assinado), { id, mesmoDocumento: true });
+  const r = proposta(db, id)!;
+  assert.equal(etapaProposta(r, "2026-12-05"), "Contrato assinado recebido: conferir");
+  assert.equal(r.contrato_status, "pendente"); // não vira assinado sozinho
+  assert.equal(podeConverter(r), false);
+  assert.equal(propostaPublica(db, token, "2026-12-05")!.contrato, "recebido");
+  assert.deepEqual(pdfDoContrato(db, id, "assinado"), assinado);
+
+  confirmarAssinaturaGovbr(db, id, "Ana");
+  const c = proposta(db, id)!;
+  assert.equal(c.contrato_status, "assinado");
+  assert.equal(c.contrato_conferido_por, "Ana");
+  assert.ok(podeConverter(c));
+  assert.equal(propostaPublica(db, token, "2026-12-05")!.contrato, "assinado");
+  assert.throws(() => receberContratoAssinado(db, token, assinado), /não está mais aguardando/);
+  assert.throws(() => cancelarContratoGovbr(db, id), /aguardando assinatura/);
+  converterProposta(db, id, { inicio: "2026-12-01", marcarObrigacoes: false });
+});
+
+test("gov.br: cancelar o contrato (só na Central) e gerar outro; tamanho máximo", () => {
+  const { db, sis } = banco();
+  const { id, token } = criarProposta(db, base(sis), "Ana");
+  aceitarProposta(db, token, "Maria Souza", null, "2026-12-05");
+  gerarContratoGovbr(db, id);
+  assert.throws(() => cancelarProposta(db, id), /Cancele o contrato/);
+  cancelarContratoGovbr(db, id);
+  assert.equal(pdfContratoPublico(db, token), null); // o link deixa de oferecer o PDF
+  assert.throws(() => receberContratoAssinado(db, token, assinar(Buffer.from("%PDF-1.4\n" + "x".repeat(200)))), /não está mais aguardando/);
+  assert.equal(podeConverter(proposta(db, id)!), false);
+  gerarContratoGovbr(db, id); // gera outro
+  assert.throws(() => receberContratoAssinado(db, token, assinar(Buffer.alloc(9 * 1024 * 1024, 0x25))), /grande demais/);
 });
