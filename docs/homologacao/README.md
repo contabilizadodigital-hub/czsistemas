@@ -12,6 +12,7 @@ Quando um item for aprovado, marque o `[x]` aqui.
 | ZapFlow: envio de texto | ✅ | ✅ | ⏳ |
 | ZapFlow: envio de PDF (boleto e DANFSe) | ✅ | ✅ | ⏳ WhatsApp por QR Code |
 | Contrato da proposta assinado pelo gov.br (gratuito) | ✅ | ✅ | ⏳ assinatura real no assinador.iti.br |
+| Links de proposta, contrato e NPS pelo site (PC desligado) | ✅ | ✅ (PHP local) | ⏳ no site de verdade |
 | ZapSign (opcional, pago): contrato, situação, cancelamento | ✅ | ✅ | não usado |
 
 ---
@@ -106,3 +107,26 @@ ZapSign continua disponível como opção paga (Configurações › Assinatura e
 - [ ] Vendas › Relacionamento › **Satisfação** › **Preparar lote** (nada é enviado).
 - [ ] Tirar do lote quem não deve receber; num cliente de teste com o seu número, **Enviar pelo ZapFlow** › confirmar.
 - [ ] Abrir o link no celular, escolher uma nota baixa (ex.: 3) com comentário → aparece na Satisfação e em **Clientes em risco** (★).
+
+---
+
+## 6. Links pelo site (proposta, contrato e NPS com o PC desligado)
+
+**Preparar**
+- [ ] Enviar ao site, na pasta `api/`: `central.php` (nova versão), `central-links.php` e `link.php` (vêm no `subir-no-site.zip`).
+- [ ] Na Central, Configurações › Integrações › Portal já conectado (o mesmo `central-config.php`).
+
+**Proposta**
+- [ ] Criar proposta de teste → a mensagem traz um link `https://SEU-SITE/api/link.php?t=...`.
+- [ ] Desligar a Central (ou o PC) e abrir o link no celular → aparece a proposta com o valor e "Aceitar".
+- [ ] Aceitar com o nome → aparece "Proposta aceita".
+- [ ] Ligar a Central → Propostas › **Buscar agora** → a proposta fica "Aceita: gerar contrato".
+
+**Contrato**
+- [ ] Gerar contrato → abrir o mesmo link → passos para assinar no gov.br e botão para baixar.
+- [ ] Enviar o PDF assinado pelo link → **Buscar agora** → contrato recebido para você conferir.
+
+**Satisfação**
+- [ ] Relacionamento › Satisfação › preparar lote → links do site → responder pelo celular → **Buscar agora** na sincronização.
+
+Se aparecer "O site recusou o token": baixe de novo o `central-config.php` e envie ao site.
