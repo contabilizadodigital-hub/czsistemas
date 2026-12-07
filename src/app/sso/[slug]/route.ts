@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ipDaRequisicao, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { duasEtapasAtiva, duasEtapasObrigatoria } from "@/lib/acesso";
 import { destinoSeguro, gerarPasse, ssoAtivo, urlSso } from "@/lib/sso";
 import { auditar, podeAbrir } from "@/lib/usuarios";
 
@@ -17,6 +18,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(volta)}`, req.url));
   }
   const db = getDb();
+  if (u.trocar_senha || (duasEtapasObrigatoria(u.papel) && !duasEtapasAtiva(db, u.id)))
+    return NextResponse.redirect(new URL(u.trocar_senha ? "/conta?trocar=1" : "/conta?duas=1", req.url));
   const s = db.prepare(`SELECT slug, nome, app_url, sso, sso_endpoint FROM sistemas WHERE slug = ?`).get(slug) as
     { slug: string; nome: string; app_url: string | null; sso: number; sso_endpoint: string | null } | undefined;
   if (!s || !podeAbrir(u, s.slug)) {
