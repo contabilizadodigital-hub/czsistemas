@@ -97,13 +97,15 @@ export type Proposta = {
   lead_zapflow: string | null;
   /** gov.br: quando o cliente devolveu o PDF assinado pelo link; se o arquivo começa exatamente com o PDF gerado (1) ou não (0). */
   contrato_recebido_em: string | null; contrato_mesmo_documento: number | null; contrato_conferido_por: string | null;
+  /** Quando o link foi publicado no site do escritório (null = ainda não, ou sem site). */
+  link_publicado_em: string | null;
 };
 
 /** Colunas da proposta sem os PDFs (que só são lidos na hora de baixar). */
 const COLS = `id, nome, documento, email, telefone, regime, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, escopo, valida_ate, token_publico, status,
   aceita_em, aceite_nome, aceite_ip, contrato_provedor, contrato_ambiente, contrato_token, contrato_link, contrato_status, contrato_enviado_em,
   contrato_assinado_em, contrato_conferido_em, cliente_id, criado_por, criado_em, lead_zapflow, contrato_recebido_em, contrato_mesmo_documento,
-  contrato_conferido_por`;
+  contrato_conferido_por, link_publicado_em`;
 
 export type NovaProposta = {
   nome: string; documento?: string | null; email?: string | null; telefone?: string | null; regime?: string | null;

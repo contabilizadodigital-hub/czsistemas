@@ -3,6 +3,8 @@ import { lerConfig } from "./config.ts";
 import type { Sistema } from "./financeiro.ts";
 import { sincronizar } from "./integracoes.ts";
 import { buscarCrescimento } from "./crescimento.ts";
+import { buscarERegistrar, canalDoSite } from "./links-publicos.ts";
+import { hoje } from "./util.ts";
 
 /**
  * Sincronização automática. O intervalo vem de Configurações > Sincronização (0 = desligada)
@@ -21,6 +23,9 @@ export async function sincronizarTodos() {
       console.error(`[central] sync ${s.slug}:`, (e as Error).message);
     }
   }
+  // respostas dos links públicos (aceites, contratos assinados, notas) que ficaram no site
+  const canal = canalDoSite(db);
+  if (canal) await buscarERegistrar(db, canal, hoje()).catch((e) => console.error(`[central] respostas do site:`, (e as Error).message));
   // números do Painel de crescimento (redes, site, Google): guarda uma cópia dos últimos 30 dias
   const r = await buscarCrescimento(db, "30d");
   if (r.erro) console.error(`[central] crescimento:`, r.erro);

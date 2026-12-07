@@ -42,7 +42,7 @@ test("NPS: lote preparado sem enviar, link único, resposta uma vez, nota manual
   marcarEnviada(db, ps[0].id, "zapflow", "Ana");
   assert.throws(() => tirarDoLote(db, ps[0].id), /não enviada/);
 
-  const msg = mensagemNps(db, ps[0], "https://central.test/");
+  const msg = mensagemNps(db, ps[0], "https://central.test/s/");
   assert.match(msg, /^Olá, Ana! .*de 0 a 10, quanto você recomendaria .*https:\/\/central\.test\/s\/[\w-]+$/);
 
   assert.equal(pesquisaPublica(db, "curto"), null);
