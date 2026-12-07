@@ -130,3 +130,15 @@ ZapSign continua disponível como opção paga (Configurações › Assinatura e
 - [ ] Relacionamento › Satisfação › preparar lote → links do site → responder pelo celular → **Buscar agora** na sincronização.
 
 Se aparecer "O site recusou o token": baixe de novo o `central-config.php` e envie ao site.
+
+---
+
+## 7. Recuperação de acesso e duas etapas
+
+- [ ] Entrar como administrador → a Central pede o QR. Ler com o Google/Microsoft Authenticator e ativar.
+- [ ] Baixar e imprimir os 10 códigos de recuperação.
+- [ ] Sair e entrar de novo com o código do celular.
+- [ ] Sair e entrar usando um código de recuperação no lugar do celular (o código não vale uma segunda vez).
+- [ ] Entrada › **Esqueci a senha** com outro código → senha nova funciona.
+- [ ] Com a Central fechada, rodar **Redefinir-senha-admin.bat** → senha temporária funciona e pede o celular de novo.
+- [ ] Usuários e acessos › Auditoria mostra cada passo acima.
