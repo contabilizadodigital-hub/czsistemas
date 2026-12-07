@@ -5,13 +5,14 @@ import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import {
-  atualizarContrato, cancelarContrato, cancelarProposta, converterProposta, criarProposta, gerarContrato, gravarAssinatura, guardarTokenAssinatura,
-  lerAssinatura, linkContratoAssinado, provedorAssinatura, removerTokenAssinatura, type Ciclo,
+  atualizarContrato, cancelarContrato, cancelarContratoGovbr, cancelarProposta, confirmarAssinaturaGovbr, converterProposta, criarProposta,
+  descartarContratoRecebido, gerarContrato, gerarContratoGovbr, gravarAssinatura, guardarTokenAssinatura, lerAssinatura, linkContratoAssinado,
+  proposta, provedorAssinatura, removerTokenAssinatura, type Ciclo,
 } from "@/lib/propostas";
 import { auditar } from "@/lib/usuarios";
 import { hoje, paraCentavos } from "@/lib/util";
 
-/** Propostas e assinatura eletrônica: tudo no clique, com confirmação. O token da ZapSign nunca volta para a tela. */
+/** Propostas e assinatura eletrônica (gov.br ou ZapSign): tudo no clique, com confirmação. O token da ZapSign nunca volta para a tela. */
 
 const txt = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max);
 const centavos = (v: string) => { try { return paraCentavos(v); } catch { return 0; } };
@@ -71,11 +72,17 @@ export async function converterPropostaAcao(f: FormData) {
   voltar(`/clientes?id=${cliente}`, "Cliente, assinatura e boas-vindas criados.");
 }
 
-/* ---------------- contrato na ZapSign ---------------- */
+/* ---------------- contrato pelo gov.br (gratuito) ---------------- */
 
 export async function gerarContratoAcao(f: FormData) {
   const u = await exigirPermissao("financeiro.editar");
   const id = Number(txt(f, "id"));
+  if (lerAssinatura(getDb()).provedor === "govbr") {
+    const db = getDb();
+    try { gerarContratoGovbr(db, id); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+    auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `PDF gerado para assinatura gov.br, proposta #${id}` });
+    voltar(`${PROPOSTAS}?p=${id}`, "Contrato gerado. Confira a mensagem e mande o link: o cliente baixa, assina no gov.br e devolve pelo mesmo link.");
+  }
   try {
     const { db, prov, ambiente } = provedor();
     await gerarContrato(db, id, prov, ambiente, hoje());
@@ -99,9 +106,36 @@ export async function atualizarContratoAcao(f: FormData) {
   voltar(`${PROPOSTAS}?p=${id}`, msg);
 }
 
+export async function confirmarAssinaturaAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const db = getDb();
+  const id = Number(txt(f, "id"));
+  if (txt(f, "conferi") !== "sim") voltar(`${PROPOSTAS}?p=${id}`, "Erro: marque que conferiu a assinatura no validar.iti.gov.br.");
+  try { confirmarAssinaturaGovbr(db, id, u.nome); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `assinatura gov.br conferida, proposta #${id}` });
+  voltar(`${PROPOSTAS}?p=${id}`, "Contrato assinado. Já dá para criar o cliente.");
+}
+
+export async function descartarContratoAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const db = getDb();
+  const id = Number(txt(f, "id"));
+  try { descartarContratoRecebido(db, id); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `arquivo assinado descartado, proposta #${id}` });
+  voltar(`${PROPOSTAS}?p=${id}`, "Arquivo descartado. O cliente pode enviar de novo pelo mesmo link.");
+}
+
+/* ---------------- contrato na ZapSign (opcional, pago) ---------------- */
+
 export async function cancelarContratoAcao(f: FormData) {
   const u = await exigirPermissao("financeiro.editar");
   const id = Number(txt(f, "id"));
+  if (proposta(getDb(), id)?.contrato_provedor === "govbr") {
+    const db = getDb();
+    try { cancelarContratoGovbr(db, id); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+    auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `contrato gov.br cancelado, proposta #${id}` });
+    voltar(`${PROPOSTAS}?p=${id}`, "Contrato cancelado. O link deixa de aceitar o envio; a proposta continua aceita.");
+  }
   try {
     const { db, prov, ambiente } = provedor();
     await cancelarContrato(db, id, prov, ambiente, txt(f, "motivo", 300) || "Cancelado pelo escritório");
@@ -131,6 +165,16 @@ export async function salvarAssinaturaAcao(f: FormData) {
   gravarAssinatura(db, { ...atual, clausulas: String(f.get("clausulas") ?? "").slice(0, 20_000) });
   auditar(db, "assinatura_config", { usuarioId: u.id, email: u.email, detalhe: "cláusulas do contrato" });
   voltar(CONFIG, "Cláusulas do contrato salvas.");
+}
+
+/** gov.br (gratuito) ou ZapSign (pago). */
+export async function escolherProvedorAssinaturaAcao(f: FormData) {
+  const u = await exigirPermissao("integracoes");
+  const db = getDb();
+  const provedor = txt(f, "provedor") === "zapsign" ? "zapsign" : "govbr";
+  gravarAssinatura(db, { ...lerAssinatura(db), provedor });
+  auditar(db, "assinatura_config", { usuarioId: u.id, email: u.email, detalhe: `assinatura eletrônica → ${provedor}` });
+  voltar(CONFIG, provedor === "govbr" ? "Assinatura pelo gov.br (gratuita)." : "Assinatura pela ZapSign (paga, por API).");
 }
 
 export async function guardarTokenAssinaturaAcao(f: FormData) {

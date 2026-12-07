@@ -16,19 +16,21 @@ import {
 import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import {
-  atualizarContratoAcao, baixarContratoAcao, cancelarContratoAcao, cancelarPropostaAcao, converterPropostaAcao, criarPropostaAcao, gerarContratoAcao,
+  atualizarContratoAcao, baixarContratoAcao, cancelarContratoAcao, cancelarPropostaAcao, confirmarAssinaturaAcao, converterPropostaAcao, criarPropostaAcao,
+  descartarContratoAcao, gerarContratoAcao,
 } from "../../acoes-propostas";
 
 type SP = Promise<{ p?: string; ver?: string; nova?: string; msg?: string; lead?: string; nome?: string; documento?: string; telefone?: string; email?: string; plano?: string; valor?: string }>;
 
-function tagEtapa(l: Pick<LinhaProposta, "status" | "contrato_status" | "vencida">): string {
+function tagEtapa(l: Pick<LinhaProposta, "status" | "contrato_status" | "vencida" | "contrato_recebido_em">): string {
   if (l.status === "convertida" || l.contrato_status === "assinado") return "ok";
+  if (l.contrato_status === "pendente" && l.contrato_recebido_em) return "info";
   if (l.status === "aceita") return "warn";
   if (l.vencida || l.status === "recusada" || l.status === "cancelada") return "";
   return "";
 }
 
-/** Propostas: monta → manda o link → aceite → contrato na ZapSign → assinado → cria o cliente. Tudo no clique. */
+/** Propostas: monta → manda o link → aceite → contrato (gov.br ou ZapSign) → assinado → cria o cliente. Tudo no clique. */
 export default async function Propostas({ searchParams }: { searchParams: SP }) {
   const u = await exigirLogin("financeiro.ver");
   const editar = pode(u, "financeiro.editar");
@@ -41,7 +43,9 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
   const zap = Boolean(sistemaZapflow(db));
   const esc = lerConfig(db, "escritorio_nome");
   const assinatura = lerAssinatura(db);
-  const zapsign = Boolean(tokensAssinatura(db)[assinatura.ambiente]);
+  const govbr = assinatura.provedor === "govbr";
+  const zapsign = !govbr && Boolean(tokensAssinatura(db)[assinatura.ambiente]);
+  const podeGerar = govbr || zapsign;
   const h = await headers();
   const base = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
   const sistemas = db.prepare(`SELECT id, nome FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { id: number; nome: string }[];
@@ -74,17 +78,54 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
 
           {sel.status === "aceita" && editar && (
             <>
-              {sel.contrato_status === "pendente" && sel.contrato_link && (
-                <PedidoTexto key={`c${sel.id}`} inicial={mensagemContrato(sel, esc)} telefone={telefoneWhatsApp(sel.telefone)}
+              {sel.contrato_status === "pendente" && (sel.contrato_link || (sel.contrato_provedor === "govbr" && !sel.contrato_recebido_em)) && (
+                <PedidoTexto key={`c${sel.id}`} inicial={mensagemContrato(sel, esc, `${base}/p/${sel.token_publico}`)} telefone={telefoneWhatsApp(sel.telefone)}
                   zap={zap ? { origem: "propostas", nome: sel.nome } : null} />
               )}
+
+              {sel.contrato_provedor === "govbr" && sel.contrato_status === "pendente" && sel.contrato_recebido_em && (
+                <div className={sel.contrato_mesmo_documento ? "aviso" : "aviso erro"} style={{ marginTop: 10 }}>
+                  <strong>Contrato assinado recebido em {dataBR(sel.contrato_recebido_em)}.</strong>{" "}
+                  {sel.contrato_mesmo_documento ? "O arquivo é o contrato gerado aqui, com a assinatura acrescentada." : "Atenção: o arquivo não começa com o contrato gerado aqui (pode ser outro documento)."}
+                  <ol style={{ margin: "8px 0 0", paddingLeft: 20 }}>
+                    <li><a href={`/oportunidades/propostas/contrato?id=${sel.id}&qual=assinado`}>Baixe o PDF assinado</a>.</li>
+                    <li>Abra <a href="https://validar.iti.gov.br" target="_blank" rel="noreferrer">validar.iti.gov.br</a>, envie o arquivo e veja se a assinatura é válida e de {sel.aceite_nome ?? sel.nome}.</li>
+                  </ol>
+                  <div className="acoes" style={{ marginTop: 10 }}>
+                    <form action={confirmarAssinaturaAcao} className="linha" style={{ alignItems: "center" }}><input type="hidden" name="id" value={sel.id} />
+                      <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="conferi" value="sim" required /> Conferi no validar.iti.gov.br</label>
+                      <BotaoConfirmar rotulo="Assinatura conferida" classe="" perigo={false} titulo="Confirmar assinatura" confirmar="Confirmar"
+                        texto="Marca o contrato como assinado. Depois disso dá para criar o cliente." /></form>
+                    <form action={descartarContratoAcao}><input type="hidden" name="id" value={sel.id} />
+                      <BotaoConfirmar rotulo="Descartar e pedir de novo" classe="sec" titulo="Descartar arquivo" confirmar="Descartar"
+                        texto="Apaga o arquivo recebido. O cliente pode enviar de novo pelo mesmo link." /></form>
+                  </div>
+                </div>
+              )}
+
               <div className="acoes" style={{ marginTop: 10 }}>
-                {zapsign && (sel.contrato_status === null || sel.contrato_status === "cancelado") && (
+                {podeGerar && (sel.contrato_status === null || sel.contrato_status === "cancelado") && (
                   <form action={gerarContratoAcao}><input type="hidden" name="id" value={sel.id} />
-                    <BotaoConfirmar rotulo="Gerar contrato na ZapSign" classe="" perigo={false} titulo="Gerar contrato" confirmar="Gerar contrato"
-                      texto={`Cria o contrato de ${sel.nome} na ZapSign (${assinatura.ambiente === "producao" ? "PRODUÇÃO, com validade" : "sandbox, teste"}). A ZapSign não envia nada: você manda o link depois.`} /></form>
+                    {govbr ? (
+                      <BotaoConfirmar rotulo="Gerar contrato (gov.br)" classe="" perigo={false} titulo="Gerar contrato" confirmar="Gerar contrato"
+                        texto={`Gera o PDF do contrato de ${sel.nome}. Nada é enviado: você manda o link, o cliente baixa, assina com a conta gov.br e devolve pelo mesmo link.`} />
+                    ) : (
+                      <BotaoConfirmar rotulo="Gerar contrato na ZapSign" classe="" perigo={false} titulo="Gerar contrato" confirmar="Gerar contrato"
+                        texto={`Cria o contrato de ${sel.nome} na ZapSign (${assinatura.ambiente === "producao" ? "PRODUÇÃO, com validade" : "sandbox, teste"}). A ZapSign não envia nada: você manda o link depois.`} />
+                    )}</form>
                 )}
-                {sel.contrato_status === "pendente" && (
+                {sel.contrato_provedor === "govbr" && (sel.contrato_status === "pendente" || sel.contrato_status === "assinado") && (
+                  <a className="btn sec" href={`/oportunidades/propostas/contrato?id=${sel.id}&qual=original`} target="_blank" rel="noreferrer">Ver contrato (PDF)</a>
+                )}
+                {sel.contrato_provedor === "govbr" && sel.contrato_status === "assinado" && (
+                  <a className="btn sec" href={`/oportunidades/propostas/contrato?id=${sel.id}&qual=assinado`}>Baixar contrato assinado</a>
+                )}
+                {sel.contrato_provedor === "govbr" && sel.contrato_status === "pendente" && (
+                  <form action={cancelarContratoAcao}><input type="hidden" name="id" value={sel.id} />
+                    <BotaoConfirmar rotulo="Cancelar contrato" classe="sec" titulo="Cancelar contrato" confirmar="Cancelar contrato"
+                      texto="O link deixa de oferecer o contrato e de aceitar o envio. A proposta continua aceita: dá para gerar outro." /></form>
+                )}
+                {sel.contrato_provedor !== "govbr" && sel.contrato_status === "pendente" && (
                   <>
                     <form action={atualizarContratoAcao}><input type="hidden" name="id" value={sel.id} /><button className="sec" type="submit">Ver se já assinou</button></form>
                     <form action={cancelarContratoAcao}><input type="hidden" name="id" value={sel.id} /><input type="hidden" name="motivo" value="Cancelado pelo escritório" />
@@ -92,10 +133,10 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
                         texto="O link de assinatura deixa de funcionar e a ZapSign marca o documento como recusado. Não dá para desfazer; a proposta continua aceita." /></form>
                   </>
                 )}
-                {sel.contrato_status === "assinado" && (
+                {sel.contrato_provedor !== "govbr" && sel.contrato_status === "assinado" && (
                   <form action={baixarContratoAcao}><input type="hidden" name="id" value={sel.id} /><button className="sec" type="submit">Abrir contrato assinado ↗</button></form>
                 )}
-                {!zapsign && sel.contrato_status === null && (
+                {!podeGerar && sel.contrato_status === null && (
                   <span className="muted" style={{ fontSize: 13 }}>Para gerar o contrato para assinatura, conecte a ZapSign em <Link href="/configuracoes#assinatura">Configurações</Link>.</span>
                 )}
               </div>
@@ -123,7 +164,7 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>Propostas <Ajuda texto="Você manda o link; o interessado aceita pela página da proposta. Com o aceite, gere o contrato na ZapSign. Assinado, crie o cliente com um clique." /></h2>
+          <h2 style={{ margin: 0 }}>Propostas <Ajuda texto="Você manda o link; o interessado aceita pela página da proposta. Com o aceite, gere o contrato: o cliente assina pelo gov.br (gratuito) e devolve pelo link. Conferido, crie o cliente com um clique." /></h2>
           <div className="abas" style={{ margin: 0 }}>
             <Link className={!todas ? "ativa" : ""} href="/oportunidades/propostas">Em andamento</Link>
             <Link className={todas ? "ativa" : ""} href="/oportunidades/propostas?ver=todas">Ver todas</Link>
