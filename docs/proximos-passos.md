@@ -162,3 +162,8 @@ guardar cópia em `docs/fontes/` e confirmar custo (só gratuito, salvo decisão
 - O que resolveria: conexão estável, sem depender do celular aberto.
 - A verificar: a WhatsApp Business Platform (Meta) cobra por conversa e exige modelos aprovados para iniciar conversa.
   Precisa de decisão sua sobre custo. A mudança seria no ZapFlow; a Central continua chamando `POST /central/enviar`.
+
+### 5.5 HTTPS na rede local (adiado por decisão sua, 07/12/2026)
+- O que resolveria: abrir a Central de outro computador do escritório com cadeado (hoje ela só escuta no próprio PC, `127.0.0.1`).
+- Como seria (gratuito): certificado próprio gerado no PC e instalado nos outros computadores, com `CENTRAL_HOST=0.0.0.0`.
+- Enquanto isso: use a Central só no seu computador. Os links para clientes já saem pelo site (HTTPS do site).
