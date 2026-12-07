@@ -15,6 +15,13 @@
 //     ?acao=sair        (POST)             usado pelo botão Sair do admin (saída única)
 //     ?acao=config                         diz ao admin.html se o login pela Central está ligado
 //
+//  3) Links públicos (proposta, contrato, pesquisa de satisfação), com token da Central:
+//     ?acao=links-publicar  (POST)  a Central publica o que o cliente pode ver (e o PDF do contrato)
+//     ?acao=links-remover   (POST)  tira links do ar
+//     ?acao=links-respostas (GET)   a Central busca aceites, recusas, contratos assinados e notas
+//     ?acao=links-confirmar (POST)  a Central confirma o que já gravou (as respostas saem daqui)
+//     O cliente abre /api/link.php?t=TOKEN (funciona com o computador da Central desligado).
+//
 //  Configuração em central-config.php (baixe pronto na Central: Integrações → Portal).
 //  Não altera nenhuma tabela existente; cria só central_sso_nonces e central_sso_saidas.
 // ══════════════════════════════════════════════════════════════════
@@ -42,8 +49,8 @@ function cc_tabelas($db, $MY) {
     $db->exec("CREATE TABLE IF NOT EXISTS central_sso_saidas (email VARCHAR(160) NOT NULL PRIMARY KEY, em INT NOT NULL)$cs");
 }
 
-// ══════════════ 1. FINANCEIRO PARA A CENTRAL ══════════════
-if (isset($_GET['recurso'])) {
+/** Só a Central (token do central-config.php). */
+function cc_exigir_token() {
     $esperado = cc_const('CENTRAL_TOKEN');
     $h = $_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
     if ($h === '' && function_exists('getallheaders')) {
@@ -51,6 +58,11 @@ if (isset($_GET['recurso'])) {
     }
     $recebido = stripos($h, 'Bearer ') === 0 ? trim(substr($h, 7)) : '';
     if ($esperado === '' || !hash_equals($esperado, $recebido)) cc_json(['error' => 'Não autorizado'], 401);
+}
+
+// ══════════════ 1. FINANCEIRO PARA A CENTRAL ══════════════
+if (isset($_GET['recurso'])) {
+    cc_exigir_token();
 
     $sistema = $_GET['sistema'] ?? 'portal';
     $recurso = $_GET['recurso'];
@@ -259,6 +271,44 @@ if ($acao === 'sair' && $method === 'POST') {
     $veioDaCentral = !empty($_SESSION['central_sso']);
     $u = cc_central_url();
     cc_json(['ok' => true, 'sair' => ($veioDaCentral && $u) ? $u . '/sair' : null]);
+}
+
+// ══════════════ 3. LINKS PÚBLICOS (proposta, contrato, pesquisa) ══════════════
+require_once __DIR__ . '/central-links.php';
+if (in_array($acao, ['links-publicar', 'links-remover', 'links-respostas', 'links-confirmar'], true)) {
+    cc_exigir_token();
+    cl_tabelas($db, $MY);
+    if ($acao === 'links-respostas' && $method === 'GET') {
+        $out = [];
+        foreach ($db->query("SELECT id, token, tipo, dados, arquivo, ip, criado FROM central_respostas ORDER BY id LIMIT 50")->fetchAll() as $r) {
+            $out[] = ['id' => (int)$r['id'], 'token' => $r['token'], 'tipo' => $r['tipo'], 'dados' => json_decode((string)$r['dados'], true) ?: new stdClass(),
+                      'arquivo' => $r['arquivo'] ?: null, 'ip' => $r['ip'], 'criado' => gmdate('Y-m-d\TH:i:s\Z', (int)$r['criado'])];
+        }
+        cc_json(['data' => $out]);
+    }
+    if ($method !== 'POST') cc_json(['error' => 'Use POST'], 405);
+    $in = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
+    if ($acao === 'links-publicar') {
+        $n = 0;
+        foreach ((array)($in['itens'] ?? []) as $it) {
+            $t = (string)($it['token'] ?? '');
+            if (!cl_token_ok($t) || !in_array($it['tipo'] ?? '', ['proposta', 'nps'], true)) continue;
+            cl_gravar_link($db, $t, $it['tipo'], json_encode($it['dados'] ?? new stdClass(), JSON_UNESCAPED_UNICODE),
+                array_key_exists('pdf', $it) ? ($it['pdf'] === null ? '' : (string)$it['pdf']) : null);
+            $n++;
+        }
+        cc_json(['ok' => true, 'publicados' => $n]);
+    }
+    if ($acao === 'links-remover') {
+        $st = $db->prepare("DELETE FROM central_links WHERE token = ?");
+        foreach ((array)($in['tokens'] ?? []) as $t) if (cl_token_ok((string)$t)) $st->execute([(string)$t]);
+        cc_json(['ok' => true]);
+    }
+    if ($acao === 'links-confirmar') {
+        $st = $db->prepare("DELETE FROM central_respostas WHERE id = ?");
+        foreach ((array)($in['ids'] ?? []) as $id) $st->execute([(int)$id]);
+        cc_json(['ok' => true]);
+    }
 }
 
 cc_json(['error' => 'Ação inválida'], 400);

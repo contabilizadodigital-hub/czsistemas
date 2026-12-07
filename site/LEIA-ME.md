@@ -6,6 +6,7 @@ Estes arquivos ligam os dois à Central sem mudar nenhuma tabela existente:
 | Arquivo | O que faz |
 |---|---|
 | `api/central.php` | **Novo.** Entrega à Central (somente leitura, com token) os clientes, honorários (`mensalidades`) e despesas do escritório (`despesas_escritorio`) como **Portal**, e os assinantes e cobranças (`fin_usuarios`, `fin_cobrancas`) como **Minhas Finanças**. Também faz o login unificado no painel administrativo. **Nunca lê `fin_dados`**: as finanças pessoais criptografadas não saem do site. |
+| `api/link.php` e `api/central-links.php` | **Novos.** Páginas que o cliente abre pelos links da Central: proposta (aceitar/recusar), contrato pelo gov.br (baixar e devolver assinado) e pesquisa de satisfação. Funcionam com o computador da Central desligado; as respostas ficam guardadas até a Central buscar e depois são apagadas do site. Criam só as tabelas `central_links` e `central_respostas`. |
 | `api/central-guard.php` | **Novo.** Saída única: quem entrou no admin pela Central é deslogado quando sai da Central ou é bloqueado lá. |
 | `api/central-config.php` | **Gerado pela Central**, com o token e o segredo. Não vai para o repositório. |
 | `.htaccess` | Seu arquivo + 4 linhas no topo para o token chegar ao PHP (a HostGator/LiteSpeed remove o cabeçalho `Authorization`). |
@@ -17,7 +18,7 @@ Estes arquivos ligam os dois à Central sem mudar nenhuma tabela existente:
 1. Na Central, entre como administrador e vá em **Integrações → Site do escritório**. Confira o endereço (`https://contabilizadodigital.com`) e clique em **Conectar site**.
 2. Clique em **Baixar central-config.php**.
 3. No Gerenciador de Arquivos da HostGator (`public_html`):
-   - envie `api/central.php`, `api/central-guard.php` e o `central-config.php` baixado para a pasta `api/`;
+   - envie `api/central.php`, `api/central-links.php`, `api/link.php`, `api/central-guard.php` e o `central-config.php` baixado para a pasta `api/`;
    - no **final** do `api/config.php`, acrescente a linha:
      ```php
      @include_once __DIR__ . '/central-guard.php';

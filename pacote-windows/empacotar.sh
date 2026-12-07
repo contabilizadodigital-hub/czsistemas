@@ -61,5 +61,5 @@ rm -f "$PKG/subir-no-site/api/central-config.php"
 
 echo "==> zips"
 ( cd "$SAIDA" && zip -qr -9 "Central-do-Escritorio-Windows.zip" "Central do Escritorio" )
-( cd site && zip -qr -9 "$SAIDA/subir-no-site.zip" api/central.php api/central-guard.php api/central-config.exemplo.php .htaccess admin.html LEIA-ME.md painel -x painel/config.php )
+( cd site && zip -qr -9 "$SAIDA/subir-no-site.zip" api/central.php api/central-links.php api/link.php api/central-guard.php api/central-config.exemplo.php .htaccess admin.html LEIA-ME.md painel -x painel/config.php )
 ls -lh "$SAIDA"/*.zip
