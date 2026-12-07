@@ -16,6 +16,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { abrirBanco } from "../src/lib/db.ts";
+import { aplicarRestauracaoPendente } from "../src/lib/backup.ts";
 
 const raiz = path.resolve(path.dirname(process.argv[1]), "..");
 const app = path.join(raiz, "app");
@@ -107,6 +108,13 @@ async function principal() {
     abrirNavegador(urlCentral);
     setTimeout(() => process.exit(0), 1500);
     return;
+  }
+
+  // Backup restaurado em Configurações › Backup: troca os arquivos agora, com tudo fechado
+  const restaurado = aplicarRestauracaoPendente(dados, databasePath);
+  if (restaurado) {
+    escrever(`Backup restaurado: ${restaurado}. Os arquivos anteriores ficaram em dados\\antes-da-restauracao-...`);
+    Object.assign(cfg, lerConfig());
   }
 
   // Liga o ZapFlow na Central (API, endereço e login unificado)

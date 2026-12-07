@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { semearAdmin } from "./usuarios.ts";
+import { aplicarRestauracaoPendente } from "./backup.ts";
 import { garantirTabela } from "./config.ts";
 import { prepararObrigacoes } from "./obrigacoes.ts";
 import { prepararExtrato } from "./conciliacao.ts";
@@ -232,7 +233,11 @@ const g = globalThis as unknown as { __centralDb?: DatabaseSync };
 
 export function getDb(): DatabaseSync {
   if (!g.__centralDb) {
-    g.__centralDb = abrir(process.env.DATABASE_PATH || path.join(process.cwd(), "data", "central.db"));
+    const arquivo = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "central.db");
+    // restauração de backup preparada em Configurações › Backup: aplica antes de abrir o banco
+    const restaurado = aplicarRestauracaoPendente(path.dirname(path.resolve(arquivo)), path.resolve(arquivo));
+    if (restaurado) console.log(`[central] backup restaurado: ${restaurado}`);
+    g.__centralDb = abrir(arquivo);
   }
   return g.__centralDb;
 }
