@@ -9,6 +9,7 @@ import {
   descartarContratoRecebido, gerarContrato, gerarContratoGovbr, gravarAssinatura, guardarTokenAssinatura, lerAssinatura, linkContratoAssinado,
   proposta, provedorAssinatura, removerTokenAssinatura, type Ciclo,
 } from "@/lib/propostas";
+import { buscarERegistrar, canalDoSite, publicarPropostas } from "@/lib/links-publicos";
 import { auditar } from "@/lib/usuarios";
 import { hoje, paraCentavos } from "@/lib/util";
 
@@ -32,6 +33,15 @@ function provedor() {
   return { db, prov, ambiente: lerAssinatura(db).ambiente };
 }
 
+/** Atualiza a proposta no site (se conectado). Devolve um aviso curto quando não deu. */
+async function noSite(id: number): Promise<string> {
+  const db = getDb();
+  const canal = canalDoSite(db);
+  if (!canal) return "";
+  try { await publicarPropostas(db, canal, [id], hoje()); return ""; }
+  catch (e) { return ` Atenção: o site não foi atualizado (${(e as Error).message}). Use "Publicar no site" na proposta.`; }
+}
+
 /* ---------------- propostas ---------------- */
 
 export async function criarPropostaAcao(f: FormData) {
@@ -47,7 +57,7 @@ export async function criarPropostaAcao(f: FormData) {
     }, u.nome));
     auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `criada #${id}` });
   } catch (e) { voltar(`${PROPOSTAS}?nova=1`, `Erro: ${(e as Error).message}`); }
-  voltar(`${PROPOSTAS}?p=${id}`, "Proposta criada. Confira a mensagem e mande o link.");
+  voltar(`${PROPOSTAS}?p=${id}`, "Proposta criada. Confira a mensagem e mande o link." + await noSite(id));
 }
 
 export async function cancelarPropostaAcao(f: FormData) {
@@ -56,7 +66,7 @@ export async function cancelarPropostaAcao(f: FormData) {
   const id = Number(txt(f, "id"));
   try { cancelarProposta(db, id); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
   auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `cancelada #${id}` });
-  voltar(PROPOSTAS, "Proposta cancelada. O link deixa de aceitar.");
+  voltar(PROPOSTAS, "Proposta cancelada. O link deixa de aceitar." + await noSite(id));
 }
 
 export async function converterPropostaAcao(f: FormData) {
@@ -69,7 +79,7 @@ export async function converterPropostaAcao(f: FormData) {
     cliente = r.clienteId;
     auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `convertida #${id} → cliente ${cliente}${r.novoCliente ? " (novo)" : " (existente)"}` });
   } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
-  voltar(`/clientes?id=${cliente}`, "Cliente, assinatura e boas-vindas criados.");
+  voltar(`/clientes?id=${cliente}`, "Cliente, assinatura e boas-vindas criados." + await noSite(id));
 }
 
 /* ---------------- contrato pelo gov.br (gratuito) ---------------- */
@@ -81,7 +91,7 @@ export async function gerarContratoAcao(f: FormData) {
     const db = getDb();
     try { gerarContratoGovbr(db, id); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
     auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `PDF gerado para assinatura gov.br, proposta #${id}` });
-    voltar(`${PROPOSTAS}?p=${id}`, "Contrato gerado. Confira a mensagem e mande o link: o cliente baixa, assina no gov.br e devolve pelo mesmo link.");
+    voltar(`${PROPOSTAS}?p=${id}`, "Contrato gerado. Confira a mensagem e mande o link: o cliente baixa, assina no gov.br e devolve pelo mesmo link." + await noSite(id));
   }
   try {
     const { db, prov, ambiente } = provedor();
@@ -113,7 +123,7 @@ export async function confirmarAssinaturaAcao(f: FormData) {
   if (txt(f, "conferi") !== "sim") voltar(`${PROPOSTAS}?p=${id}`, "Erro: marque que conferiu a assinatura no validar.iti.gov.br.");
   try { confirmarAssinaturaGovbr(db, id, u.nome); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
   auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `assinatura gov.br conferida, proposta #${id}` });
-  voltar(`${PROPOSTAS}?p=${id}`, "Contrato assinado. Já dá para criar o cliente.");
+  voltar(`${PROPOSTAS}?p=${id}`, "Contrato assinado. Já dá para criar o cliente." + await noSite(id));
 }
 
 export async function descartarContratoAcao(f: FormData) {
@@ -122,7 +132,34 @@ export async function descartarContratoAcao(f: FormData) {
   const id = Number(txt(f, "id"));
   try { descartarContratoRecebido(db, id); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
   auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `arquivo assinado descartado, proposta #${id}` });
-  voltar(`${PROPOSTAS}?p=${id}`, "Arquivo descartado. O cliente pode enviar de novo pelo mesmo link.");
+  voltar(`${PROPOSTAS}?p=${id}`, "Arquivo descartado. O cliente pode enviar de novo pelo mesmo link." + await noSite(id));
+}
+
+/** Publica de novo no site (quando a publicação automática falhou ou o site foi conectado depois). */
+export async function publicarPropostaAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const id = Number(txt(f, "id"));
+  const db = getDb();
+  const canal = canalDoSite(db);
+  if (!canal) voltar(`${PROPOSTAS}?p=${id}`, "Erro: conecte o site em Integrações primeiro.");
+  try { await publicarPropostas(db, canal, [id], hoje()); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `publicada no site #${id}` });
+  voltar(`${PROPOSTAS}?p=${id}`, "Link publicado no site.");
+}
+
+/** Busca no site o que os clientes responderam (aceites, recusas e contratos assinados). */
+export async function buscarRespostasAcao() {
+  const u = await exigirPermissao("financeiro.ver");
+  const db = getDb();
+  const canal = canalDoSite(db);
+  if (!canal) voltar(PROPOSTAS, "Erro: conecte o site em Integrações primeiro.");
+  let msg = "";
+  try {
+    const r = await buscarERegistrar(db, canal, hoje());
+    msg = r.aplicadas || r.erros.length ? `${r.aplicadas} resposta(s) nova(s) do site.${r.erros.length ? ` ${r.erros.length} não aplicada(s): ${r.erros.slice(0, 2).join(" · ")}` : ""}` : "Nenhuma resposta nova no site.";
+    auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `respostas do site: ${r.aplicadas}` });
+  } catch (e) { msg = `Erro: ${(e as Error).message}`; }
+  voltar(PROPOSTAS, msg);
 }
 
 /* ---------------- contrato na ZapSign (opcional, pago) ---------------- */
@@ -134,7 +171,7 @@ export async function cancelarContratoAcao(f: FormData) {
     const db = getDb();
     try { cancelarContratoGovbr(db, id); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
     auditar(db, "contrato_assinatura", { usuarioId: u.id, email: u.email, detalhe: `contrato gov.br cancelado, proposta #${id}` });
-    voltar(`${PROPOSTAS}?p=${id}`, "Contrato cancelado. O link deixa de aceitar o envio; a proposta continua aceita.");
+    voltar(`${PROPOSTAS}?p=${id}`, "Contrato cancelado. O link deixa de aceitar o envio; a proposta continua aceita." + await noSite(id));
   }
   try {
     const { db, prov, ambiente } = provedor();
