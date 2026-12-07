@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { BotaoConfirmar } from "@/components/acoes";
-import path from "node:path";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { exigirLogin } from "@/lib/auth";
@@ -14,6 +13,8 @@ import { BarraSalvar, CampoChips } from "@/components/campos";
 import { SecaoFiscal } from "./fiscal";
 import { SecaoInter } from "./inter";
 import { SecaoAssinatura } from "./assinatura";
+import { SecaoBackup } from "./backup";
+import { situacaoBackup } from "@/lib/backup";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
     ["Chave da API do Portal", temChave, temChave ? (chaveDoEnv ? "vinda do .env" : "gerada aqui") : "não gerada"],
     ["Administradores ativos", Number(usuarios.adm) > 0, `${usuarios.adm ?? 0} administrador(es), ${usuarios.a ?? 0} usuário(s) ativo(s)`],
     ["Sincronização automática", c.sync_intervalo_min > 0, c.sync_intervalo_min > 0 ? `a cada ${c.sync_intervalo_min} min` : "desligada"],
+    ["Backup", !situacaoBackup(db).alerta, situacaoBackup(db).alerta ?? "em dia"],
     ["Erros de integração (24h)", ultErro.length === 0, ultErro.length ? `${ultErro[0].nome ?? "—"}: ${ultErro[0].mensagem}` : "nenhum"],
   ];
 
@@ -197,13 +199,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         </div>
       </Secao>
 
-      <Secao id="backup" titulo="Backup" desc="Cópia completa do banco da Central: usuários, clientes, faturas, despesas e configurações.">
-        <a className="btn" href="/configuracoes/backup">Baixar backup agora</a>
-        <p className="muted" style={{ margin: "10px 0 0" }}>
-          Banco em uso: <code>{path.resolve(process.env.DATABASE_PATH || "data/central.db")}</code>.
-          No programa para Windows, faça também cópia da pasta <code>dados</code> inteira (inclui o ZapFlow e o WhatsApp).
-        </p>
-      </Secao>
+      <SecaoBackup db={db} />
 
       <Secao id="diagnostico" titulo="Diagnóstico">
         <div className="tabela"><table><tbody>

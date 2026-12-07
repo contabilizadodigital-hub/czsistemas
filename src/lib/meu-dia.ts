@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { lerConfig } from "./config.ts";
+import { situacaoBackup } from "./backup.ts";
 import { listaDoMes } from "./documentos.ts";
 import { dataBR } from "./util.ts";
 import { diasAte, listaVencimentos, TIPOS_VENCIMENTO } from "./vencimentos.ts";
@@ -46,6 +47,12 @@ export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
     itens.push({ grupo: "Vencimentos", chave: `ven-${v.chave}`, href: v.href, nome: `${v.cliente ?? "Escritório"} · ${TIPOS_VENCIMENTO[v.tipo]}`,
       motivo: `${v.descricao} · ${v.dias < 0 ? `venceu há ${-v.dias} dia(s)` : v.dias === 0 ? "vence hoje" : `vence em ${v.dias} dia(s)`}`,
       valor: dataBR(v.vence_em), impacto: 0, urgencia: v.dias, acao: v.origem === "cadastro" ? "Renovar" : "Atualizar", tom: v.dias <= 7 ? "neg" : undefined });
+  }
+  // backup: mais de 2 dias sem backup, a última tentativa falhou, ou o automático está desligado
+  const bk = situacaoBackup(db);
+  if (bk.alerta) {
+    itens.push({ grupo: "Backup", chave: "backup", href: "/configuracoes#backup", nome: "Backup da Central", motivo: bk.alerta,
+      valor: "", impacto: 0, urgencia: -1, acao: "Resolver", tom: "neg" });
   }
   return itens;
 }
