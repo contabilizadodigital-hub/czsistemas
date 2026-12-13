@@ -109,7 +109,7 @@ const lastAuto = new Map(); // contactId -> timestamp da última automática de 
 /**
  * @param {{ phone: string, name?: string, text: string, waId?: string, send: (text: string) => Promise<any> }} input
  */
-export async function handleInboundMessage({ phone, name, text, waId, send }) {
+export async function handleInboundMessage({ phone, name, text, waId, meta, send }) {
   const clean = String(phone || '').replace(/\D/g, '');
   const body = String(text || '').trim();
   if (!clean || !body) return null;
@@ -129,7 +129,7 @@ export async function handleInboundMessage({ phone, name, text, waId, send }) {
 
   db.prepare(
     "INSERT INTO messages (id, contact_id, sender, agent_name, body, meta_json, created_at) VALUES (?, ?, 'client', NULL, ?, ?, ?)"
-  ).run(uid('msg'), contact.id, body, JSON.stringify(waId ? { waId } : {}), now);
+  ).run(uid('msg'), contact.id, body, JSON.stringify({ ...(waId ? { waId } : {}), ...(meta && typeof meta === 'object' ? meta : {}) }), now);
 
   const rule = pickRuleReply({ text: body, name: contact.name, isNew, lastAutoAt: lastAuto.get(contact.id) });
   if (rule) {

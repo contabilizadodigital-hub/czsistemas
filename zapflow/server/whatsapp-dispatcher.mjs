@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { getSetting } from './db.mjs';
 import { getDecryptedConnectionConfig } from './garimpo-system.mjs';
 import { sendWhatsAppText as sendBaileysText, sendWhatsAppDocument as sendBaileysDocument, getWhatsAppStatus } from './baileys.mjs';
+import { enviarMeta, verificarStatus, statusEmCache, assinaturaValida, processarWebhook } from './meta-cloud.mjs';
 
 function cleanDigits(phone) {
   return String(phone || '').replace(/\D/g, '');
@@ -16,7 +17,7 @@ export function getActiveWhatsAppProvider() {
   return 'baileys';
 }
 
-export async function sendWhatsAppTextUnified(phone, text) {
+export async function sendWhatsAppTextUnified(phone, text, opcoes = {}) {
   const digits = cleanDigits(phone);
   if (!digits || !text) return { sent: false, reason: 'Telefone ou mensagem vazios.' };
 
@@ -24,37 +25,7 @@ export async function sendWhatsAppTextUnified(phone, text) {
 
   if (provider === 'meta') {
     const cfg = getDecryptedConnectionConfig('whatsapp', 'meta');
-    if (!cfg.phoneNumberId || !cfg.token) {
-      return { sent: false, provider: 'meta', reason: 'API Oficial da Meta não configurada (Phone Number ID ou Token ausente).' };
-    }
-    try {
-      const resp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.phoneNumberId)}/messages`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${cfg.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          recipient_type: 'individual',
-          to: digits,
-          type: 'text',
-          text: { preview_url: false, body: String(text) },
-        }),
-        signal: AbortSignal.timeout(12000),
-      });
-      const json = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        return {
-          sent: false,
-          provider: 'meta',
-          reason: json?.error?.message || `Meta Cloud API HTTP ${resp.status}`,
-        };
-      }
-      return { sent: true, provider: 'meta', official: true, messageId: json?.messages?.[0]?.id || null };
-    } catch (err) {
-      return { sent: false, provider: 'meta', reason: err?.message || 'Erro de rede na Meta Cloud API.' };
-    }
+    return enviarMeta(cfg, { telefone: digits, texto: String(text), tipo: opcoes.tipo || 'geral', dados: opcoes.dados || {} });
   }
 
   if (provider === 'evolution') {
@@ -153,13 +124,20 @@ export async function sendWhatsAppTextUnified(phone, text) {
 }
 
 /**
- * Envia um documento (PDF) com legenda. Por enquanto só pelo WhatsApp conectado por QR (Baileys),
- * o único provedor cujo formato de envio de arquivo está conferido no código (tipos do Baileys).
+ * Envia um documento (PDF) com legenda: pela API oficial da Meta (upload + document, ou modelo com cabeçalho de
+ * documento fora da janela de 24 h) ou pelo WhatsApp conectado por QR (Baileys).
  */
 export async function sendWhatsAppDocumentUnified(phone, buffer, opcoes = {}) {
   const provider = getActiveWhatsAppProvider();
+  if (provider === 'meta') {
+    const cfg = getDecryptedConnectionConfig('whatsapp', 'meta');
+    return enviarMeta(cfg, {
+      telefone: cleanDigits(phone), texto: opcoes.caption || '', tipo: opcoes.tipo || 'geral', dados: opcoes.dados || {},
+      documento: { buffer, nome: opcoes.fileName || 'documento.pdf', mimetype: opcoes.mimetype || 'application/pdf' },
+    });
+  }
   if (provider !== 'baileys') {
-    return { sent: false, provider, reason: 'Envio de arquivo pela Central só funciona com o WhatsApp conectado por QR Code no ZapFlow.' };
+    return { sent: false, provider, reason: 'Envio de arquivo pela Central só funciona com a API oficial da Meta ou com o WhatsApp conectado por QR Code.' };
   }
   const res = await sendBaileysDocument(phone, buffer, opcoes);
   return { ...res, sent: !!res.sentViaWhatsApp, provider: 'baileys', official: false };
@@ -170,13 +148,17 @@ export function getWhatsAppStatusUnified() {
   const activeProvider = getActiveWhatsAppProvider();
   if (activeProvider === 'meta') {
     const cfg = getDecryptedConnectionConfig('whatsapp', 'meta');
-    const configured = Boolean(cfg.phoneNumberId && cfg.token);
+    const st = statusEmCache();
+    // status de verdade vem de GET /{phone_number_id}; reconsulta a cada 5 min em segundo plano
+    if (!st || Date.now() - Date.parse(st.em) > 5 * 60 * 1000) verificarStatus(cfg).catch(() => {});
+    const conectado = st?.estado === 'conectado';
     return {
       ...base,
       activeProvider: 'meta',
       official: true,
-      status: configured ? 'connected' : 'disconnected',
-      connectedUser: configured ? { id: cfg.phoneNumberId, name: `Meta Cloud API (${cfg.phoneNumberId})` } : null,
+      status: conectado ? 'connected' : 'disconnected',
+      metaStatus: st || { estado: 'verificando', texto: 'Verificando a conexão com a Meta…' },
+      connectedUser: conectado ? { id: cfg.phoneNumberId, name: st.nome || st.numero || 'API oficial da Meta' } : null,
     };
   }
   return {
@@ -199,36 +181,16 @@ export function registerWhatsAppWebhookRoutes(app, { onIncomingMessage }) {
     return res.status(403).json({ error: 'Verify token inválido para o webhook da Meta.' });
   });
 
-  // Official Meta Cloud API Webhook Receiver (+ generic JSON webhook for Evolution/Z-API/WAHA)
+  // Webhook da Meta (e genérico para Evolution/Z-API/WAHA). Com App Secret salvo, a assinatura é obrigatória.
   app.post('/api/whatsapp/webhook', async (req, res) => {
     try {
       const cfg = getDecryptedConnectionConfig('whatsapp', 'meta');
-      const sig = req.headers['x-hub-signature-256'];
-      if (cfg.appSecret && sig && req.body) {
-        const expected = 'sha256=' + crypto.createHmac('sha256', cfg.appSecret).update(req.rawBody || Buffer.from(JSON.stringify(req.body))).digest('hex');
-        if (String(sig).length !== expected.length || !crypto.timingSafeEqual(Buffer.from(String(sig)), Buffer.from(expected))) {
+      const body = req.body || {};
+      if (Array.isArray(body.entry)) {
+        if (cfg.appSecret && !assinaturaValida(cfg.appSecret, req.rawBody || Buffer.from(JSON.stringify(body)), req.headers['x-hub-signature-256'])) {
           return res.status(401).json({ error: 'Assinatura X-Hub-Signature-256 inválida.' });
         }
-      }
-
-      const body = req.body || {};
-      // 1) Official Meta Cloud API payload
-      if (Array.isArray(body.entry)) {
-        for (const entry of body.entry) {
-          for (const change of entry.changes || []) {
-            const val = change.value || {};
-            const contacts = val.contacts || [];
-            for (const msg of val.messages || []) {
-              const from = cleanDigits(msg.from);
-              const text = msg.text?.body || msg.button?.text || msg.interactive?.button_reply?.title || '';
-              if (!from || !text) continue;
-              const contactName = contacts.find((c) => cleanDigits(c.wa_id) === from)?.profile?.name || from;
-              if (typeof onIncomingMessage === 'function') {
-                await onIncomingMessage({ phone: from, name: contactName, text, provider: 'meta' });
-              }
-            }
-          }
-        }
+        await processarWebhook(body, { cfg, aoReceber: onIncomingMessage });
         return res.status(200).json({ ok: true, provider: 'meta' });
       }
 
