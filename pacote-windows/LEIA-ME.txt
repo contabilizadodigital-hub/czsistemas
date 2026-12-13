@@ -38,8 +38,10 @@ ANOTE A SENHA DO BACKUP: sem ela o arquivo não abre.
 Restaurar: Configurações > Backup > Restaurar um backup... e depois feche e abra o programa.
 
 ATUALIZAR PARA UMA VERSÃO NOVA
-Feche a janela, substitua as pastas "app" e "node" e o arquivo .exe pelos da versão nova.
-Não apague a pasta "dados".
+Use o Atualizacao-Central-do-Escritorio.zip (não traz a pasta "dados").
+Feche a janela, extraia o zip por cima da pasta instalada (substitui "app", "node"
+e o .exe) e abra de novo. A pasta "dados" (banco, ZapFlow, conexão do WhatsApp,
+modelos da Meta, chaves) não é tocada.
 
 ACESSAR DE OUTROS COMPUTADORES DA REDE (opcional)
 Abra dados\config.env no Bloco de Notas e troque:
