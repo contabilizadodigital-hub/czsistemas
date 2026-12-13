@@ -36,7 +36,7 @@ export interface CanalLinks {
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-/** O site do escritório (api/central.php), com o mesmo token da sincronização. */
+/** O site do escritório (api/central-links-api.php, arquivo próprio), com o mesmo token da sincronização. */
 export class SiteLinks implements CanalLinks {
   readonly api: string;
   readonly token: string;
@@ -52,7 +52,9 @@ export class SiteLinks implements CanalLinks {
       signal: AbortSignal.timeout(30_000),
     });
     if (res.status === 401) throw new Error("O site recusou o token. Baixe de novo o central-config.php em Integrações e envie para a pasta api/ do site.");
-    if (res.status === 400) throw new Error("O site está com a versão antiga do central.php. Envie os arquivos novos da pasta subir-no-site.");
+    if (res.status === 503) throw new Error("Falta o central-config.php na pasta api/ do site. Baixe em Integrações e envie.");
+    if (res.status === 404) throw new Error("Falta o api/central-links-api.php no site. Envie os arquivos do subir-no-site.zip.");
+    if (res.status === 400) throw new Error("O site não reconheceu a ação. Envie de novo o api/central-links-api.php do subir-no-site.zip.");
     if (!res.ok) throw new Error(`O site respondeu ${res.status}.`);
     return res.json();
   }
@@ -71,11 +73,11 @@ export class SiteLinks implements CanalLinks {
   async confirmar(ids: number[]) { if (ids.length) await this.chamar("links-confirmar", { ids }); }
 }
 
-/** Endereço do site e do central.php, a partir da conexão do Portal (Integrações › Conectar site). */
+/** Endereço do site e da API dos links, a partir da conexão do Portal (Integrações › Conectar site). */
 export function siteConectado(db: DB): { site: string; api: string; token: string } | null {
   const r = db.prepare(`SELECT api_url, api_token FROM sistemas WHERE slug = 'portal'`).get() as { api_url: string | null; api_token: string | null } | undefined;
   const m = r?.api_url && r.api_token ? /^(https?:\/\/[^?#]+?)\/api\/central\.php/.exec(r.api_url) : null;
-  return m ? { site: m[1], api: `${m[1]}/api/central.php`, token: r!.api_token! } : null;
+  return m ? { site: m[1], api: `${m[1]}/api/central-links-api.php`, token: r!.api_token! } : null;
 }
 
 export function canalDoSite(db: DB, fetcher?: Fetcher): CanalLinks | null {
