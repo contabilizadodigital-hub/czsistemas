@@ -1,3 +1,4 @@
+import { registerMetaRoutes, iniciarFila } from './meta-routes.mjs';
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -108,7 +109,7 @@ registerDocTemplateRoutes(app, { callBYOK });
 // --- Financeiro 3.0 (Núcleo Unificado, Contratos, Projetos, Telemetria IA & Conciliação) ---
 registerFinanceV3Routes(app);
 registerCentralBridgeRoutes(app, {
-  enviar: (tel, texto) => sendWhatsAppText(tel, texto),
+  enviar: (tel, texto, opcoes) => sendWhatsAppText(tel, texto, opcoes),
   enviarArquivo: (tel, buf, opcoes) => sendWhatsAppDocumentUnified(tel, buf, opcoes),
 });
 
@@ -354,10 +355,11 @@ app.get('/api/whatsapp/status', (_req, res) => res.json(getWhatsAppStatus()));
 app.post('/api/whatsapp/connect', async (_req, res) => res.json(await connectWhatsApp()));
 app.post('/api/whatsapp/disconnect', async (req, res) => res.json(await disconnectWhatsApp(Boolean(req.body?.wipe))));
 
-registerWhatsAppWebhookRoutes(app, {
-  onIncomingMessage: ({ phone, name, text }) =>
-    handleInboundMessage({ phone, name, text, send: (reply) => sendWhatsAppText(phone, reply) }),
-});
+const aoReceberWhatsApp = ({ phone, name, text, meta }) =>
+  handleInboundMessage({ phone, name, text, meta, send: (reply) => sendWhatsAppText(phone, reply) });
+registerWhatsAppWebhookRoutes(app, { onIncomingMessage: aoReceberWhatsApp });
+registerMetaRoutes(app, { aoReceber: aoReceberWhatsApp });
+iniciarFila(aoReceberWhatsApp);
 
 // --- Resposta automática por regras ---
 app.get('/api/settings/auto-reply', (_req, res) => res.json(getAutoReplyConfig()));

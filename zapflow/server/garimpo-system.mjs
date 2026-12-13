@@ -81,12 +81,16 @@ export const CONNECTION_GROUPS = [
         badge: 'Oficial Meta · Sem risco de ban',
         ondePegar: { texto: 'Meta for Developers → WhatsApp → Configuração da API', link: 'https://developers.facebook.com/apps' },
         campos: [
-          { id: 'phoneNumberId', rotulo: 'Phone Number ID', exemplo: '123456789012345' },
+          { id: 'appId', rotulo: 'App ID (Meta for Developers)', opcional: true, exemplo: '236484624622562', dica: 'Para o botão "Conectar WhatsApp (oficial)".' },
+          { id: 'configId', rotulo: 'Configuration ID do Cadastro incorporado', opcional: true, dica: 'Login do Facebook para Empresas → Configurações.' },
+          { id: 'appSecret', rotulo: 'App Secret', secreto: true, opcional: true, dica: 'Troca o código do cadastro por token e confere a assinatura do webhook. Digite aqui; não envie por e-mail.' },
+          { id: 'cadastroUrl', rotulo: 'Página de cadastro no site (https)', tipo: 'url', opcional: true, exemplo: 'https://seusite.com.br/whatsapp-cadastro/' },
+          { id: 'filaUrl', rotulo: 'Webhook no site (fila)', tipo: 'url', opcional: true, exemplo: 'https://seusite.com.br/api/whatsapp-webhook.php', dica: 'A Meta entrega no site; o ZapFlow busca aqui. Nada do ZapFlow fica exposto.' },
+          { id: 'filaToken', rotulo: 'Token da fila do site', secreto: true, opcional: true, dica: 'Gerado no botão "Baixar zapflow-config.php".' },
+          { id: 'phoneNumberId', rotulo: 'Phone Number ID', opcional: true, exemplo: '123456789012345', dica: 'Preenchido pelo cadastro; ou digite para a conexão manual.' },
           { id: 'wabaId', rotulo: 'WhatsApp Business Account ID (WABA)', opcional: true, exemplo: '987654321098765' },
-          { id: 'token', rotulo: 'Token de acesso permanente (System User)', secreto: true },
-          { id: 'verifyToken', rotulo: 'Verify Token do webhook', dica: 'Qualquer senha/texto; cadastre o mesmo no Webhook da Meta em /api/whatsapp/webhook.' },
-          { id: 'appSecret', rotulo: 'App Secret (validação HMAC)', secreto: true, opcional: true },
-          { id: 'template', rotulo: 'Template padrão para 1ª mensagem', opcional: true, exemplo: 'hello_world' },
+          { id: 'token', rotulo: 'Token de acesso', secreto: true, opcional: true, dica: 'Preenchido pelo cadastro; ou cole um token de usuário do sistema (conexão manual).' },
+          { id: 'verifyToken', rotulo: 'Verify Token do webhook', opcional: true, dica: 'O mesmo cadastrado no Webhook do app na Meta.' },
         ],
       },
       {
@@ -667,6 +671,30 @@ function writeConnectionsStore(store) {
   setSetting('garimpo_connections', store);
 }
 
+/**
+ * Backend-only: grava campos de um provedor (cifra os secretos) e, se ativar, deixa-o como conexão ativa.
+ * Usado pelo Cadastro incorporado da Meta para guardar token, WABA e número sem passar pela tela.
+ */
+export function salvarCamposConexao(groupId, providerId, campos, { ativar = false } = {}) {
+  const g = CONNECTION_GROUPS.find((x) => x.id === groupId);
+  const p = g?.provedores?.find((x) => x.id === providerId);
+  if (!p) throw new Error('Provedor não encontrado.');
+  const store = readConnectionsStore();
+  if (!store.providers) store.providers = {};
+  if (!store.active) store.active = {};
+  if (!store.providers[groupId]) store.providers[groupId] = {};
+  const atual = { ...(store.providers[groupId][providerId] || {}) };
+  for (const [k, v] of Object.entries(campos || {})) {
+    const c = p.campos.find((x) => x.id === k);
+    if (!c || v === undefined || v === null) continue;
+    const limpo = String(v).trim();
+    atual[k] = c.secreto ? encryptSecret(limpo) : limpo;
+  }
+  store.providers[groupId][providerId] = atual;
+  if (ativar) store.active[groupId] = providerId;
+  writeConnectionsStore(store);
+}
+
 /** Backend-only: lê configuração descriptografada de um provedor de conexão. Jamais enviar ao frontend. */
 export function getDecryptedConnectionConfig(groupId, providerId) {
   const store = readConnectionsStore();
@@ -944,6 +972,11 @@ export function registerSystemRoutes(app, deps) {
         const wa = deps.getWhatsAppStatus();
         if (wa.status === 'connected') return res.json({ ok: true, message: `Conectado como ${wa.connectedUser?.name || 'WhatsApp'}.` });
         return res.json({ ok: false, error: 'WhatsApp Baileys desconectado. Gere o QR Code para parear.' });
+      }
+      if (groupId === 'whatsapp' && providerId === 'meta') {
+        const { verificarStatus } = await import('./meta-cloud.mjs');
+        const st = await verificarStatus(getDecryptedConnectionConfig('whatsapp', 'meta'));
+        return res.json(st.estado === 'conectado' ? { ok: true, message: st.texto } : { ok: false, error: st.texto });
       }
       if (groupId === 'ia') {
         const { testConsultAiConnection } = await import('./ai.mjs');
