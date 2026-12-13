@@ -163,3 +163,20 @@ Se aparecer "O site recusou o token": baixe de novo o `central-config.php` e env
 - [ ] Análises › DRE: a retirada aparece fora das despesas, com "Resultado operacional" e "Resultado após retirada".
 - [ ] Análises › Projeção: a linha Retirada mostra o pró-labore; Despesas não o repete.
 - [ ] Configurações › Retirada mensal planejada preenchida também → aviso "Retirada informada duas vezes"; a Projeção usa só a de Configurações.
+
+---
+
+## 10. WhatsApp oficial (Meta) com coexistência
+
+Antes: app da Meta como Tech Provider, `config_id` do Login do Facebook para Empresas, cartão no portfólio, modelos de Utilidade aprovados, backup do WhatsApp no celular.
+
+- [ ] Site: enviar `api/whatsapp-webhook.php` e a pasta `whatsapp-cadastro/`. Abrir `https://SITE/whatsapp-cadastro/` → a página carrega sem erro de CSP no console (testa o `.htaccess` da pasta na Hostinger).
+- [ ] ZapFlow › Conexões › WhatsApp oficial: preencher App ID, config_id, App Secret, endereço da página de cadastro; **Baixar zapflow-config.php** e enviar para `public_html/api/`.
+- [ ] Meta › Webhooks: URL `https://SITE/api/whatsapp-webhook.php` + token → **Verificar e salvar** passa. Assinar `messages`, `smb_message_echoes`, `history`, `smb_app_state_sync`, `account_update`.
+- [ ] **Conectar WhatsApp (oficial)** → escanear o QR no app Business → volta "Conectado" e "app WhatsApp Business continua no celular".
+- [ ] Mandar mensagem do seu celular pessoal para o número → **Buscar agora** (ou esperar 15 s) → chega no ZapFlow.
+- [ ] Responder pelo app no celular do escritório → aparece no ZapFlow como "Celular (WhatsApp Business)".
+- [ ] Dentro de 24 h: enviar texto e PDF pela Central → chegam; a ficha mostra "entregue"/"lida".
+- [ ] Fora de 24 h sem modelo escolhido → erro claro. Escolher o modelo de Cobrança/Nota, preencher variáveis, enviar → chega como modelo (nota com o PDF no cabeçalho).
+- [ ] Status: **Verificar agora** com token errado → "Token inválido"; corrigir → "Conectado".
+- [ ] Atualizar a Central pelo zip de atualização → a conexão e os modelos continuam.

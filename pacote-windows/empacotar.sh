@@ -60,8 +60,8 @@ cp pacote-windows/COMO-HOMOLOGAR.txt "$PKG/COMO-HOMOLOGAR.txt"
 # Para o site: SÓ arquivos novos ou idênticos aos que já estão no ar.
 # Nunca: api/central.php, api/central-escritorio.php, api/central-guard.php, api/config.php, admin.html, .htaccess, painel/
 # (o site tem versões próprias e mais novas desses). Lista fechada: arquivo novo só entra se for colocado aqui.
-SITE_ARQS="api/central-links-api.php api/central-links.php api/link.php api/central-config.exemplo.php LEIA-ME.md"
-mkdir -p "$PKG/subir-no-site/api"
+SITE_ARQS="api/central-links-api.php api/central-links.php api/link.php api/central-config.exemplo.php api/whatsapp-webhook.php api/zapflow-config.exemplo.php whatsapp-cadastro/index.html whatsapp-cadastro/.htaccess LEIA-ME.md"
+mkdir -p "$PKG/subir-no-site/api" "$PKG/subir-no-site/whatsapp-cadastro"
 for f in $SITE_ARQS; do cp "site/$f" "$PKG/subir-no-site/$f"; done
 ( cd "$PKG/subir-no-site" && {
     echo "Confira antes de enviar: tamanho (bytes) e SHA-256 de cada arquivo deste pacote."
@@ -72,10 +72,18 @@ for f in $SITE_ARQS; do cp "site/$f" "$PKG/subir-no-site/$f"; done
 
 echo "==> zips"
 ( cd "$SAIDA" && zip -qr -9 "Central-do-Escritorio-Windows.zip" "Central do Escritorio" )
+# Atualização: só programa (app, node, .exe e textos). Nunca a pasta dados\ (banco, config.env, ZapFlow, backups).
+rm -f "$SAIDA/Atualizacao-Central-do-Escritorio.zip"
+( cd "$SAIDA" && zip -qr -9 "Atualizacao-Central-do-Escritorio.zip" \
+    "Central do Escritorio/app" "Central do Escritorio/node" "Central do Escritorio/Central do Escritorio.exe" \
+    "Central do Escritorio/LEIA-ME.txt" "Central do Escritorio/Redefinir-senha-admin.bat" "Central do Escritorio/COMO-HOMOLOGAR.txt" )
+if unzip -Z1 "$SAIDA/Atualizacao-Central-do-Escritorio.zip" | grep -E '^Central do Escritorio/dados/|\.db$|config\.env$|crm\.sqlite|\.secret\.key$'; then
+  echo "ERRO: a atualização levaria dados do escritório" >&2; exit 1
+fi
 rm -f "$SAIDA/subir-no-site.zip"
 ( cd "$PKG/subir-no-site" && zip -qr -9 "$SAIDA/subir-no-site.zip" $SITE_ARQS CONFERIR.txt )
 # trava: o zip do site não pode ter arquivos que o site já tem em versão própria
-if unzip -Z1 "$SAIDA/subir-no-site.zip" | grep -E '(^|/)(central\.php|central-escritorio\.php|central-guard\.php|config\.php|admin\.html|\.htaccess)$|^painel/'; then
+if unzip -Z1 "$SAIDA/subir-no-site.zip" | grep -E '(^|/)(central\.php|central-escritorio\.php|central-guard\.php|config\.php|admin\.html)$|^(api/)?\.htaccess$|^painel/'; then
   echo "ERRO: subir-no-site.zip tem arquivo que sobrescreveria o site" >&2; exit 1
 fi
 ls -lh "$SAIDA"/*.zip

@@ -158,10 +158,14 @@ guardar cópia em `docs/fontes/` e confirmar custo (só gratuito, salvo decisão
   A Integra Contador (SERPRO) é paga e ficou de fora.
 - Mesmo com API: emissão só no seu clique.
 
-### 5.4 API oficial do WhatsApp no lugar do QR Code
-- O que resolveria: conexão estável, sem depender do celular aberto.
-- A verificar: a WhatsApp Business Platform (Meta) cobra por conversa e exige modelos aprovados para iniciar conversa.
-  Precisa de decisão sua sobre custo. A mudança seria no ZapFlow; a Central continua chamando `POST /central/enviar`.
+### 5.4 API oficial do WhatsApp (feito em 13/12/2026, falta homologar)
+- Feito: cadastro incorporado com coexistência (o app WhatsApp Business continua no celular), modelos por tipo fora das 24 h,
+  PDF pela API, webhook pelo site (fila), status real. QR Code continua disponível.
+- Requisito da Meta: coexistência só funciona com o app como **Tech Provider** (verificação da empresa + App Review com acesso
+  avançado a `whatsapp_business_messaging` e `whatsapp_business_management`).
+- Custo (Meta, não do sistema): cobrança por mensagem desde 01/07/2025; 1.000 mensagens de atendimento grátis por mês por número;
+  modelos de Utilidade são cobrados. O valor exato em reais não pôde ser lido aqui — confira no WhatsApp Manager antes de usar.
+  Mensagens enviadas pelo app no celular continuam grátis.
 
 ### 5.5 HTTPS na rede local (adiado por decisão sua, 07/12/2026)
 - O que resolveria: abrir a Central de outro computador do escritório com cadeado (hoje ela só escuta no próprio PC, `127.0.0.1`).
