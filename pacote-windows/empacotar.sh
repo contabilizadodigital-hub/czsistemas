@@ -57,12 +57,25 @@ echo "==> Central do Escritório.exe"
 cp pacote-windows/LEIA-ME.txt "$PKG/LEIA-ME.txt"
 cp pacote-windows/Redefinir-senha-admin.bat "$PKG/Redefinir-senha-admin.bat"
 cp pacote-windows/COMO-HOMOLOGAR.txt "$PKG/COMO-HOMOLOGAR.txt"
-mkdir -p "$PKG/subir-no-site"
-cp -r site/api site/painel site/.htaccess site/admin.html site/LEIA-ME.md "$PKG/subir-no-site/"
-rm -f "$PKG/subir-no-site/painel/config.php" "$PKG/subir-no-site/api/central-config.php"
-rm -f "$PKG/subir-no-site/api/central-config.php"
+# Para o site: SÓ arquivos novos ou idênticos aos que já estão no ar.
+# Nunca: api/central.php, api/central-escritorio.php, api/central-guard.php, api/config.php, admin.html, .htaccess, painel/
+# (o site tem versões próprias e mais novas desses). Lista fechada: arquivo novo só entra se for colocado aqui.
+SITE_ARQS="api/central-links-api.php api/central-links.php api/link.php api/central-config.exemplo.php LEIA-ME.md"
+mkdir -p "$PKG/subir-no-site/api"
+for f in $SITE_ARQS; do cp "site/$f" "$PKG/subir-no-site/$f"; done
+( cd "$PKG/subir-no-site" && {
+    echo "Confira antes de enviar: tamanho (bytes) e SHA-256 de cada arquivo deste pacote."
+    echo "Se o arquivo já existe no site com tamanho diferente e não está nesta lista, NÃO substitua."
+    echo
+    for f in $SITE_ARQS; do printf '%8s  %s  %s\n' "$(wc -c < "$f")" "$(sha256sum "$f" | cut -c1-64)" "$f"; done
+  } > CONFERIR.txt )
 
 echo "==> zips"
 ( cd "$SAIDA" && zip -qr -9 "Central-do-Escritorio-Windows.zip" "Central do Escritorio" )
-( cd site && zip -qr -9 "$SAIDA/subir-no-site.zip" api/central.php api/central-links.php api/link.php api/central-guard.php api/central-config.exemplo.php .htaccess admin.html LEIA-ME.md painel -x painel/config.php )
+rm -f "$SAIDA/subir-no-site.zip"
+( cd "$PKG/subir-no-site" && zip -qr -9 "$SAIDA/subir-no-site.zip" $SITE_ARQS CONFERIR.txt )
+# trava: o zip do site não pode ter arquivos que o site já tem em versão própria
+if unzip -Z1 "$SAIDA/subir-no-site.zip" | grep -E '(^|/)(central\.php|central-escritorio\.php|central-guard\.php|config\.php|admin\.html|\.htaccess)$|^painel/'; then
+  echo "ERRO: subir-no-site.zip tem arquivo que sobrescreveria o site" >&2; exit 1
+fi
 ls -lh "$SAIDA"/*.zip
