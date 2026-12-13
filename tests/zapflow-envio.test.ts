@@ -21,7 +21,7 @@ test("envio pelo ZapFlow: um POST com token, telefone, texto e chave", async () 
   assert.equal(chamadas[0].url, "http://zap.local/api/central/enviar");
   assert.equal(chamadas[0].init.method, "POST");
   assert.equal((chamadas[0].init.headers as Record<string, string>).Authorization, "Bearer tok");
-  assert.deepEqual(JSON.parse(String(chamadas[0].init.body)), { telefone: "5511988887777", documento: "", texto: "Olá", chave: "abc" });
+  assert.deepEqual(JSON.parse(String(chamadas[0].init.body)), { telefone: "5511988887777", documento: "", texto: "Olá", chave: "abc", tipo: "geral" });
 });
 
 test("envio pelo ZapFlow: sem conexão ou sem texto não chama nada", async () => {
@@ -66,4 +66,28 @@ test("envio pelo ZapFlow com PDF: rota própria, arquivo em base64 e legenda", a
   // ZapFlow antigo (sem a rota): avisa que nada foi enviado
   const velho = await enviarPeloZapflow(db, { telefone: "5511988887777", texto: "Oi", chave: "k3", arquivo: { nome: "a.pdf", pdf } }, async () => new Response("", { status: 404 }));
   assert.match(velho.ok ? "" : velho.erro, /não envia arquivos.*Nada foi enviado/);
+});
+
+test("envio pelo ZapFlow: tipo e dados do modelo da Meta vêm do servidor (fatura, nota, cliente)", async () => {
+  const { dadosDoEnvio, tipoDaOrigem } = await import("../src/lib/zapflow-envio.ts");
+  const db = banco();
+  db.prepare(`INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('escritorio_nome', '"Contábil Exemplo"')`).run();
+  const cli = db.prepare(`INSERT INTO clientes (nome, documento) VALUES ('Maria da Silva', '12345678909')`).run().lastInsertRowid;
+  const sis = (db.prepare(`SELECT id FROM sistemas LIMIT 1`).get() as { id: number }).id;
+  const fat = db.prepare(`INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento) VALUES (?, ?, 'Honorários', '2026-11', 45000, '2026-12-10')`).run(cli, sis).lastInsertRowid;
+  const d = dadosDoEnvio(db, { clienteId: Number(cli), faturaId: Number(fat) });
+  assert.equal(d.nome, "Maria da Silva");
+  assert.equal(d.competencia, "novembro de 2026");
+  assert.equal(d.vencimento, "10/12/2026");
+  assert.match(String(d.valor), /450,00/);
+  assert.equal(tipoDaOrigem("cobranca"), "cobranca");
+  assert.equal(tipoDaOrigem("cobranca", true), "boleto");
+  assert.equal(tipoDaOrigem("nota", true), "nota");
+  assert.equal(tipoDaOrigem("orcamentos"), "proposta");
+  assert.equal(tipoDaOrigem("risco"), "geral");
+  const chamadas: RequestInit[] = [];
+  await enviarPeloZapflow(db, { telefone: "5511988887777", texto: "Oi", chave: "k", tipo: "cobranca", dados: d }, async (_u, init) => { chamadas.push(init); return new Response("{}"); });
+  const corpo = JSON.parse(String(chamadas[0].body));
+  assert.equal(corpo.tipo, "cobranca");
+  assert.equal(corpo.dados.competencia, "novembro de 2026");
 });
