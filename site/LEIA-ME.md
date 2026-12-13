@@ -60,6 +60,20 @@ $esperado = trim(cc_const('CENTRAL_TOKEN'));
 
 O arquivo gerado pela Central já sai sem espaços, então isso é só uma proteção extra.
 
+## WhatsApp oficial (Meta) — arquivos novos, só se for usar
+
+Nenhum deles substitui arquivo existente.
+
+| Arquivo | O que faz |
+|---|---|
+| `api/whatsapp-webhook.php` | Recebe os avisos da Meta, confere o formato da assinatura e guarda numa fila. O ZapFlow busca a fila a cada 15 s e confere a assinatura com o App Secret (que **não** fica no site). |
+| `api/zapflow-config.php` | **Não vem no zip.** Baixe no ZapFlow (**Conexões › WhatsApp oficial › Baixar zapflow-config.php**) e envie para `public_html/api/`. Tem só os dois códigos da fila/verificação. |
+| `api/zapflow-config.exemplo.php` | Só exemplo. Não precisa enviar. |
+| `whatsapp-cadastro/index.html` e `.htaccess` | Página do "Conectar WhatsApp (oficial)" (cadastro incorporado da Meta). O `.htaccess` dessa pasta libera só o SDK do Facebook nela; o `.htaccess` principal do site não muda. |
+
+Na Meta: URL do webhook `https://SEU-SITE/api/whatsapp-webhook.php`, token de verificação = o que está no `zapflow-config.php`,
+campos assinados `messages`, `smb_message_echoes`, `history`, `smb_app_state_sync`, `account_update`.
+
 ## Painel de crescimento (`painel/`) — fora deste pacote
 
 O `painel/` é um produto separado (métricas de redes, Google, Meta Ads, cliques no WhatsApp). Não é preciso para a Central.

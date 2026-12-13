@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Conectar WhatsApp (oficial)</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; max-width: 560px; margin: 40px auto; padding: 0 16px; color: #1f2937; line-height: 1.5; }
+  h1 { font-size: 20px; }
+  ol { padding-left: 20px; }
+  button { background: #1877f2; border: 0; border-radius: 6px; color: #fff; cursor: pointer; font-size: 16px; font-weight: 600; height: 42px; padding: 0 22px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .aviso { margin-top: 16px; padding: 10px 12px; border-radius: 6px; background: #f3f4f6; }
+  .erro { background: #fee2e2; color: #991b1b; }
+  .ok { background: #dcfce7; color: #166534; }
+</style>
+</head>
+<body>
+<!--
+  Página do Cadastro incorporado (Embedded Signup) da Meta para o ZapFlow, com coexistência
+  (o número continua no app WhatsApp Business do celular). Arquivo NOVO e estático: não substitui nada do site.
+  O ZapFlow abre esta página com ?app=APP_ID&config=CONFIG_ID&v=VERSAO&volta=ORIGEM_DO_ZAPFLOW.
+  Ao concluir, devolve ao ZapFlow (janela que abriu esta) o código de troca e os IDs. Esta página não guarda nada
+  e não tem nenhum segredo: a troca do código por token é feita no ZapFlow, com o App Secret.
+  Código conforme developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation
+  e .../onboarding-business-app-users (featureType "whatsapp_business_app_onboarding").
+-->
+<h1>Conectar o WhatsApp do escritório (API oficial)</h1>
+<ol>
+  <li>Faça o backup das conversas no app WhatsApp Business do celular.</li>
+  <li>Clique no botão abaixo, entre com o Facebook do escritório e informe o número que já está no app.</li>
+  <li>No celular, abra a mensagem da Meta e toque em <strong>Conectar</strong>; aceite compartilhar o histórico, se quiser.</li>
+  <li>Deixe o app aberto no celular enquanto o ZapFlow sincroniza.</li>
+</ol>
+<button id="btn" type="button" disabled>Conectar WhatsApp (oficial)</button>
+<div id="msg" class="aviso" role="status">Carregando…</div>
+
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var appId = q.get('app') || '', configId = q.get('config') || '', versao = q.get('v') || 'v27.0', volta = q.get('volta') || '';
+  var msg = document.getElementById('msg'), btn = document.getElementById('btn');
+  function aviso(texto, tipo) { msg.textContent = texto; msg.className = 'aviso' + (tipo ? ' ' + tipo : ''); }
+  // só devolve para o ZapFlow na rede local (nunca para um endereço de fora)
+  var LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d{1,5})?$/;
+  if (!/^\d{5,25}$/.test(appId) || !/^\d{5,25}$/.test(configId)) { aviso('Abra esta página pelo botão do ZapFlow (faltam o App ID ou a configuração).', 'erro'); return; }
+  if (!/^v\d{1,2}\.\d$/.test(versao)) versao = 'v27.0';
+  if (!LOCAL.test(volta) || !window.opener) { aviso('Abra esta página pelo botão do ZapFlow, no computador do escritório.', 'erro'); return; }
+
+  var sessao = null, codigo = null, enviado = false;
+  function devolver() {
+    if (enviado || !codigo || !sessao) return;
+    enviado = true;
+    window.opener.postMessage({ tipo: 'zapflow-meta-cadastro', code: codigo, waba_id: sessao.waba_id, phone_number_id: sessao.phone_number_id, evento: sessao.evento }, volta);
+    aviso('Pronto. Volte ao ZapFlow para acompanhar a sincronização. Esta janela pode ser fechada.', 'ok');
+    setTimeout(function () { window.close(); }, 4000);
+  }
+
+  window.addEventListener('message', function (event) {
+    if (!/(^|\.)facebook\.com$/.test(new URL(event.origin).hostname)) return;
+    try {
+      var data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+      if (!data || data.type !== 'WA_EMBEDDED_SIGNUP') return;
+      if (data.event === 'FINISH' || data.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') {
+        sessao = { waba_id: String(data.data && data.data.waba_id || ''), phone_number_id: String(data.data && data.data.phone_number_id || ''), evento: data.event };
+        devolver();
+      } else if (data.event === 'CANCEL') {
+        aviso('Cadastro interrompido' + (data.data && data.data.current_step ? ' na etapa ' + data.data.current_step : '') + '. Nada foi alterado.', 'erro');
+      } else if (data.event === 'ERROR') {
+        aviso('A Meta informou um erro: ' + (data.data && data.data.error_message || 'sem detalhe') + (data.data && data.data.session_id ? ' (sessão ' + data.data.session_id + ')' : ''), 'erro');
+      }
+    } catch (e) { /* mensagens que não são do cadastro */ }
+  });
+
+  window.fbAsyncInit = function () {
+    FB.init({ appId: appId, autoLogAppEvents: true, xfbml: false, version: versao });
+    btn.disabled = false;
+    aviso('Clique no botão para começar.');
+  };
+
+  btn.addEventListener('click', function () {
+    aviso('Siga as etapas na janela da Meta…');
+    FB.login(function (response) {
+      if (response && response.authResponse && response.authResponse.code) {
+        codigo = response.authResponse.code;
+        if (!sessao) aviso('Código recebido. Aguardando a Meta confirmar o número…');
+        devolver();
+      } else if (!sessao) {
+        aviso('O cadastro não foi concluído. Nada foi alterado.', 'erro');
+      }
+    }, {
+      config_id: configId,
+      response_type: 'code',
+      override_default_response_type: true,
+      extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' }
+    });
+  });
+
+  var s = document.createElement('script');
+  s.async = true; s.defer = true; s.crossOrigin = 'anonymous';
+  s.src = 'https://connect.facebook.net/en_US/sdk.js';
+  s.onerror = function () { aviso('Não foi possível carregar o SDK do Facebook. Confira a internet ou o bloqueador de anúncios.', 'erro'); };
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>
