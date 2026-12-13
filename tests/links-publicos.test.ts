@@ -137,9 +137,11 @@ test("site de verdade (PHP): publicar, cliente aceita e devolve o contrato, Cent
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "site-"));
   const api = path.join(dir, "api");
   fs.mkdirSync(api);
-  for (const f of ["central.php", "central-links.php", "link.php"]) fs.copyFileSync(path.join("site", "api", f), path.join(api, f));
+  // só os arquivos novos: o central.php do site em produção é outro e não tem os links
+  for (const f of ["central-links-api.php", "central-links.php", "link.php"]) fs.copyFileSync(path.join("site", "api", f), path.join(api, f));
+  fs.writeFileSync(path.join(api, "central.php"), `<?php http_response_code(400); echo '{"error":"Ação inválida"}';`);
   fs.writeFileSync(path.join(api, "config.php"), `<?php function getDB(){ static $d; if(!$d){ $d = new PDO('sqlite:${dir}/site.db'); $d->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $d->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);} return $d; }`);
-  fs.writeFileSync(path.join(api, "central-config.php"), `<?php define('CENTRAL_URL',''); define('CENTRAL_TOKEN','tok-site-123'); define('CENTRAL_SSO_SECRET','');`);
+  fs.writeFileSync(path.join(api, "central-config.php"), `<?php define('CENTRAL_URL',''); define('CENTRAL_TOKEN',' tok-site-123\n'); define('CENTRAL_SSO_SECRET','');`);
   const porta = 4600 + Math.floor(Math.random() * 300);
   const php = spawn("php", ["-S", `127.0.0.1:${porta}`, "-t", dir], { stdio: "ignore" });
   const B = `http://127.0.0.1:${porta}`;
@@ -148,7 +150,9 @@ test("site de verdade (PHP): publicar, cliente aceita e devolve o contrato, Cent
     const { db, sis } = banco();
     db.prepare(`UPDATE sistemas SET api_url = ?, api_token = 'tok-site-123' WHERE slug = 'portal'`).run(`${B}/api/central.php?sistema=portal&recurso={recurso}`);
     const canal = canalDoSite(db)!;
-    await assert.rejects(() => new SiteLinks({ api: `${B}/api/central.php`, token: "errado-123" }).respostas(), /recusou o token/);
+    assert.equal(canal instanceof SiteLinks && canal.api, `${B}/api/central-links-api.php`);
+    await assert.rejects(() => new SiteLinks({ api: `${B}/api/central-links-api.php`, token: "errado-123" }).respostas(), /recusou o token/);
+    await assert.rejects(() => new SiteLinks({ api: `${B}/api/nao-existe.php`, token: "tok-site-123" }).respostas(), /Falta o api\/central-links-api.php/);
 
     const { id, token } = criarProposta(db, { ...base(sis), valida_ate: "2099-12-31" }, "Ana");
     await publicarPropostas(db, canal, [id], "2026-12-05");
@@ -189,6 +193,9 @@ test("site de verdade (PHP): publicar, cliente aceita e devolve o contrato, Cent
     assert.equal(proposta(db, id)!.contrato_mesmo_documento, 1);
     assert.match(await (await fetch(`${prefixo}${token}`)).text(), /Contrato assinado recebido/);
     assert.equal((await fetch(`${prefixo}${token}&pdf=1`)).status, 404); // o PDF saiu do site
+    // sem o central-config.php: erro que diz o que falta (e não um 401 mudo)
+    fs.rmSync(path.join(api, "central-config.php"));
+    await assert.rejects(() => canal.respostas(), /Falta o central-config.php/);
   } finally {
     php.kill();
     fs.rmSync(dir, { recursive: true, force: true });
