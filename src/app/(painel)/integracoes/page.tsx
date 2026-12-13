@@ -60,9 +60,8 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
             </form>
             {conectado && (
               <ol className="muted" style={{ margin: "12px 0 0", paddingLeft: 18 }}>
-                <li>Envie <code>central.php</code> e <code>central-guard.php</code> (pasta <code>site/api/</code> do repositório) e o <code>central-config.php</code> baixado para a pasta <code>api/</code> do site.</li>
-                <li>No fim do <code>api/config.php</code>, acrescente: <code>@include_once __DIR__ . '/central-guard.php';</code></li>
-                <li>Atualize o <code>.htaccess</code> e o <code>admin.html</code> (versões em <code>site/</code>).</li>
+                <li>Envie o <code>central-config.php</code> baixado para a pasta <code>api/</code> do site. Não edite: um espaço a mais no token dá 401.</li>
+                <li>Envie os arquivos do <code>subir-no-site.zip</code> (só arquivos novos; não troca <code>central.php</code>, <code>admin.html</code> nem <code>.htaccess</code>).</li>
                 <li>Clique em <strong>Sincronizar agora</strong> no Portal e no Minhas Finanças abaixo.</li>
               </ol>
             )}
