@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 import { apiInter, cobrancasPorFatura } from "@/lib/inter/servico";
 import { danfse } from "@/lib/nfse/servico";
 import { auditar, pode } from "@/lib/usuarios";
-import { enviarPeloZapflow, type ResultadoEnvio } from "@/lib/zapflow-envio";
+import { dadosDoEnvio, enviarPeloZapflow, tipoDaOrigem, type ResultadoEnvio } from "@/lib/zapflow-envio";
 
 const ORIGENS = ["cobranca", "documentos", "risco", "reajustes", "indicacoes", "nota", "oportunidades", "orcamentos", "propostas", "resumo"] as const;
 
@@ -49,7 +49,9 @@ export async function enviarMensagemZapflow(d: {
     if ("erro" in a) return { ok: false, erro: `${a.erro} Nada foi enviado.` };
     arquivo = a;
   }
-  const r = await enviarPeloZapflow(db, { telefone: d.telefone, documento: d.documento, texto: String(d.texto ?? ""), chave: String(d.chave ?? ""), arquivo });
+  const tipo = tipoDaOrigem(origem, !!arquivo);
+  const dados = dadosDoEnvio(db, { clienteId: d.clienteId, faturaId: d.faturaId, notaId: d.anexo?.tipo === "danfse" ? Number(d.anexo.id) : null });
+  const r = await enviarPeloZapflow(db, { telefone: d.telefone, documento: d.documento, texto: String(d.texto ?? ""), chave: String(d.chave ?? ""), arquivo, tipo, dados });
   if (r.ok) {
     const como = arquivo ? `enviado pelo ZapFlow com ${arquivo.nome}` : "enviado pelo ZapFlow";
     if (origem === "cobranca" && d.faturaId && pode(u, "financeiro.editar")) registrarContato(db, Number(d.faturaId), u, "whatsapp", como);

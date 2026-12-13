@@ -101,6 +101,8 @@ export type ContatoZapflow = {
   id: string; nome: string; telefone: string | null; etapa: string; etapa_nome: string; canal: string; campanha: string | null;
   criado_em: string | null; ultima_mensagem_em: string | null; mensagens: number; recebidas: number;
   ultima_mensagem: { de: string; texto: string; em: string } | null;
+  /** Só com a API oficial da Meta: situação da última mensagem enviada (sent/delivered/read/failed). */
+  ultima_entrega?: { status: string; erro: string | null; em: string } | null;
   agenda: { titulo: string; quando: string; status: string }[];
   propostas: { titulo: string; valor_centavos: number; status: string; em: string | null }[];
 };
