@@ -23,6 +23,8 @@ import { marcarOnboardingAcao } from "../acoes-vendas";
 import { lerFiscal, mensagemEnvio, NOME_STATUS, notasDoCliente, TEXTO_PRAZO_CANCELAMENTO } from "@/lib/nfse/servico";
 import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
 
+const ENTREGA: Record<string, string> = { enviando: "enviando", sent: "enviada", delivered: "entregue", read: "lida", played: "ouvida", failed: "falhou" };
+
 export function formatarDoc(d: string | null) {
   if (!d) return "—";
   if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
@@ -217,6 +219,12 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                   <div className="card" style={{ padding: 10, marginBottom: 10 }}>
                     <div className="muted" style={{ fontSize: 13 }}>Última mensagem ({z.ultima_mensagem.de}) · {dataBR(z.ultima_mensagem.em)}</div>
                     <div style={{ whiteSpace: "pre-wrap" }}>{z.ultima_mensagem.texto}</div>
+                    {z.ultima_entrega && (
+                      <div className="muted" style={{ fontSize: 13, marginTop: 4, color: z.ultima_entrega.status === "failed" ? "var(--bad)" : undefined }}>
+                        Última enviada pelo WhatsApp oficial: {ENTREGA[z.ultima_entrega.status] ?? z.ultima_entrega.status}
+                        {z.ultima_entrega.erro ? ` (${z.ultima_entrega.erro})` : ""}
+                      </div>
+                    )}
                   </div>
                 )}
                 {z.agenda.length > 0 && <>

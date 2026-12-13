@@ -17,6 +17,7 @@
  * Na Central: Integrações > ZapFlow > URL base = http://<host-do-zapflow>:4180/api , token = CENTRAL_TOKEN.
  */
 import crypto from 'node:crypto';
+import { ultimoStatusDoContato } from './meta-cloud.mjs';
 import { db, getSetting, uid } from './db.mjs';
 import { channelOf } from './tracking.mjs';
 
@@ -255,6 +256,7 @@ export function resumoContato({ id = '', doc = '', tel = '' } = {}) {
     criado_em: dia(c.created_at), ultima_mensagem_em: c.last_message_at || (ultima ? ultima.created_at : null),
     mensagens: Number(msgs?.total || 0), recebidas: Number(msgs?.recebidas || 0),
     ultima_mensagem: ultima ? { de: ultima.sender === 'client' ? 'cliente' : 'escritório', texto: String(ultima.body || '').slice(0, 280), em: ultima.created_at } : null,
+    ultima_entrega: c.phone ? ultimoStatusDoContato(c.phone) : null,
     agenda: agenda.map((m) => ({ titulo: m.title, quando: m.scheduled_at, status: m.status })),
     propostas: propostas.map((p) => ({ titulo: p.title, valor_centavos: Math.round(Number(p.amount || 0) * 100), status: p.status, em: dia(p.created_at) })),
   };
@@ -292,7 +294,7 @@ const JANELA_CHAVE_MS = 10 * 60 * 1000;
  * Nunca é chamado por agenda: só pela rota abaixo, que a Central usa depois do "Enviar" na janela de confirmação.
  * A mensagem fica na conversa do contato como enviada por "Central do Escritório".
  */
-export async function enviarPelaCentral({ contato = '', doc = '', tel = '', texto = '', chave = '' } = {}, enviar) {
+export async function enviarPelaCentral({ contato = '', doc = '', tel = '', texto = '', chave = '', tipo = '', dados = null } = {}, enviar) {
   const t = String(texto || '').trim();
   if (!t) return { status: 400, error: 'Mensagem vazia.' };
   if (t.length > 4096) return { status: 400, error: 'Mensagem longa demais (máximo de 4096 caracteres).' };
@@ -306,7 +308,7 @@ export async function enviarPelaCentral({ contato = '', doc = '', tel = '', text
   if (telefone.length < 10) return { status: 400, error: 'Contato sem telefone válido no ZapFlow.' };
 
   if (k) enviadasRecentes.set(k, agora);
-  const wa = await enviar(telefone, t);
+  const wa = await enviar(telefone, t, { tipo: tipoValido(tipo), dados: dadosDoEnvio(dados, c) });
   if (!wa || !(wa.sent || wa.sentViaWhatsApp)) {
     if (k) enviadasRecentes.delete(k); // falhou: pode tentar de novo
     return { status: 502, error: (wa && wa.reason) || 'O WhatsApp não confirmou o envio.' };
@@ -322,13 +324,29 @@ export async function enviarPelaCentral({ contato = '', doc = '', tel = '', text
 }
 
 const TIPOS_ARQUIVO = { 'application/pdf': '.pdf' };
+const TIPOS_ENVIO = ['cobranca', 'boleto', 'nota', 'documentos', 'proposta', 'satisfacao', 'geral'];
+const CAMPOS_DADOS = ['nome', 'escritorio', 'competencia', 'valor', 'vencimento', 'link'];
+
+/** Tipo de envio (para escolher o modelo da Meta fora da janela de 24 h). */
+function tipoValido(t) {
+  return TIPOS_ENVIO.includes(String(t)) ? String(t) : 'geral';
+}
+
+/** Dados para as variáveis do modelo: só campos conhecidos, texto curto. O nome do contato completa se faltar. */
+function dadosDoEnvio(dados, contato) {
+  const out = {};
+  const d = dados && typeof dados === 'object' ? dados : {};
+  for (const k of CAMPOS_DADOS) if (d[k] !== undefined && d[k] !== null && String(d[k]).trim()) out[k] = String(d[k]).trim().slice(0, 300);
+  if (!out.nome && contato?.nome) out.nome = contato.nome;
+  return out;
+}
 const MAX_ARQUIVO = 5 * 1024 * 1024;
 
 /**
  * Envia UM arquivo (só PDF) com a mensagem como legenda, para o contato confirmado na Central.
  * Mesmas regras do texto: só pela rota abaixo, depois do "Enviar" na janela de confirmação; chave contra envio duplicado.
  */
-export async function enviarArquivoPelaCentral({ contato = '', doc = '', tel = '', texto = '', chave = '', arquivo = null } = {}, enviarArquivo) {
+export async function enviarArquivoPelaCentral({ contato = '', doc = '', tel = '', texto = '', chave = '', arquivo = null, tipo: tipoEnvio = '', dados = null } = {}, enviarArquivo) {
   const t = String(texto || '').trim();
   if (t.length > 1024) return { status: 400, error: 'Legenda longa demais para acompanhar um arquivo (máximo de 1024 caracteres).' };
   const a = arquivo || {};
@@ -351,7 +369,7 @@ export async function enviarArquivoPelaCentral({ contato = '', doc = '', tel = '
   if (telefone.length < 10) return { status: 400, error: 'Contato sem telefone válido no ZapFlow.' };
 
   if (k) enviadasRecentes.set(k, agora);
-  const wa = await enviarArquivo(telefone, buf, { fileName: nome, mimetype: tipo, caption: t });
+  const wa = await enviarArquivo(telefone, buf, { fileName: nome, mimetype: tipo, caption: t, tipo: tipoValido(tipoEnvio), dados: dadosDoEnvio(dados, c) });
   if (!wa || !(wa.sent || wa.sentViaWhatsApp)) {
     if (k) enviadasRecentes.delete(k);
     return { status: 502, error: (wa && wa.reason) || 'O WhatsApp não confirmou o envio.' };
@@ -371,7 +389,7 @@ export function registerCentralBridgeRoutes(app, { enviar, enviarArquivo } = {})
   if (enviarArquivo) {
     app.post('/api/central/enviar-arquivo', async (req, res) => {
       const b = req.body || {};
-      const r = await enviarArquivoPelaCentral({ contato: b.contato, doc: b.documento, tel: b.telefone, texto: b.texto, chave: b.chave, arquivo: b.arquivo }, enviarArquivo);
+      const r = await enviarArquivoPelaCentral({ contato: b.contato, doc: b.documento, tel: b.telefone, texto: b.texto, chave: b.chave, arquivo: b.arquivo, tipo: b.tipo, dados: b.dados }, enviarArquivo);
       const { status, ...resto } = r;
       res.status(status).json(resto);
     });
@@ -379,7 +397,7 @@ export function registerCentralBridgeRoutes(app, { enviar, enviarArquivo } = {})
   if (enviar) {
     app.post('/api/central/enviar', async (req, res) => {
       const b = req.body || {};
-      const r = await enviarPelaCentral({ contato: b.contato, doc: b.documento, tel: b.telefone, texto: b.texto, chave: b.chave }, enviar);
+      const r = await enviarPelaCentral({ contato: b.contato, doc: b.documento, tel: b.telefone, texto: b.texto, chave: b.chave, tipo: b.tipo, dados: b.dados }, enviar);
       const { status, ...resto } = r;
       res.status(status).json(resto);
     });

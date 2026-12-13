@@ -38,6 +38,7 @@ import type { BootstrapData } from '../types';
 import { AudioWave, EnergyBar, RingGauge, SegmentBlocks } from './BentoWidgets';
 import { ThemeSettingsTab } from './ThemeSettingsTab';
 import { GoogleCalendarConnectionPanel } from './GoogleCalendarConnectionPanel';
+import { MetaOficialPanel } from './MetaOficialPanel';
 import { emitZapFlowSync } from '../lib/liveSync';
 
 export type SystemSubTab = 'provedores' | 'chaves' | 'configuracoes' | 'travas' | 'tema';
@@ -915,24 +916,9 @@ export function ConnectionsHub({
               </div>
             )}
 
-            {/* Official Meta Cloud API Webhook Helper */}
+            {/* API oficial da Meta: cadastro (coexistência), status real, webhook pelo site e modelos */}
             {activeGroup.id === 'whatsapp' && activeProvider.id === 'meta' && (
-              <div className="sys-native-box">
-                <div className="sys-native-row">
-                  <div>
-                    <strong>Webhook oficial da Meta (Cloud API)</strong>
-                    <p>Cadastre esta URL no Meta for Developers (WhatsApp → Configuração → Webhook) usando o mesmo Verify Token abaixo.</p>
-                    <p className="mono" style={{ marginTop: 4 }}>{`${window.location.origin}/api/whatsapp/webhook`}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => copyText(`${window.location.origin}/api/whatsapp/webhook`, 'URL do Webhook Meta')}
-                  >
-                    <Copy size={14} /> Copiar Webhook
-                  </button>
-                </div>
-              </div>
+              <MetaOficialPanel onToast={onToast} copyText={copyText} />
             )}
 
             {/* Unofficial WhatsApp Ban Risk Warning Banner */}

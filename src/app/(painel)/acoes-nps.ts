@@ -8,7 +8,7 @@ import { getDb } from "@/lib/db";
 import { marcarEnviada, mensagemNps, pesquisasDo, prepararLote, registrarNota, tirarDoLote, trimestreDe } from "@/lib/nps";
 import { auditar } from "@/lib/usuarios";
 import { hoje } from "@/lib/util";
-import { enviarPeloZapflow } from "@/lib/zapflow-envio";
+import { dadosDoEnvio, enviarPeloZapflow } from "@/lib/zapflow-envio";
 import { canalDoSite, prefixoLink, publicarPesquisas } from "@/lib/links-publicos";
 
 /** Satisfação: preparar o lote não envia nada; o envio é um clique seu, com confirmação. */
@@ -52,7 +52,10 @@ export async function enviarLoteAcao() {
   let ok = 0;
   const falhas: string[] = [];
   for (const p of pend) {
-    const r = await enviarPeloZapflow(db, { telefone: p.telefone, documento: p.documento, texto: mensagemNps(db, p, prefixo), chave: `nps-${p.id}` });
+    const r = await enviarPeloZapflow(db, {
+      telefone: p.telefone, documento: p.documento, texto: mensagemNps(db, p, prefixo), chave: `nps-${p.id}`,
+      tipo: "satisfacao", dados: dadosDoEnvio(db, { nome: p.cliente, link: `${prefixo}${p.token}` }),
+    });
     if (r.ok) { marcarEnviada(db, p.id, "zapflow", u.nome); ok++; } else falhas.push(`${p.cliente}: ${r.erro}`);
     if (falhas.length >= 3 && ok === 0) break; // ZapFlow fora: para logo
   }
