@@ -113,7 +113,7 @@ ZapSign continua disponível como opção paga (Configurações › Assinatura e
 ## 6. Links pelo site (proposta, contrato e NPS com o PC desligado)
 
 **Preparar**
-- [ ] Enviar ao site, na pasta `api/`: `central.php` (nova versão), `central-links.php` e `link.php` (vêm no `subir-no-site.zip`).
+- [ ] Enviar ao site, na pasta `api/`: `central-links-api.php`, `central-links.php`, `link.php` (do `subir-no-site.zip`) e o `central-config.php` baixado na Central. **Não** trocar `central.php`, `central-guard.php`, `admin.html` nem `.htaccess`.
 - [ ] Na Central, Configurações › Integrações › Portal já conectado (o mesmo `central-config.php`).
 
 **Proposta**
