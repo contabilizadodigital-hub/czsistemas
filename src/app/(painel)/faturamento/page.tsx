@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { lerPix } from "@/lib/pix";
 import { boletosAbertosSemFatura, cobrancasPorFatura, confirmadosPeloBanco, infoCredenciaisInter, lerInter, NOME_SITUACAO } from "@/lib/inter/servico";
 import { buscarPagamentosInter, cancelarCobrancaInterAcao, darBaixaInterAcao, gerarCobrancaInterAcao } from "../acoes-inter";
 import { BotaoConfirmar } from "@/components/acoes";
@@ -328,7 +329,9 @@ function MenuInter({ f, c, voltar }: { f: Record<string, any>; c: { situacao: st
   }
   return (
     <>
-      {c.pix_copia_e_cola && <Copiar texto={c.pix_copia_e_cola} rotulo="Copiar Pix do Inter" />}
+      {c.pix_copia_e_cola && (lerPix(c.pix_copia_e_cola).ok
+        ? <Copiar texto={c.pix_copia_e_cola} rotulo="Copiar Pix do Inter" />
+        : <span className="neg" title={lerPix(c.pix_copia_e_cola).problemas.join("; ")}>Pix do Inter não confere</span>)}
       {c.linha_digitavel && <Copiar texto={c.linha_digitavel} rotulo="Copiar linha digitável" />}
       {c.situacao !== "EM_PROCESSAMENTO" && <a href={`/inter/${f.id}/pdf`} target="_blank" rel="noopener noreferrer">Baixar boleto (PDF)</a>}
       {!["RECEBIDO", "MARCADO_RECEBIDO"].includes(c.situacao) && (
