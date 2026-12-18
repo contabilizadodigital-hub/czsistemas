@@ -14,11 +14,11 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 5 | B4 Atualizador de versão | webapp-testing | feito (falta homologar no Windows) |
 | 6 | Pix copia e cola na Cobrança (gerador único) | pix-copia-e-cola | feito |
 | 7 | C1 Guias por upload (código de barras/linha digitável) | boleto-linha-digitavel, pix-copia-e-cola | feito |
-| 8 | C1.2 Obrigações › Governo (feito), C1.3 certidões, C2.. demais fases da Parte C (C4 guias no Portal) | pix-copia-e-cola, frontend-design | pendente |
+| 8 | C1.2 Obrigações › Governo (feito), C1.3 certidões (feito), C2.. demais fases da Parte C (C4 guias no Portal) | pix-copia-e-cola, frontend-design | pendente |
 | 9 | Revisão NFS-e antes da produção restrita + IBS/CBS | nfse-nacional, reforma-tributaria-ibs-cbs | pendente |
 | 10 | LGPD: inventário, lacunas, Política de Privacidade | lgpd-revisao-sistema | pendente |
 | 11 | Configurações inseguras | insecure-defaults (manual) | pendente |
 | 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | pendente |
 
 ## Next Step
-Item 8: C1.3 Situação fiscal/certidões por upload (lê a validade da CND/relatório e cria o item em Vencimentos), depois C2.
+Item 8: C2 (integração Cz, Obrigações › Fechamento), depois C3, C4, C5.

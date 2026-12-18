@@ -244,3 +244,12 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Deixar passar a frequência sem conferir → Meu dia mostra "Caixa postal · e-CAC: N cliente(s) sem conferir…".
 - [ ] Anexo que não é PDF/PNG/JPG (ex.: .docx renomeado) → recusado com o motivo.
 
+## 17. Vencimentos › certidões e situação fiscal por PDF
+
+- [ ] Baixar a CND federal real de um cliente (Receita/PGFN) › Vencimentos › Enviar certidões › **Ler certidões** → cliente, "CND Federal", emissão e "Válida até" preenchidos. Conferir com o PDF.
+- [ ] Repetir com CRF do FGTS (vale a data final de "Validade: … a …"), CNDT, CND estadual (SEFAZ-ES) e municipal. Anotar qualquer campo que não veio.
+- [ ] Relatório de situação fiscal do e-CAC → vem sem data, com aviso; escolher "Consultar de novo em" e salvar.
+- [ ] Certidão positiva com efeitos de negativa → etiqueta amarela; positiva → vem desmarcada.
+- [ ] **Salvar em Vencimentos** → aparece em Certidão (CND/CRF) com o botão PDF. Enviar a próxima CND do mesmo cliente → renova o mesmo item (não duplica).
+- [ ] Mesmo PDF duas vezes → "este arquivo já foi enviado". **Descartar marcadas** apaga só o que ainda não foi salvo.
+
