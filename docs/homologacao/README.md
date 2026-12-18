@@ -222,3 +222,16 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Com o Inter: boleto com Pix gerado → "Copiar Pix do Inter" aparece (código conferido). Se aparecer "Pix do Inter não confere", anotar o motivo.
 - [ ] Portal (opcional): enviar `site/api/documentos-br.php` e `site/api/pix-br.php`; nada no site muda até o Portal usar.
 
+## 15. Guias por upload (Obrigações › Guias)
+
+- [ ] Baixar nos portais oficiais 1 DAS (PGDAS-D), 1 DAS do MEI, 1 DARF (Sicalc ou DCTFWeb), 1 guia do FGTS Digital e 1 DAE/guia municipal de clientes cadastrados.
+- [ ] Obrigações › Guias › arrastar os PDFs juntos › **Ler guias** → aparece "N guia(s) lida(s) para conferir".
+- [ ] Para cada guia, abrir o PDF e conferir cliente, tipo, competência, valor, vencimento e linha digitável. Anotar o que veio em branco ou errado (com o nome do portal): é o que ajustamos no leitor.
+- [ ] Guia com Pix (DAS, FGTS): aparece "Pix lido"; na mensagem, o Pix copia e cola. Pagar de teste não é preciso: conferir que o app do banco lê o código.
+- [ ] **Confirmar marcadas** → a obrigação do mês aparece como "Guia gerada" no Quadro/Lista.
+- [ ] Guia confirmada › **Enviar** → mensagem com valor, vencimento, linha digitável/Pix; com o ZapFlow, "Enviar pelo ZapFlow" anexa o PDF.
+- [ ] Mesma guia enviada de novo → "este arquivo já foi enviado". PDF escaneado → avisos e campos em branco.
+- [ ] Ficha do cliente › Obrigações › **Enviar guias deste cliente** → a guia já vem com esse cliente; CNPJ de outro cliente gera aviso.
+- [ ] No pacote do Windows: o envio das guias e o "Atualizar a Central" funcionam abrindo por http://localhost:3000 (correção da conferência de origem).
+- [ ] ZapFlow com a Meta: criar o modelo sugerido `guia_imposto` (Conexões › Modelos) para mandar guias fora da janela de 24 h.
+

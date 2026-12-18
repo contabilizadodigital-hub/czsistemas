@@ -37,3 +37,11 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
   de maiúsculas; acentos permitidos desde a v2.0.0 do BR Code (mantemos sem acento por segurança); valor até 13 caracteres;
   chave aleatória "com a pontuação" (guardamos em minúsculas).
 - O exemplo genérico do Manual do BR Code tem txid com hífen; o Manual do Pix pede só letras e números no estático: `lerPix` aponta isso.
+
+## C1 — guias (18/12/2026)
+- Layout de boleto/arrecadação: FEBRABAN, pela skill boleto-linha-digitavel (sem diferença encontrada entre a skill e o que foi usado).
+  Conferido com as duas linhas reais da referência da skill e com o script dela (boleto.py) para a guia de arrecadação de teste.
+- Não há PDFs reais de DAS/DARF/FGTS/DAE no repositório: os rótulos procurados ("Período de Apuração", "Competência", "Pagar este documento até",
+  "Data de Vencimento", "Valor Total do Documento", "Valor a recolher") são os usuais nessas guias; conferir com guias reais na homologação §15.
+- Guia de arrecadação não traz o vencimento no código de barras: vem só do texto impresso. Identificador 7/9 = valor de referência (não usado).
+- PDF escaneado (imagem) não tem texto: fica tudo em branco para preencher. Ler QR Code de imagem ficou de fora (exigiria OCR/decodificador de imagem).
