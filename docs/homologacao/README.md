@@ -235,3 +235,12 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] No pacote do Windows: o envio das guias e o "Atualizar a Central" funcionam abrindo por http://localhost:3000 (correção da conferência de origem).
 - [ ] ZapFlow com a Meta: criar o modelo sugerido `guia_imposto` (Conexões › Modelos) para mandar guias fora da janela de 24 h.
 
+## 16. Obrigações › Governo (caixas postais, controle manual)
+
+- [ ] Obrigações › Governo › Configurar caixas e frequência: na primeira vez o e-CAC vem marcado para todos; marcar DTE SEFAZ-ES e prefeitura de quem tiver; ajustar a frequência (padrão 7 dias) › **Salvar caixas**.
+- [ ] Conferir no e-CAC a Caixa Postal de um cliente sem nada novo › **Conferido, nada novo** → "conferida hoje" e a linha sai de "A conferir".
+- [ ] Mensagem real (ou de teste) › **Registrar mensagem** com prazo e o PDF/print → aparece em Mensagens e a caixa conta como conferida.
+- [ ] Prazo em até 7 dias → aparece no Meu dia (grupo Governo). **Resolvida** → sai do Meu dia; "Todas" mostra o histórico; ⋯ Reabrir/Excluir.
+- [ ] Deixar passar a frequência sem conferir → Meu dia mostra "Caixa postal · e-CAC: N cliente(s) sem conferir…".
+- [ ] Anexo que não é PDF/PNG/JPG (ex.: .docx renomeado) → recusado com o motivo.
+
