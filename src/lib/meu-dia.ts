@@ -48,6 +48,15 @@ export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
       motivo: `${v.descricao} · ${v.dias < 0 ? `venceu há ${-v.dias} dia(s)` : v.dias === 0 ? "vence hoje" : `vence em ${v.dias} dia(s)`}`,
       valor: dataBR(v.vence_em), impacto: 0, urgencia: v.dias, acao: v.origem === "cadastro" ? "Renovar" : "Atualizar", tom: v.dias <= 7 ? "neg" : undefined });
   }
+  // contrato pelo gov.br: o cliente pediu ajuda pelo link (some quando você marca como atendido ou ele devolve assinado)
+  const ajudas = db.prepare(`SELECT id, nome, contrato_ajuda_em, contrato_ajuda_motivo FROM propostas
+    WHERE contrato_ajuda_em IS NOT NULL AND status = 'aceita' AND contrato_status = 'pendente' AND contrato_recebido_em IS NULL
+    ORDER BY contrato_ajuda_em`).all() as { id: number; nome: string; contrato_ajuda_em: string; contrato_ajuda_motivo: string | null }[];
+  for (const a of ajudas) {
+    itens.push({ grupo: "Propostas", chave: `ajuda${a.id}`, href: `/oportunidades/propostas?p=${a.id}`, nome: `${a.nome} · contrato`,
+      motivo: `pediu ajuda para assinar${a.contrato_ajuda_motivo ? ` · ${a.contrato_ajuda_motivo}` : ""}`,
+      valor: dataBR(a.contrato_ajuda_em.slice(0, 10)), impacto: 0, urgencia: diasAte(a.contrato_ajuda_em.slice(0, 10), hojeISO), acao: "Atender", tom: "neg" });
+  }
   // backup: mais de 2 dias sem backup, a última tentativa falhou, ou o automático está desligado
   const bk = situacaoBackup(db);
   if (bk.alerta) {
