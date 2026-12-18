@@ -122,6 +122,7 @@ export const TIPOS_ENVIO = [
   { id: 'cobranca', rotulo: 'cobrança' },
   { id: 'boleto', rotulo: 'boleto (PDF)', documento: true },
   { id: 'nota', rotulo: 'nota fiscal (PDF)', documento: true },
+  { id: 'guia', rotulo: 'guia de imposto (PDF)', documento: true },
   { id: 'documentos', rotulo: 'pedido de documentos' },
   { id: 'proposta', rotulo: 'proposta' },
   { id: 'satisfacao', rotulo: 'pesquisa de satisfação' },
@@ -143,6 +144,7 @@ export function tipoDaOrigem(origem, comPdf = false) {
   const o = String(origem || '');
   if (o === 'cobranca') return comPdf ? 'boleto' : 'cobranca';
   if (o === 'nota') return 'nota';
+  if (o === 'guias') return 'guia';
   if (o === 'documentos') return 'documentos';
   if (o === 'propostas' || o === 'orcamentos') return 'proposta';
   if (o === 'nps' || o === 'satisfacao') return 'satisfacao';
@@ -217,6 +219,7 @@ export const SUGESTOES_MODELOS = [
   { tipo: 'cobranca', nome: 'cobranca_honorarios', texto: 'Olá, {{1}}. Os honorários de {{2}}, no valor de {{3}}, vencem em {{4}}. Se já pagou, desconsidere esta mensagem.', variaveis: ['primeiro_nome', 'competencia', 'valor', 'vencimento'] },
   { tipo: 'boleto', nome: 'boleto_honorarios', texto: 'Olá, {{1}}. Segue o boleto dos honorários de {{2}}, no valor de {{3}}, com vencimento em {{4}}.', variaveis: ['primeiro_nome', 'competencia', 'valor', 'vencimento'], documento: true },
   { tipo: 'nota', nome: 'nota_fiscal_emitida', texto: 'Olá, {{1}}. Segue a nota fiscal de serviço referente a {{2}}.', variaveis: ['primeiro_nome', 'competencia'], documento: true },
+  { tipo: 'guia', nome: 'guia_imposto', texto: 'Olá, {{1}}. Segue a guia de imposto de {{2}}, no valor de {{3}}, com vencimento em {{4}}.', variaveis: ['primeiro_nome', 'competencia', 'valor', 'vencimento'], documento: true },
   { tipo: 'documentos', nome: 'pedido_documentos', texto: 'Olá, {{1}}. Para fecharmos {{2}}, precisamos dos documentos do mês. Envie por aqui ou pelo link: {{3}}', variaveis: ['primeiro_nome', 'competencia', 'link'] },
   { tipo: 'proposta', nome: 'proposta_enviada', texto: 'Olá, {{1}}. A proposta que você pediu está disponível neste link: {{2}}', variaveis: ['primeiro_nome', 'link'] },
   { tipo: 'satisfacao', nome: 'pesquisa_atendimento', texto: 'Olá, {{1}}. Como foi o atendimento do escritório? Responda pelo link: {{2}}', variaveis: ['primeiro_nome', 'link'] },
