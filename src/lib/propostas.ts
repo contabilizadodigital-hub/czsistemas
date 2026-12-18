@@ -100,13 +100,15 @@ export type Proposta = {
   contrato_recebido_em: string | null; contrato_mesmo_documento: number | null; contrato_conferido_por: string | null;
   /** Quando o link foi publicado no site do escritório (null = ainda não, ou sem site). */
   link_publicado_em: string | null;
+  /** Quando o cliente pediu ajuda pelo link ("Tive dificuldade / prefiro assinar de outro jeito") e o motivo. Some quando você marca como atendido. */
+  contrato_ajuda_em: string | null; contrato_ajuda_motivo: string | null;
 };
 
 /** Colunas da proposta sem os PDFs (que só são lidos na hora de baixar). */
 const COLS = `id, nome, documento, email, telefone, regime, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, escopo, valida_ate, token_publico, status,
   aceita_em, aceite_nome, aceite_ip, contrato_provedor, contrato_ambiente, contrato_token, contrato_link, contrato_status, contrato_enviado_em,
   contrato_assinado_em, contrato_conferido_em, cliente_id, criado_por, criado_em, lead_zapflow, contrato_recebido_em, contrato_mesmo_documento,
-  contrato_conferido_por, link_publicado_em`;
+  contrato_conferido_por, link_publicado_em, contrato_ajuda_em, contrato_ajuda_motivo`;
 
 export type NovaProposta = {
   nome: string; documento?: string | null; email?: string | null; telefone?: string | null; regime?: string | null;
@@ -164,8 +166,12 @@ export function etapaProposta(p: Proposta, hojeISO: string): string {
   if (p.status === "recusada") return "Recusada pelo interessado";
   if (p.status === "aberta") return p.valida_ate < hojeISO ? "Vencida sem aceite" : "Aguardando aceite";
   if (p.contrato_status === "assinado") return "Contrato assinado";
-  if (p.contrato_status === "pendente" && p.contrato_provedor === "govbr") return p.contrato_recebido_em ? "Contrato assinado recebido: conferir" : "Aguardando o contrato assinado";
-  if (p.contrato_status === "pendente") return "Contrato aguardando assinatura";
+  if (p.contrato_status === "pendente" && p.contrato_provedor === "govbr" && p.contrato_recebido_em) return "Contrato assinado recebido: conferir";
+  if (p.contrato_status === "pendente" && p.contrato_ajuda_em) return "Pediu ajuda para assinar";
+  const dias = diasSemRetorno(p, hojeISO);
+  const ha = dias ? ` há ${dias} dia${dias > 1 ? "s" : ""}` : "";
+  if (p.contrato_status === "pendente" && p.contrato_provedor === "govbr") return `Aguardando o contrato assinado${ha}`;
+  if (p.contrato_status === "pendente") return `Contrato aguardando assinatura${ha}`;
   return "Aceita: gerar contrato";
 }
 
@@ -181,6 +187,8 @@ export type PropostaPublica = {
   situacao: "aberta" | "vencida" | "aceita" | "encerrada"; aceita_em: string | null; escritorio: string;
   /** Contrato pelo gov.br: "assinar" (baixar, assinar e devolver), "recebido" (aguardando a conferência), "assinado" ou null. */
   contrato: "assinar" | "recebido" | "assinado" | null;
+  /** O cliente já pediu ajuda para assinar (o link mostra "recebemos seu pedido" em vez do botão). */
+  ajuda: boolean;
 };
 
 const tokenOk = (t: string) => /^[\w-]{20,64}$/.test(t);
@@ -195,7 +203,7 @@ export function propostaPublica(db: DB, token: string, hojeISO: string): Propost
   const situacao = p.status === "aberta" ? (p.valida_ate < hojeISO ? "vencida" : "aberta") : p.status === "aceita" || p.status === "convertida" ? "aceita" : "encerrada";
   return { nome: p.nome, plano: p.plano, valor_centavos: p.valor_centavos, ciclo: p.ciclo, dia_vencimento: p.dia_vencimento, escopo: p.escopo,
     valida_ate: p.valida_ate, situacao, aceita_em: p.aceita_em, escritorio: lerConfig(db, "escritorio_nome"),
-    contrato: p.status === "aceita" || p.status === "convertida" ? contrato : null };
+    contrato: p.status === "aceita" || p.status === "convertida" ? contrato : null, ajuda: contrato === "assinar" && Boolean(p.contrato_ajuda_em) };
 }
 
 /** O interessado clica em "Aceito" no link: registra quando, o nome digitado e o IP. */
@@ -244,6 +252,24 @@ export function mensagemContrato(p: Proposta, escritorio: string, linkPublico?: 
   return `Olá, ${primeiro}! Obrigado pelo aceite. Segue o contrato do ${escritorio} para assinatura eletrônica: ${p.contrato_link ?? ""}`;
 }
 
+/** Dias desde que o contrato foi gerado, enquanto o cliente não devolveu nem assinou. Null quando não há o que esperar. */
+export function diasSemRetorno(p: Proposta, hojeISO: string): number | null {
+  if (p.status !== "aceita" || p.contrato_status !== "pendente" || p.contrato_recebido_em || !p.contrato_enviado_em) return null;
+  const ms = Date.parse(`${hojeISO}T00:00:00Z`) - Date.parse(`${p.contrato_enviado_em.slice(0, 10)}T00:00:00Z`);
+  return Number.isFinite(ms) ? Math.max(0, Math.round(ms / 86_400_000)) : null;
+}
+
+/** Lembrete pronto (você confere e manda): mesmo link, com o caminho curto e a saída para quem teve dificuldade. */
+export function mensagemLembreteContrato(p: Proposta, escritorio: string, linkPublico?: string): string {
+  const primeiro = p.nome.split(/\s+/)[0];
+  if (p.contrato_provedor === "govbr") {
+    return `Olá, ${primeiro}! Passando para lembrar do contrato do ${escritorio}, que ainda está aguardando a sua assinatura: ${linkPublico ?? ""} `
+      + `No link tem o passo a passo para assinar com a conta gov.br. Se tiver qualquer dificuldade, é só clicar em "Tive dificuldade" lá mesmo ou me responder aqui que eu ajudo.`;
+  }
+  return `Olá, ${primeiro}! Passando para lembrar do contrato do ${escritorio}, que ainda está aguardando a sua assinatura: ${p.contrato_link ?? ""} `
+    + `Se tiver qualquer dificuldade, me responda aqui que eu ajudo.`;
+}
+
 /* ------------------------------ contrato (assinatura eletrônica) ------------------------------ */
 
 /** Texto do contrato: os dados da proposta e, depois, as cláusulas que você escreveu em Configurações. */
@@ -282,7 +308,8 @@ export async function gerarContrato(db: DB, id: number, prov: ProvedorAssinatura
   });
   db.prepare(`UPDATE propostas SET contrato_provedor = ?, contrato_ambiente = ?, contrato_token = ?, contrato_link = ?, contrato_status = 'pendente',
       contrato_enviado_em = datetime('now'), contrato_assinado_em = NULL, contrato_conferido_em = datetime('now'), contrato_pdf = NULL, contrato_assinado_pdf = NULL,
-      contrato_recebido_em = NULL, contrato_mesmo_documento = NULL, contrato_conferido_por = NULL, atualizado_em = datetime('now') WHERE id = ?`)
+      contrato_recebido_em = NULL, contrato_mesmo_documento = NULL, contrato_conferido_por = NULL, contrato_ajuda_em = NULL, contrato_ajuda_motivo = NULL,
+      atualizado_em = datetime('now') WHERE id = ?`)
     .run(prov.nome, ambiente, c.token, c.linkAssinatura, id);
   return proposta(db, id)!;
 }
@@ -342,7 +369,8 @@ export function gerarContratoGovbr(db: DB, id: number): Proposta {
   const pdf = pdfDeMarkdown(textoContrato(db, p), { titulo: `Contrato - ${p.nome}`, rodape: `Contrato · proposta ${p.id}` });
   db.prepare(`UPDATE propostas SET contrato_provedor = 'govbr', contrato_ambiente = NULL, contrato_token = NULL, contrato_link = NULL, contrato_status = 'pendente',
       contrato_enviado_em = datetime('now'), contrato_assinado_em = NULL, contrato_conferido_em = NULL, contrato_pdf = ?, contrato_assinado_pdf = NULL,
-      contrato_recebido_em = NULL, contrato_mesmo_documento = NULL, contrato_conferido_por = NULL, atualizado_em = datetime('now') WHERE id = ?`).run(pdf, id);
+      contrato_recebido_em = NULL, contrato_mesmo_documento = NULL, contrato_conferido_por = NULL, contrato_ajuda_em = NULL, contrato_ajuda_motivo = NULL,
+      atualizado_em = datetime('now') WHERE id = ?`).run(pdf, id);
   return proposta(db, id)!;
 }
 
@@ -407,6 +435,39 @@ export function cancelarContratoGovbr(db: DB, id: number): void {
   const p = proposta(db, id);
   if (!p || p.contrato_provedor !== "govbr" || p.contrato_status !== "pendente") throw new Error("Só dá para cancelar um contrato aguardando assinatura.");
   db.prepare(`UPDATE propostas SET contrato_status = 'cancelado', atualizado_em = datetime('now') WHERE id = ?`).run(id);
+}
+
+/** Motivos do botão "Tive dificuldade / prefiro assinar de outro jeito" (o mesmo texto no site e aqui). */
+export const MOTIVOS_AJUDA: Record<string, string> = {
+  dificuldade: "Tive dificuldade com o gov.br",
+  conta: "Não tenho conta gov.br prata ou ouro",
+  outro: "Prefiro assinar de outro jeito",
+};
+
+/**
+ * O cliente pede ajuda pelo link. Só registra (vira item no Meu dia): nada é enviado a ninguém.
+ * Pode pedir de novo (o motivo mais recente vale). O link continua aceitando o PDF assinado.
+ */
+export function pedirAjudaContrato(db: DB, token: string, motivo: string, comentario: string | null, quando?: string): { id: number } {
+  if (!tokenOk(token)) throw new Error("Proposta não encontrada.");
+  const p = db.prepare(`SELECT ${COLS} FROM propostas WHERE token_publico = ?`).get(token) as Proposta | undefined;
+  if (!p || p.contrato_provedor !== "govbr" || p.status !== "aceita" || p.contrato_status !== "pendente" || p.contrato_recebido_em) {
+    throw new Error("Este contrato não está mais aguardando assinatura.");
+  }
+  const rotulo = MOTIVOS_AJUDA[motivo];
+  if (!rotulo) throw new Error("Escolha o motivo.");
+  const extra = (comentario ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const em = quando && /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/.test(quando) ? quando : null;
+  db.prepare(`UPDATE propostas SET contrato_ajuda_em = COALESCE(?, datetime('now')), contrato_ajuda_motivo = ?, atualizado_em = datetime('now') WHERE id = ?`)
+    .run(em, extra ? `${rotulo}: ${extra}` : rotulo, p.id);
+  return { id: p.id };
+}
+
+/** Você já falou com o cliente: o pedido sai do Meu dia (fica no registro de auditoria). */
+export function ajudaAtendida(db: DB, id: number): void {
+  const p = proposta(db, id);
+  if (!p?.contrato_ajuda_em) throw new Error("Não há pedido de ajuda nesta proposta.");
+  db.prepare(`UPDATE propostas SET contrato_ajuda_em = NULL, contrato_ajuda_motivo = NULL, atualizado_em = datetime('now') WHERE id = ?`).run(id);
 }
 
 /* ------------------------------ virar cliente ------------------------------ */

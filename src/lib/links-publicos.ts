@@ -3,7 +3,7 @@ import { CORES_DESTAQUE, lerConfig } from "./config.ts";
 import { registrarEvento } from "./integracoes.ts";
 import { responderPorLink } from "./nps.ts";
 import {
-  NOME_CICLO, aceitarProposta, pdfContratoPublico, proposta, propostaPublica, receberContratoAssinado, recusarPropostaPublica,
+  NOME_CICLO, aceitarProposta, pdfContratoPublico, pedirAjudaContrato, proposta, propostaPublica, receberContratoAssinado, recusarPropostaPublica,
 } from "./propostas.ts";
 
 type DB = DatabaseSync;
@@ -22,7 +22,7 @@ type DB = DatabaseSync;
 
 export type ItemPublico = { token: string; tipo: "proposta" | "nps"; dados: Record<string, unknown>; pdf?: Buffer | null };
 export type RespostaSite = {
-  id: number; token: string; tipo: "aceite" | "recusa" | "contrato" | "nps" | string;
+  id: number; token: string; tipo: "aceite" | "recusa" | "contrato" | "contrato_ajuda" | "nps" | string;
   dados: Record<string, unknown>; arquivo: Buffer | null; ip: string | null; criado: string;
 };
 
@@ -109,7 +109,7 @@ export function itemProposta(db: DB, id: number, hojeISO: string): ItemPublico |
     dados: {
       escritorio: pub.escritorio, cor: corDestaque(db), nome: pub.nome, plano: pub.plano, valor_centavos: pub.valor_centavos,
       ciclo_texto: NOME_CICLO[pub.ciclo], dia_vencimento: pub.dia_vencimento, escopo: pub.escopo, valida_ate: pub.valida_ate,
-      situacao, aceita_em: pub.aceita_em?.slice(0, 10) ?? null, contrato: pub.contrato,
+      situacao, aceita_em: pub.aceita_em?.slice(0, 10) ?? null, contrato: pub.contrato, ajuda: pub.ajuda,
     },
     pdf, // null tira o PDF do site (contrato assinado, cancelado ou proposta encerrada)
   };
@@ -162,6 +162,9 @@ export async function buscarRespostas(db: DB, canal: CanalLinks, hojeISO: string
       else if (r.tipo === "contrato") {
         if (!r.arquivo) throw new Error("contrato sem arquivo");
         out.propostas.push(receberContratoAssinado(db, r.token, r.arquivo).id);
+      } else if (r.tipo === "contrato_ajuda") {
+        const quando = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(r.criado) ? r.criado.slice(0, 19).replace("T", " ") : undefined;
+        out.propostas.push(pedirAjudaContrato(db, r.token, String(r.dados.motivo ?? ""), r.dados.comentario ? String(r.dados.comentario) : null, quando).id);
       } else if (r.tipo === "nps") {
         const nota = Number(r.dados.nota);
         responderPorLink(db, r.token, nota, r.dados.comentario ? String(r.dados.comentario) : null);

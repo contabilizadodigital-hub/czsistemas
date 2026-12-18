@@ -325,6 +325,11 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS backups_log`],
   },
+  {
+    id: "014-contrato-ajuda",
+    descricao: "Contrato pelo gov.br: quando o cliente pediu ajuda para assinar (ou outro jeito) pelo link, e o motivo",
+    ...colunas("propostas", [["contrato_ajuda_em", "TEXT"], ["contrato_ajuda_motivo", "TEXT"]]),
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
