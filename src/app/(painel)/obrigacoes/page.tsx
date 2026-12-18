@@ -13,10 +13,11 @@ import { Aviso, Kpi, SeletorMes } from "@/components/ui";
 import { excluirTarefa, gerarTarefas, salvarObrigacoesCliente, salvarTarefa, salvarTipo, statusTarefa } from "../acoes-obrigacoes";
 import { AbaVencimentos } from "./vencimentos";
 import { AbaGuias } from "./guias";
+import { AbaGoverno } from "./governo";
 
-type SP = Promise<{ mes?: string; aba?: string; t?: string; resp?: string; ver?: string; tipo?: string; g?: string; msg?: string }>;
+type SP = Promise<{ mes?: string; aba?: string; t?: string; resp?: string; ver?: string; tipo?: string; g?: string; nova?: string; caixas?: string; msg?: string }>;
 
-const ABAS: [string, string][] = [["", "Quadro"], ["lista", "Lista"], ["guias", "Guias"], ["clientes", "Obrigações por cliente"], ["tipos", "Tipos e prazos"], ["vencimentos", "Vencimentos"]];
+const ABAS: [string, string][] = [["", "Quadro"], ["lista", "Lista"], ["guias", "Guias"], ["governo", "Governo"], ["clientes", "Obrigações por cliente"], ["tipos", "Tipos e prazos"], ["vencimentos", "Vencimentos"]];
 const CLASSE: Record<StatusTarefa, string> = { pendente: "warn", andamento: "info", concluida: "ok", dispensada: "" };
 
 function Situacao({ t }: { t: Tarefa }) {
@@ -64,13 +65,13 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
       <div className="barra">
         <div>
           <h1>Obrigações</h1>
-          <p className="sub" style={{ margin: 0 }}>{aba === "vencimentos" ? "Certificados, procurações, alvarás, certidões e contratos por data." : aba === "guias" ? "Guias em PDF: a Central lê, você confere e manda." : `Obrigações com prazo em ${nomeMes(mes)}.`}</p>
+          <p className="sub" style={{ margin: 0 }}>{aba === "vencimentos" ? "Certificados, procurações, alvarás, certidões e contratos por data." : aba === "guias" ? "Guias em PDF: a Central lê, você confere e manda." : aba === "governo" ? "Caixas postais do e-CAC, DTE e prefeitura: você confere no portal e registra aqui." : `Obrigações com prazo em ${nomeMes(mes)}.`}</p>
         </div>
-        {aba !== "vencimentos" && <SeletorMes caminho="/obrigacoes" competencia={mes} nome="mes" rotulo="Mês do prazo" manter={{ aba, resp: resp ? String(resp) : undefined, ver: ver !== "abertas" ? ver : undefined }} />}
+        {aba !== "vencimentos" && aba !== "governo" && <SeletorMes caminho="/obrigacoes" competencia={mes} nome="mes" rotulo="Mês do prazo" manter={{ aba, resp: resp ? String(resp) : undefined, ver: ver !== "abertas" ? ver : undefined }} />}
       </div>
       <Aviso msg={sp.msg} />
 
-      {aba !== "vencimentos" && aba !== "guias" && <div className="grid kpis">
+      {aba !== "vencimentos" && aba !== "guias" && aba !== "governo" && <div className="grid kpis">
         <Kpi rot="Tarefas no mês" val={String(todas.length)} det={`${concluidas} feita(s) ou dispensada(s)`} />
         <Kpi rot="Em aberto" val={String(todas.length - concluidas)} det={todas.length ? `${Math.round((concluidas / todas.length) * 100)}% concluído` : "—"} />
         <Kpi rot="Atrasadas" val={String(todas.filter((t) => t.atrasada).length)} tom={todas.some((t) => t.atrasada) ? "neg" : undefined} det="prazo passou e não foi concluída" />
@@ -120,6 +121,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
 
       {aba === "clientes" && <AbaClientes editar={editar} />}
       {aba === "tipos" && <AbaTipos editar={editar} mes={mes} />}
+      {aba === "governo" && <AbaGoverno editar={editar} ver={sp.ver} nova={sp.nova === "1"} todasCaixas={sp.caixas === "todas"} />}
       {aba === "guias" && <AbaGuias editar={editar} mes={mes} g={sp.g} />}
       {aba === "vencimentos" && <AbaVencimentos editar={editar} tipo={sp.tipo} ver={sp.ver} />}
     </>
