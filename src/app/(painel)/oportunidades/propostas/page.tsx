@@ -11,13 +11,13 @@ import { sistemaZapflow } from "@/lib/fechados";
 import { prefixoLink, siteConectado, ultimaBusca } from "@/lib/links-publicos";
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
 import {
-  NOME_CICLO, etapaProposta, lerAssinatura, listaPropostas, mensagemContrato, mensagemProposta, planosDaCentral, podeConverter, proposta,
+  NOME_CICLO, diasSemRetorno, etapaProposta, lerAssinatura, listaPropostas, mensagemContrato, mensagemLembreteContrato, mensagemProposta, planosDaCentral, podeConverter, proposta,
   tokensAssinatura, type LinhaProposta,
 } from "@/lib/propostas";
 import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import {
-  atualizarContratoAcao, baixarContratoAcao, cancelarContratoAcao, cancelarPropostaAcao, confirmarAssinaturaAcao, converterPropostaAcao, criarPropostaAcao,
+  ajudaAtendidaAcao, atualizarContratoAcao, baixarContratoAcao, cancelarContratoAcao, cancelarPropostaAcao, confirmarAssinaturaAcao, converterPropostaAcao, criarPropostaAcao,
   buscarRespostasAcao, descartarContratoAcao, gerarContratoAcao, publicarPropostaAcao,
 } from "../../acoes-propostas";
 import { CampoDocumento } from "@/components/cadastro";
@@ -91,10 +91,25 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
 
           {sel.status === "aceita" && editar && (
             <>
-              {sel.contrato_status === "pendente" && (sel.contrato_link || (sel.contrato_provedor === "govbr" && !sel.contrato_recebido_em)) && (
-                <PedidoTexto key={`c${sel.id}`} inicial={mensagemContrato(sel, esc, `${prefixo}${sel.token_publico}`)} telefone={telefoneWhatsApp(sel.telefone)}
-                  zap={zap ? { origem: "propostas", nome: sel.nome } : null} />
+              {sel.contrato_ajuda_em && sel.contrato_status === "pendente" && !sel.contrato_recebido_em && (
+                <form action={ajudaAtendidaAcao} className="aviso erro linha" style={{ alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+                  <input type="hidden" name="id" value={sel.id} />
+                  <span><strong>Pediu ajuda para assinar em {dataBR(sel.contrato_ajuda_em.slice(0, 10))}:</strong> {sel.contrato_ajuda_motivo}</span>
+                  <button className="mini sec" type="submit">Já falei com o cliente</button>
+                </form>
               )}
+              {sel.contrato_status === "pendente" && (sel.contrato_link || (sel.contrato_provedor === "govbr" && !sel.contrato_recebido_em)) && (() => {
+                const dias = diasSemRetorno(sel, hj) ?? 0;
+                const lembrar = dias >= 2;
+                return (
+                  <>
+                    {dias > 0 && <p className={lembrar ? "aviso" : "muted"} style={{ margin: "0 0 8px", fontSize: 13 }}>
+                      Contrato gerado há {dias} dia{dias > 1 ? "s" : ""}, sem retorno do cliente.{lembrar ? " Mensagem de lembrete pronta abaixo." : ""}</p>}
+                    <PedidoTexto key={`c${sel.id}${lembrar ? "l" : ""}`} telefone={telefoneWhatsApp(sel.telefone)} zap={zap ? { origem: "propostas", nome: sel.nome } : null}
+                      inicial={lembrar ? mensagemLembreteContrato(sel, esc, `${prefixo}${sel.token_publico}`) : mensagemContrato(sel, esc, `${prefixo}${sel.token_publico}`)} />
+                  </>
+                );
+              })()}
 
               {sel.contrato_provedor === "govbr" && sel.contrato_status === "pendente" && sel.contrato_recebido_em && (
                 <div className={sel.contrato_mesmo_documento ? "aviso" : "aviso erro"} style={{ marginTop: 10 }}>

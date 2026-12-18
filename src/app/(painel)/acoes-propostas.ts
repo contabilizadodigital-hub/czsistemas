@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import {
-  atualizarContrato, cancelarContrato, cancelarContratoGovbr, cancelarProposta, confirmarAssinaturaGovbr, converterProposta, criarProposta,
+  ajudaAtendida, atualizarContrato, cancelarContrato, cancelarContratoGovbr, cancelarProposta, confirmarAssinaturaGovbr, converterProposta, criarProposta,
   descartarContratoRecebido, gerarContrato, gerarContratoGovbr, gravarAssinatura, guardarTokenAssinatura, lerAssinatura, linkContratoAssinado,
   proposta, provedorAssinatura, removerTokenAssinatura, type Ciclo,
 } from "@/lib/propostas";
@@ -241,4 +241,14 @@ export async function trocarAmbienteAssinaturaAcao(f: FormData) {
   gravarAssinatura(db, { ...lerAssinatura(db), ambiente: amb });
   auditar(db, "assinatura_config", { usuarioId: u.id, email: u.email, detalhe: `ambiente ZapSign → ${amb}` });
   voltar(CONFIG, amb === "producao" ? "ZapSign em produção: contratos gerados agora têm validade e podem ser cobrados pela ZapSign." : "ZapSign de volta ao sandbox (testes).");
+}
+
+/** O cliente pediu ajuda para assinar: você já falou com ele e tira o pedido do Meu dia. Não muda o contrato. */
+export async function ajudaAtendidaAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const id = Number(txt(f, "id"));
+  const db = getDb();
+  try { ajudaAtendida(db, id); } catch (e) { voltar(`${PROPOSTAS}?p=${id}`, `Erro: ${(e as Error).message}`); }
+  auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `pedido de ajuda no contrato atendido, proposta #${id}` });
+  voltar(`${PROPOSTAS}?p=${id}`, "Pedido de ajuda marcado como atendido.");
 }
