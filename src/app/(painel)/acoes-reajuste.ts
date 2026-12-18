@@ -7,6 +7,8 @@ import { getDb } from "@/lib/db";
 import { gravarConfig, limitar, lerConfig, MODELO_REAJUSTE } from "@/lib/config";
 import { adiarReajuste, aplicarReajuste, cancelarAdiamento, desfazerReajuste, registrarAviso } from "@/lib/reajuste";
 import { brl, nomeMes, paraCentavos } from "@/lib/util";
+import { atualizarIndices } from "@/lib/indices-bcb";
+import { auditar } from "@/lib/usuarios";
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -64,4 +66,18 @@ export async function salvarConfigReajuste(f: FormData) {
   gravarConfig(db, "indice_reajuste_pct", limitar(txt(f, "indice_pct").replace(",", ".") || "0", -20, 100, 0));
   if (f.has("modelo")) gravarConfig(db, "reajuste_modelo", txt(f, "modelo").slice(0, 1500) || MODELO_REAJUSTE);
   voltar(destino(f), "Índice e mensagem salvos.");
+}
+
+/** Consulta o Banco Central (SGS) só no clique. Se falhar, o valor anterior continua. */
+export async function atualizarIndicesAcao(f: FormData) {
+  const u = await exigirPermissao("financeiro.editar");
+  const db = getDb();
+  const r = await atualizarIndices(db);
+  const pct = (n: number) => `${n.toLocaleString("pt-BR")}%`;
+  if (!r.ok) voltar(destino(f), `Erro: não consegui consultar o Banco Central (${r.erro}). ${r.anterior ? "Continua valendo a consulta anterior." : "Informe o percentual à mão."}`);
+  auditar(db, "indices_bcb", { usuarioId: u.id, email: u.email, detalhe: Object.entries(r.dados.indices).map(([n, i]) => `${n} ${i.pct}%`).join(", ") });
+  const ate = nomeMes(Object.values(r.dados.indices)[0].ate);
+  voltar(destino(f), r.aplicado
+    ? `Banco Central: ${lerConfig(db, "indice_reajuste_nome")} acumulado em 12 meses até ${ate} = ${pct(r.aplicado.pct)}. Já está no cálculo; pode editar à mão.`
+    : `Banco Central consultado (até ${ate}). O índice escolhido não é IPCA, INPC nem IGP-M: o percentual continua o que você digitou.`);
 }
