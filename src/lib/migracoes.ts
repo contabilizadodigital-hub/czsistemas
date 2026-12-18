@@ -330,6 +330,34 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     descricao: "Contrato pelo gov.br: quando o cliente pediu ajuda para assinar (ou outro jeito) pelo link, e o motivo",
     ...colunas("propostas", [["contrato_ajuda_em", "TEXT"], ["contrato_ajuda_motivo", "TEXT"]]),
   },
+  {
+    id: "015-guias",
+    descricao: "Guias de impostos enviadas em PDF: o que a Central leu, o que foi conferido e a obrigação ligada",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS guias (
+        id INTEGER PRIMARY KEY,
+        cliente_id INTEGER REFERENCES clientes(id) ON DELETE CASCADE,
+        obrigacao_id INTEGER REFERENCES obrigacoes(id) ON DELETE SET NULL,
+        tipo TEXT,
+        competencia TEXT,
+        valor_centavos INTEGER,
+        vencimento TEXT,
+        linha_digitavel TEXT,
+        pix TEXT,
+        arquivo_nome TEXT NOT NULL,
+        pdf BLOB NOT NULL,
+        sha256 TEXT NOT NULL UNIQUE,
+        avisos TEXT,
+        status TEXT NOT NULL DEFAULT 'conferir' CHECK (status IN ('conferir','confirmada')),
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        confirmada_por TEXT,
+        confirmada_em TEXT)`,
+      `CREATE INDEX IF NOT EXISTS idx_guias_status ON guias(status, vencimento)`,
+      `CREATE INDEX IF NOT EXISTS idx_guias_obrigacao ON guias(obrigacao_id)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS guias`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

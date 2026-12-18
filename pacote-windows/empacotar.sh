@@ -27,6 +27,8 @@ node -e 'const v=require("./package.json").version;process.stdout.write(JSON.str
 find "$PKG/app/central" -maxdepth 2 \( -name 'data' -o -name '*.db' -o -name '.env*' \) -prune -exec rm -rf {} + 2>/dev/null || true
 find "$PKG/app/central/node_modules" -maxdepth 2 -type d -name 'sharp-linux*' -prune -exec rm -rf {} + 2>/dev/null || true
 find "$PKG/app/central/node_modules/@img" -maxdepth 1 -type d -name '*linux*' -prune -exec rm -rf {} + 2>/dev/null || true
+# pdf.js (guias) só lê texto: o canvas nativo (opcional, binário do Linux) não vai no pacote
+rm -rf "$PKG/app/central/node_modules/@napi-rs" 2>/dev/null || true
 # o build standalone substitui o build normal: refaz o normal para o npm start continuar funcionando
 NEXT_TELEMETRY_DISABLED=1 npx next build > "$CACHE/build-central-normal.log" 2>&1 || true
 

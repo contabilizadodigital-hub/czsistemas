@@ -21,6 +21,7 @@
   "dependencies": {
     "next": "15.5.9",
     "node-forge": "^1.4.4",
+    "pdfjs-dist": "6.5.438",
     "qrcode": "^1.5.4",
     "react": "19.1.1",
     "react-dom": "19.1.1",
