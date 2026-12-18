@@ -25,3 +25,10 @@
   (teste compara os dois). Cobrança usa o gerador único; a chave é conferida ao salvar; erro do gerador aparece na tela; "Confira:
   chave · valor · nome" debaixo do código; Pix do Inter conferido (estrutura e CRC) antes de mostrar o botão de copiar.
   Bate com o exemplo oficial do Manual de Padrões (CRC 1D3D). 142 testes, build, capturas PC/celular.
+- Item 7 (C1 guias por upload) feito: aba Obrigações › Guias e "Enviar guias deste cliente" na ficha. PDFs (até 20, 9 MB) lidos com
+  pdf.js (Apache-2.0, só texto, sem canvas) → sugere cliente (CNPJ/CPF de um cliente só), tipo, competência, valor, vencimento, linha
+  digitável (DVs conferidos, `src/lib/boleto.ts`) e Pix (`lerPix`). O que não achar fica em branco. Conferência em lote; confirmar liga à
+  obrigação (uma candidata só) e a passa para "em andamento" = "Guia gerada". Guias do mês com Enviar (WhatsApp/ZapFlow com o PDF, tipo
+  "guia" e modelo `guia_imposto` no ZapFlow). Migração 015 reversível. Correção: rotas de formulário (guias e atualização), sair e SSO
+  conferem a origem e redirecionam pelo Host (no pacote o servidor escuta em 127.0.0.1 e o navegador abre localhost). 152 testes, build,
+  pacote autocontido testado, capturas PC/celular.
