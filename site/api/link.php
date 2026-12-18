@@ -1,7 +1,7 @@
 <?php
 // ══════════════════════════════════════════════════════════════════
 //  link.php — página que o cliente abre pelo link da Central:
-//    proposta (aceitar / recusar), contrato pelo gov.br (baixar / enviar assinado)
+//    proposta (aceitar / recusar), contrato pelo gov.br (passo a passo, baixar / enviar assinado, pedir ajuda)
 //    e pesquisa de satisfação (nota de 0 a 10).
 //  Funciona com o computador da Central desligado: as respostas ficam aqui
 //  até a Central buscar na sincronização. Cada link mostra só o que é daquele cliente.
@@ -76,6 +76,16 @@ if ($link && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             cl_atualizar_dados($db, $t, $d);
             $voltar('enviado=1');
         }
+        if ($link['tipo'] === 'proposta' && $acao === 'ajuda') {
+            if (($d['contrato'] ?? null) !== 'assinar') throw new Exception('Este contrato não está mais aguardando assinatura.');
+            if (!empty($d['ajuda'])) $voltar('ajuda=1');
+            $motivo = (string)($_POST['motivo'] ?? '');
+            if (!isset(CL_MOTIVOS_AJUDA[$motivo])) throw new Exception('Escolha o motivo.');
+            cl_responder($db, $t, 'contrato_ajuda', ['motivo' => $motivo, 'comentario' => mb_substr(trim((string)($_POST['comentario'] ?? '')), 0, 300)]);
+            $d['ajuda'] = true;
+            cl_atualizar_dados($db, $t, $d);
+            $voltar('ajuda=1');
+        }
         if ($link['tipo'] === 'nps' && $acao === 'nota') {
             if (!empty($d['respondida'])) throw new Exception('Esta pesquisa já foi respondida. Obrigado!');
             $nota = filter_var($_POST['nota'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 10]]);
@@ -103,10 +113,12 @@ body{margin:0;background:#f4f5fb;color:#1f2937;font:16px/1.5 system-ui,-apple-sy
 .marca{color:<?= $cor ?>;font-weight:800;letter-spacing:.5px}h1{font-size:22px;margin:8px 0 4px}h3{margin:16px 0 6px}
 .muted{color:#6b7280}.valor{font-size:28px;font-weight:800}.aviso{background:#eef2ff;border-radius:10px;padding:12px;margin:12px 0}
 .erro{background:#fee2e2;color:#991b1b}label{display:block;margin:10px 0 4px;font-weight:600}
-input[type=text],textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #d1d5db;border-radius:10px;font:inherit}
+input[type=text],textarea,select{width:100%;box-sizing:border-box;padding:10px;border:1px solid #d1d5db;border-radius:10px;font:inherit}
 button,.btn{display:block;width:100%;box-sizing:border-box;margin-top:10px;padding:12px;border:0;border-radius:10px;background:<?= $cor ?>;color:#fff;font:600 16px system-ui;text-align:center;text-decoration:none;cursor:pointer}
 .sec{background:#e5e7eb;color:#111}.notas{display:flex;flex-wrap:wrap;gap:6px}.notas label{margin:0;font-weight:500}
 .notas input{display:none}.notas span{display:inline-block;width:38px;padding:8px 0;text-align:center;border:1px solid #d1d5db;border-radius:8px;cursor:pointer}
+.guia{list-style:none;padding:0;display:grid;gap:10px}.guia li{display:flex;gap:12px;align-items:flex-start;background:#eef2ff;border-radius:12px;padding:10px}
+.guia svg{flex:0 0 40px;color:<?= $cor ?>}summary.btn{list-style:none;margin-top:14px}summary.btn::-webkit-details-marker{display:none}
 .notas input:checked+span{background:<?= $cor ?>;color:#fff;border-color:<?= $cor ?>}ol{padding-left:20px}
 </style></head><body><div class="card">
 <?php if (!$link): ?>
@@ -143,14 +155,25 @@ button,.btn{display:block;width:100%;box-sizing:border-box;margin-top:10px;paddi
 
     <?php if (($d['contrato'] ?? null) === 'assinar' && $link['tem_pdf']): ?>
       <h3>Assinar o contrato (gratuito, pelo gov.br)</h3>
-      <ol>
-        <li><a href="?t=<?= $h(rawurlencode($t)) ?>&amp;pdf=1">Baixe o contrato (PDF)</a>.</li>
-        <li>Abra <a href="https://assinador.iti.br" target="_blank" rel="noreferrer">assinador.iti.br</a>, entre com sua conta gov.br (nível prata ou ouro), envie o PDF e assine.</li>
-        <li>Baixe o arquivo assinado e envie aqui:</li>
+      <ol class="guia">
+        <?php foreach (cl_passos_govbr('?t=' . rawurlencode($t) . '&pdf=1') as $i => $passo): ?>
+          <li><?= cl_desenho_govbr($i) ?><div><strong><?= $i + 1 ?>.</strong> <?= $passo ?></div></li>
+        <?php endforeach; ?>
       </ol>
       <form method="post" enctype="multipart/form-data"><input type="hidden" name="t" value="<?= $h($t) ?>"><input type="hidden" name="acao" value="contrato">
         <input type="file" name="arquivo" accept="application/pdf,.pdf" required>
         <button type="submit">Enviar contrato assinado</button></form>
+      <?php if (!empty($d['ajuda']) || isset($_GET['ajuda'])): ?>
+        <div class="aviso">Recebemos seu pedido de ajuda. O escritório vai falar com você. Se conseguir assinar antes, é só enviar o arquivo acima.</div>
+      <?php else: ?>
+        <details><summary class="btn sec">Tive dificuldade / prefiro assinar de outro jeito</summary>
+          <form method="post"><input type="hidden" name="t" value="<?= $h($t) ?>"><input type="hidden" name="acao" value="ajuda">
+            <label>O que aconteceu?<select name="motivo" required><option value="" disabled selected>Escolha</option>
+              <?php foreach (CL_MOTIVOS_AJUDA as $k => $v): ?><option value="<?= $h($k) ?>"><?= $h($v) ?></option><?php endforeach; ?></select></label>
+            <label>Quer contar mais? (opcional)<textarea name="comentario" rows="2" maxlength="300"></textarea></label>
+            <button type="submit">Pedir ajuda ao escritório</button></form>
+        </details>
+      <?php endif; ?>
     <?php elseif (($d['contrato'] ?? null) === 'recebido'): ?>
       <div class="aviso"><?= isset($_GET['enviado']) ? 'Recebemos o contrato assinado. Obrigado!' : 'Contrato assinado recebido.' ?> O escritório vai conferir a assinatura.</div>
     <?php elseif (($d['contrato'] ?? null) === 'assinado'): ?>
