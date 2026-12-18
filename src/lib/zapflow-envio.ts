@@ -8,7 +8,7 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 const mesLongo = (c: string) => `${MESES[Number(c.slice(5, 7)) - 1] ?? c.slice(5, 7)} de ${c.slice(0, 4)}`;
 
 /** Tipo de envio: o ZapFlow usa para escolher o modelo (template) da Meta quando a janela de 24 h está fechada. */
-export type TipoEnvio = "cobranca" | "boleto" | "nota" | "documentos" | "proposta" | "satisfacao" | "geral";
+export type TipoEnvio = "cobranca" | "boleto" | "nota" | "guia" | "documentos" | "proposta" | "satisfacao" | "geral";
 /** Dados para as variáveis do modelo. Só texto curto, nunca segredo. */
 export type DadosModelo = { nome?: string; escritorio?: string; competencia?: string; valor?: string; vencimento?: string; link?: string };
 
@@ -21,6 +21,7 @@ export type PedidoEnvio = {
 export function tipoDaOrigem(origem: string, comPdf = false): TipoEnvio {
   if (origem === "cobranca") return comPdf ? "boleto" : "cobranca";
   if (origem === "nota") return "nota";
+  if (origem === "guias") return "guia";
   if (origem === "documentos") return "documentos";
   if (origem === "propostas" || origem === "orcamentos") return "proposta";
   if (origem === "nps") return "satisfacao";
@@ -31,7 +32,7 @@ export function tipoDaOrigem(origem: string, comPdf = false): TipoEnvio {
  * Dados do modelo buscados aqui no servidor (nunca do navegador): nome do cliente e do escritório e,
  * quando houver fatura ou nota, competência, valor e vencimento.
  */
-export function dadosDoEnvio(db: DB, p: { clienteId?: number | null; faturaId?: number | null; notaId?: number | null; nome?: string | null; link?: string | null }): DadosModelo {
+export function dadosDoEnvio(db: DB, p: { clienteId?: number | null; faturaId?: number | null; notaId?: number | null; guiaId?: number | null; nome?: string | null; link?: string | null }): DadosModelo {
   const d: DadosModelo = { escritorio: lerConfig(db, "escritorio_nome") };
   const cli = p.clienteId ? db.prepare("SELECT nome FROM clientes WHERE id = ?").get(Number(p.clienteId)) as { nome: string } | undefined : undefined;
   if (cli?.nome) d.nome = cli.nome; else if (p.nome) d.nome = p.nome;
@@ -43,6 +44,12 @@ export function dadosDoEnvio(db: DB, p: { clienteId?: number | null; faturaId?: 
   if (faturaId) {
     const f = db.prepare("SELECT competencia, valor_centavos, vencimento FROM faturas WHERE id = ?").get(faturaId) as { competencia: string; valor_centavos: number; vencimento: string } | undefined;
     if (f) { d.competencia = mesLongo(f.competencia); d.valor = brl(f.valor_centavos); d.vencimento = dataBR(f.vencimento); }
+  }
+  if (p.guiaId) {
+    const g = db.prepare("SELECT competencia, valor_centavos, vencimento FROM guias WHERE id = ?").get(Number(p.guiaId)) as { competencia: string | null; valor_centavos: number | null; vencimento: string | null } | undefined;
+    if (g?.competencia) d.competencia = mesLongo(g.competencia);
+    if (g?.valor_centavos) d.valor = brl(g.valor_centavos);
+    if (g?.vencimento) d.vencimento = dataBR(g.vencimento);
   }
   if (p.link) d.link = p.link;
   return d;

@@ -8,9 +8,9 @@ import { danfse } from "@/lib/nfse/servico";
 import { auditar, pode } from "@/lib/usuarios";
 import { dadosDoEnvio, enviarPeloZapflow, tipoDaOrigem, type ResultadoEnvio } from "@/lib/zapflow-envio";
 
-const ORIGENS = ["cobranca", "documentos", "risco", "reajustes", "indicacoes", "nota", "oportunidades", "orcamentos", "propostas", "resumo"] as const;
+const ORIGENS = ["cobranca", "documentos", "risco", "reajustes", "indicacoes", "nota", "oportunidades", "orcamentos", "propostas", "resumo", "guias"] as const;
 
-export type Anexo = { tipo: "boleto" | "danfse"; id: number };
+export type Anexo = { tipo: "boleto" | "danfse" | "guia"; id: number };
 
 /** O PDF é sempre buscado aqui no servidor (Inter ou ADN), nunca recebido do navegador. */
 async function pdfDoAnexo(a: Anexo): Promise<{ nome: string; pdf: Buffer } | { erro: string }> {
@@ -26,6 +26,11 @@ async function pdfDoAnexo(a: Anexo): Promise<{ nome: string; pdf: Buffer } | { e
   if (a.tipo === "danfse") {
     const r = await danfse(db, id);
     return r.ok ? { nome: `DANFSe-${id}.pdf`, pdf: r.pdf } : { erro: `Não foi possível baixar o DANFSe: ${r.erro}` };
+  }
+  if (a.tipo === "guia") {
+    const { pdfDaGuia } = await import("@/lib/guias");
+    const g = pdfDaGuia(db, id);
+    return g ? { nome: g.nome.toLowerCase().endsWith(".pdf") ? g.nome : `${g.nome}.pdf`, pdf: Buffer.from(g.pdf) } : { erro: "Guia não encontrada." };
   }
   return { erro: "Anexo desconhecido." };
 }
@@ -44,13 +49,14 @@ export async function enviarMensagemZapflow(d: {
   const db = getDb();
   let arquivo: { nome: string; pdf: Buffer } | null = null;
   if (d.anexo) {
-    if (!pode(u, "financeiro.ver")) return { ok: false, erro: "Sem permissão para enviar este arquivo." };
+    if (!pode(u, d.anexo.tipo === "guia" ? "obrigacoes.ver" : "financeiro.ver")) return { ok: false, erro: "Sem permissão para enviar este arquivo." };
     const a = await pdfDoAnexo(d.anexo);
     if ("erro" in a) return { ok: false, erro: `${a.erro} Nada foi enviado.` };
     arquivo = a;
   }
   const tipo = tipoDaOrigem(origem, !!arquivo);
-  const dados = dadosDoEnvio(db, { clienteId: d.clienteId, faturaId: d.faturaId, notaId: d.anexo?.tipo === "danfse" ? Number(d.anexo.id) : null });
+  const dados = dadosDoEnvio(db, { clienteId: d.clienteId, faturaId: d.faturaId, notaId: d.anexo?.tipo === "danfse" ? Number(d.anexo.id) : null,
+    guiaId: d.anexo?.tipo === "guia" ? Number(d.anexo.id) : null });
   const r = await enviarPeloZapflow(db, { telefone: d.telefone, documento: d.documento, texto: String(d.texto ?? ""), chave: String(d.chave ?? ""), arquivo, tipo, dados });
   if (r.ok) {
     const como = arquivo ? `enviado pelo ZapFlow com ${arquivo.nome}` : "enviado pelo ZapFlow";

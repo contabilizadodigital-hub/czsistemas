@@ -7,7 +7,7 @@ import { Modal } from "./acoes";
 /** anexo: PDF que pode ir junto (o servidor busca o arquivo; a pessoa marca ou desmarca na janela). */
 export type DadosZap = {
   origem: string; nome: string; clienteId?: number | null; faturaId?: number | null; documento?: string | null;
-  anexo?: { tipo: "boleto" | "danfse"; id: number; rotulo: string } | null;
+  anexo?: { tipo: "boleto" | "danfse" | "guia"; id: number; rotulo: string } | null;
 };
 
 /**

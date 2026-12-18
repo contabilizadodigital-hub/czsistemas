@@ -324,7 +324,7 @@ export async function enviarPelaCentral({ contato = '', doc = '', tel = '', text
 }
 
 const TIPOS_ARQUIVO = { 'application/pdf': '.pdf' };
-const TIPOS_ENVIO = ['cobranca', 'boleto', 'nota', 'documentos', 'proposta', 'satisfacao', 'geral'];
+const TIPOS_ENVIO = ['cobranca', 'boleto', 'nota', 'guia', 'documentos', 'proposta', 'satisfacao', 'geral'];
 const CAMPOS_DADOS = ['nome', 'escritorio', 'competencia', 'valor', 'vencimento', 'link'];
 
 /** Tipo de envio (para escolher o modelo da Meta fora da janela de 24 h). */
