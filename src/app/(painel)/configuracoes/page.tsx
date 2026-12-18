@@ -7,6 +7,7 @@ import { chaveApiPortal, CORES_DESTAQUE, lerConfig, PADRAO, todasConfig } from "
 import { getDb } from "@/lib/db";
 import { ssoAtivo } from "@/lib/sso";
 import { pode } from "@/lib/usuarios";
+import { dataBR } from "@/lib/util";
 import { Ajuda, Aviso, Tag } from "@/components/ui";
 import { gerarChaveApi, restaurarCenarios, revogarChaveApi, salvarConfiguracoes, sincronizarTudoAgora } from "../acoes-config";
 import { BarraSalvar, CampoChips } from "@/components/campos";
@@ -15,6 +16,8 @@ import { SecaoInter } from "./inter";
 import { SecaoAssinatura } from "./assinatura";
 import { SecaoBackup } from "./backup";
 import { situacaoBackup } from "@/lib/backup";
+import { versaoAtual } from "@/lib/atualizacao";
+import { AtualizarCentral } from "./atualizar";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +58,9 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
     { href: "/zapflow", titulo: "ZapFlow", desc: "Painel e conexão do atendimento (fica separado do escritório)." },
   ];
 
+  const ver = versaoAtual();
   const diag: [string, boolean, string][] = [
+    ["Versão da Central", true, `${ver.versao}${ver.data ? ` · gerada em ${dataBR(ver.data.slice(0, 10))}` : ""}`],
     ["Segredo da sessão (SESSION_SECRET)", Boolean(process.env.SESSION_SECRET), process.env.SESSION_SECRET ? "definido" : "usando o padrão de desenvolvimento: defina no config.env"],
     ["Login unificado (SSO_SECRET)", ssoAtivo(), ssoAtivo() ? "ligado" : "desligado: defina SSO_SECRET"],
     ["Chave da API do Portal", temChave, temChave ? (chaveDoEnv ? "vinda do .env" : "gerada aqui") : "não gerada"],
@@ -208,6 +213,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           ))}
         </tbody></table></div>
         <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Node {process.version} · padrão de sincronização: {PADRAO.sync_intervalo_min} min</p>
+        <AtualizarCentral />
       </Secao>
 
       <form id="cfg" action={salvarConfiguracoes} data-aviso-saida="" hidden />
