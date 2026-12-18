@@ -12,7 +12,7 @@ import { brl, dataBR, hoje, nomeMes, paraCentavos, somarMeses, valorMensal } fro
 import { Aviso, Kpi } from "@/components/ui";
 import { PedidoTexto } from "@/components/documentos";
 import {
-  adiarReajusteAcao, aplicarReajusteAcao, cancelarAdiamentoAcao, desfazerReajusteAcao, registrarAvisoReajuste, salvarConfigReajuste,
+  adiarReajusteAcao, aplicarReajusteAcao, atualizarIndicesAcao, cancelarAdiamentoAcao, desfazerReajusteAcao, registrarAvisoReajuste, salvarConfigReajuste,
 } from "../../acoes-reajuste";
 
 type SP = Promise<{ ver?: string; a?: string; v?: string; m?: string; msg?: string }>;
@@ -107,13 +107,26 @@ export default async function Reajustes({ searchParams }: { searchParams: SP }) 
       {editar && (
         <details className="card">
           <summary><strong>Índice e mensagem</strong></summary>
+          <form action={atualizarIndicesAcao} className="linha" style={{ marginTop: 12, alignItems: "center", gap: 10 }}>
+            <input type="hidden" name="voltar" value={qs({})} />
+            <span style={{ fontSize: 14 }}>
+              {cfg.indices_bcb
+                ? <>Banco Central, 12 meses até {nomeMes(Object.values(cfg.indices_bcb.indices)[0]?.ate ?? "")}:{" "}
+                    {Object.entries(cfg.indices_bcb.indices).map(([n, i]) => `${n} ${i.pct.toLocaleString("pt-BR")}%`).join(" · ")}{" "}
+                    <span className="muted">(consulta em {dataBR(cfg.indices_bcb.consultado_em.slice(0, 10))})</span></>
+                : <span className="muted">IPCA, INPC e IGP-M acumulados em 12 meses, direto do Banco Central (gratuito).</span>}
+              {cfg.indices_bcb?.erro && <span className="neg"> · última tentativa falhou: {cfg.indices_bcb.erro}</span>}
+            </span>
+            <button type="submit" className="sec mini">Atualizar pelo Banco Central</button>
+          </form>
           <form action={salvarConfigReajuste} className="campo" style={{ gap: 10, marginTop: 12 }}>
             <input type="hidden" name="voltar" value={qs({})} />
             <div className="linha">
-              <label>Índice<input name="indice_nome" defaultValue={cfg.indice_reajuste_nome} style={{ width: 120 }} /></label>
+              <label>Índice<input name="indice_nome" defaultValue={cfg.indice_reajuste_nome} list="indices-bcb" style={{ width: 120 }} /></label>
+              <datalist id="indices-bcb"><option value="IPCA" /><option value="INPC" /><option value="IGP-M" /></datalist>
               <label>Acumulado 12 meses (%)<input name="indice_pct" defaultValue={cfg.indice_reajuste_pct ? String(cfg.indice_reajuste_pct).replace(".", ",") : ""} inputMode="decimal" placeholder="ex.: 4,5" style={{ width: 120 }} /></label>
             </div>
-            <p className="muted" style={{ margin: 0 }}>O acumulado em 12 meses do IPCA, IGP-M ou INPC sai no site do IBGE ou da FGV (ou na calculadora do Banco Central). Atualize quando for reajustar.</p>
+            <p className="muted" style={{ margin: 0 }}>Com IPCA, INPC ou IGP-M, “Atualizar pelo Banco Central” preenche o acumulado. Outro índice: digite o percentual.</p>
             <label className="campo">Mensagem de aviso
               <textarea name="modelo" rows={6} defaultValue={cfg.reajuste_modelo} style={{ width: "100%" }} /></label>
             <p className="muted" style={{ margin: 0 }}>Campos: {"{nome}"}, {"{plano}"}, {"{indice}"}, {"{percentual}"}, {"{valor_atual}"}, {"{valor_novo}"} e {"{mes}"} (a partir de quando).</p>
