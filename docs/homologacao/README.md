@@ -190,3 +190,13 @@ Antes: app da Meta como Tech Provider, `config_id` do Login do Facebook para Emp
 - [ ] Sem internet (desligar o Wi-Fi) → aviso "sem conexão com o Banco Central" e o valor anterior continua.
 - [ ] Índice "Contrato" (outro) → a consulta não mexe no percentual digitado.
 - [ ] Se o Banco Central recusar (erro 403/304), anotar a mensagem: o site deles tem proteção contra robôs que recusou o servidor de testes na nuvem.
+
+## 12. Contrato pelo gov.br mais fácil para o cliente
+
+- [ ] Gerar contrato (gov.br) de uma proposta aceita e abrir o link no celular → passo a passo em 4 etapas com desenhos.
+- [ ] Assinar de verdade em assinador.iti.br seguindo só o passo a passo da tela; anotar se algum texto não bate com o que o assinador mostra.
+- [ ] No link: **Tive dificuldade / prefiro assinar de outro jeito** → escolher o motivo, escrever um comentário, **Pedir ajuda ao escritório** → aparece "Recebemos seu pedido". Pedir de novo não duplica.
+- [ ] Com o site conectado: **Buscar respostas** → o pedido aparece em Meu dia › Propostas e na proposta (motivo e data).
+- [ ] Na proposta: **Já falei com o cliente** → o item sai do Meu dia.
+- [ ] Contrato gerado há 2 dias ou mais sem retorno → "Contrato gerado há N dias, sem retorno" e a mensagem vira lembrete. Conferir o texto antes de enviar.
+- [ ] Atualizar o site: copiar `site/api/link.php` e `site/api/central-links.php` (só esses dois).

@@ -18,3 +18,9 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 - BCB SGS (18/12/2026): endereço `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{codigo}/dados/ultimos/{N}?formato=json` (Portal de Dados Abertos);
   433 = IPCA, 188 = INPC, 189 = IGP-M, "Variação percentual mensal" (páginas do SGS). Resposta `[{"data":"dd/mm/aaaa","valor":"0.18"}]`.
   O WAF do BCB (Azure) passou a responder 403/304 ao servidor na nuvem depois de várias consultas.
+
+## B3 — assinatura gov.br (fonte oficial)
+- gov.br/governodigital/pt-br/identidade/assinatura-eletronica: 7 etapas (portal ou app gov.br; conta prata/ouro; login CPF e senha;
+  "Escolher arquivo" até 100 MB; clicar onde vai a assinatura e "Assinar digitalmente"; código no app gov.br (notificações ligadas);
+  baixar o assinado sem usar "Imprimir"; conferir em validar.iti.gov.br). assinador.iti.br não está liberado na rede da nuvem: não há
+  capturas da tela oficial; os desenhos são próprios (sem marca do governo).
