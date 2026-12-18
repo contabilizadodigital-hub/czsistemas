@@ -7,4 +7,5 @@ export function middleware(req: NextRequest) {
   return NextResponse.next({ request: { headers: h } });
 }
 
-export const config = { matcher: ["/((?!_next/|api/|favicon).*)"] };
+// o envio do pacote de atualização (~70 MB) não passa pelo middleware (limite de 10 MB); a rota confere o login sozinha
+export const config = { matcher: ["/((?!_next/|api/|favicon|configuracoes/atualizacao$).*)"] };
