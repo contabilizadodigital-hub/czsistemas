@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { BotaoConfirmar } from "@/components/acoes";
+import { EnviarGuias } from "@/components/guias";
+import { Ajuda } from "@/components/ui";
+import { certidoesParaConferir, pdfsDosVencimentos, TIPOS_CERTIDAO, type Certidao } from "@/lib/certidoes";
 import { lerConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { hoje, dataBR } from "@/lib/util";
 import { listaVencimentos, TIPOS_VENCIMENTO, type TipoVencimento, type Vencimento } from "@/lib/vencimentos";
-import { incluirVencimentoAcao, removerVencimentoAcao, renovarVencimentoAcao } from "../acoes-obrigacoes";
+import { certidoesLoteAcao, incluirVencimentoAcao, removerVencimentoAcao, renovarVencimentoAcao } from "../acoes-obrigacoes";
 
 const quando = (v: Vencimento) =>
   v.tipo === "contrato" && v.dias <= 0 ? "reajuste devido" : v.dias < 0 ? `vencido há ${-v.dias} dia(s)` : v.dias === 0 ? "vence hoje" : `em ${v.dias} dia(s)`;
@@ -17,6 +20,8 @@ export function AbaVencimentos({ editar, tipo, ver }: { editar: boolean; tipo?: 
   const todos = ver === "todos";
   const lista = listaVencimentos(db, hoje(), { tipo: t, dias: todos ? undefined : 30, indicePct: lerConfig(db, "indice_reajuste_pct") });
   const clientes = db.prepare(`SELECT id, nome FROM clientes ORDER BY nome`).all() as { id: number; nome: string }[];
+  const conferir = editar ? certidoesParaConferir(db) : [];
+  const pdfs = pdfsDosVencimentos(db);
   const link = (k: Record<string, string | undefined>) => {
     const q = new URLSearchParams({ aba: "vencimentos", ...(t ? { tipo: t } : {}), ...(todos ? { ver: "todos" } : {}) });
     for (const [a, b] of Object.entries(k)) b ? q.set(a, b) : q.delete(a);
@@ -25,6 +30,20 @@ export function AbaVencimentos({ editar, tipo, ver }: { editar: boolean; tipo?: 
 
   return (
     <>
+      {conferir.length > 0 && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h2>Conferir {conferir.length} certidão(ões) <Ajuda texto="Abra o PDF e confira o cliente, a certidão e a validade. Ao salvar, entra em Vencimentos e a Central avisa com 30, 15 e 7 dias. Se o cliente já tinha a mesma certidão na lista, vale como renovação." /></h2>
+          <form action={certidoesLoteAcao}>
+            {conferir.map((c) => <ConferirCertidao key={c.id} c={c} clientes={clientes} />)}
+            <div className="acoes">
+              <button type="submit" name="acao" value="salvar">Salvar em Vencimentos</button>
+              <BotaoConfirmar rotulo="Descartar marcadas" classe="sec" name="acao" value="descartar" titulo="Descartar certidões"
+                texto="As certidões marcadas e os PDFs delas serão apagados da Central." confirmar="Descartar" />
+            </div>
+          </form>
+        </div>
+      )}
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
           <div className="abas" style={{ margin: 0 }}>
@@ -50,6 +69,7 @@ export function AbaVencimentos({ editar, tipo, ver }: { editar: boolean; tipo?: 
                 {editar && <td>
                   {v.origem === "cadastro" ? (
                     <div className="acoes">
+                      {pdfs.has(v.id!) && <a className="btn mini sec" href={`/obrigacoes/certidoes/${pdfs.get(v.id!)}`} target="_blank" rel="noopener noreferrer">PDF ↗</a>}
                       <form action={renovarVencimentoAcao} className="linha">
                         <input type="hidden" name="id" value={v.id!} />
                         <input type="date" name="vence_em" required aria-label={`Nova data de ${v.descricao}`} style={{ width: 150 }} />
@@ -68,6 +88,16 @@ export function AbaVencimentos({ editar, tipo, ver }: { editar: boolean; tipo?: 
           </table></div>
         )}
       </div>
+
+      {editar && (
+        <details className="card" style={{ marginBottom: 16 }} open={t === "certidao" && conferir.length === 0 ? true : undefined}>
+          <summary>Enviar certidões (CND, CRF, CNDT, situação fiscal)</summary>
+          <EnviarGuias voltar="/obrigacoes?aba=vencimentos&tipo=certidao" acao="/obrigacoes/certidoes" compacto textos={{
+            arraste: "Arraste os PDFs das certidões aqui", dica: "ou clique para escolher (CND federal, estadual, municipal, CRF do FGTS, CNDT, relatório de situação fiscal)",
+            botao: "Ler certidões", lendo: "Lendo as certidões…", limite: "No máximo 20 certidões por vez." }} />
+          <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>A Central lê o cliente e a validade; você confere e salva. O que não conseguir ler fica em branco.</p>
+        </details>
+      )}
 
       {editar && (
         <details className="card">
@@ -89,5 +119,40 @@ export function AbaVencimentos({ editar, tipo, ver }: { editar: boolean; tipo?: 
         </details>
       )}
     </>
+  );
+}
+
+function ConferirCertidao({ c, clientes }: { c: Certidao; clientes: { id: number; nome: string }[] }) {
+  const completo = !!(c.cliente_id && c.tipo && c.validade && c.situacao !== "positiva");
+  return (
+    <div className="guia-conferir">
+      <div className="barra">
+        <label className="check" style={{ margin: 0 }}>
+          <input type="checkbox" name="sel" value={c.id} defaultChecked={completo} /> <strong>{c.arquivo_nome}</strong>
+        </label>
+        <span className="acoes">
+          {c.situacao === "positiva_efeito_negativa" && <span className="tag warn">Positiva com efeitos de negativa</span>}
+          {c.situacao === "positiva" && <span className="tag bad">Positiva</span>}
+          <a className="btn sec mini" href={`/obrigacoes/certidoes/${c.id}`} target="_blank" rel="noopener noreferrer">Abrir PDF ↗</a>
+        </span>
+      </div>
+      {c.avisos.length > 0 && <ul className="guia-avisos">{c.avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
+      <div className="campos">
+        <label className="campo">Cliente
+          <select name={`cliente_${c.id}`} defaultValue={c.cliente_id ?? ""}>
+            <option value="">— escolha —</option>
+            {clientes.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+          </select>
+        </label>
+        <label className="campo">Certidão
+          <select name={`tipo_${c.id}`} defaultValue={c.tipo ?? ""}>
+            <option value="">— escolha —</option>
+            {Object.entries(TIPOS_CERTIDAO).map(([k, r]) => <option key={k} value={k}>{r.nome}</option>)}
+          </select>
+        </label>
+        {c.emitida_em && <span className="campo">Emitida em<span className="muted" style={{ fontWeight: 400 }}>{dataBR(c.emitida_em)}</span></span>}
+        <label className="campo">{c.tipo === "situacao" ? "Consultar de novo em" : "Válida até"}<input type="date" name={`validade_${c.id}`} defaultValue={c.validade ?? ""} /></label>
+      </div>
+    </div>
   );
 }
