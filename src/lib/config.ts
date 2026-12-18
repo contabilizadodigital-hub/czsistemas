@@ -10,6 +10,9 @@ type DB = DatabaseSync;
 
 export type Cenario = { crescimento: number; churn: number; inadimplencia: number; reajusteDespesas: number };
 
+export type IndiceBcb = { pct: number; ate: string };   // ate = último mês da série ("2026-11")
+export type IndicesBcb = { consultado_em: string; indices: Record<string, IndiceBcb>; erro?: string | null; erro_em?: string | null };
+
 export type Configuracoes = {
   escritorio_nome: string;
   escritorio_subtitulo: string;
@@ -24,6 +27,8 @@ export type Configuracoes = {
   valor_hora_meta: number;        // R$ por hora que você quer ganhar (0 = sem meta)
   indice_reajuste_nome: string;
   indice_reajuste_pct: number;    // % acumulado em 12 meses do índice
+  /** última consulta ao Banco Central (SGS): acumulado 12 meses de IPCA, INPC e IGP-M; só muda no clique */
+  indices_bcb: IndicesBcb | null;
   cor_destaque: string;           // chave de CORES_DESTAQUE
   aliquota_imposto: number;       // % do faturamento que vai para imposto (diagnóstico e simulador)
   meta_lucro_mensal: number;      // R$ de lucro por mês que você quer (0 = sem meta)
@@ -96,6 +101,7 @@ export const PADRAO: Configuracoes = {
   valor_hora_meta: 0,
   indice_reajuste_nome: "IPCA",
   indice_reajuste_pct: 0,
+  indices_bcb: null,
   cor_destaque: "roxo",
   aliquota_imposto: 6,
   meta_lucro_mensal: 0,
