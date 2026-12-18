@@ -45,3 +45,6 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
   "Data de Vencimento", "Valor Total do Documento", "Valor a recolher") são os usuais nessas guias; conferir com guias reais na homologação §15.
 - Guia de arrecadação não traz o vencimento no código de barras: vem só do texto impresso. Identificador 7/9 = valor de referência (não usado).
 - PDF escaneado (imagem) não tem texto: fica tudo em branco para preencher. Ler QR Code de imagem ficou de fora (exigiria OCR/decodificador de imagem).
+- Certidões (C1.3): sem PDFs reais no repositório. Rótulos usados: "Válida até", "Validade: dd/mm/aaaa a dd/mm/aaaa" (CRF),
+  "Validade: dd/mm/aaaa - 180 dias" (CNDT), "Emitida às … do dia", "Expedição", "Informação obtida em". Conferir na homologação §17.
+  "Automaticamente" (spec) ficou como: lê e preenche; você confere e clica em "Salvar em Vencimentos" (regra de ouro).

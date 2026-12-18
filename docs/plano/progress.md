@@ -37,3 +37,7 @@
   grava a data. "Registrar mensagem" (cliente, órgão, assunto, recebida, prazo, observação, anexo PDF/PNG/JPG até 3 MB conferido pelo
   conteúdo) também conta como conferência. Meu dia: mensagens com prazo em até 7 dias e, por órgão, caixas atrasadas. A Central não acessa
   nenhum portal. Migração 016 reversível. 155 testes, build, capturas PC/celular.
+- Item 8b (C1.3 certidões) feito: Vencimentos › Enviar certidões. Lê CND federal, CRF do FGTS, CNDT, estadual, municipal e relatório de
+  situação fiscal (cliente pelo CNPJ, situação, emissão, validade; "válida por N dias" é calculada com aviso). Conferir e "Salvar em
+  Vencimentos" em lote (mesma certidão do cliente = renovação). PDF guardado e aberto pela lista. Migração 017 reversível. 158 testes,
+  build, capturas PC/celular.
