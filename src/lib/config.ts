@@ -35,6 +35,7 @@ export type Configuracoes = {
   pix_chave: string;              // chave Pix do escritório (tela Cobrança); vazio = não mostra Pix
   pix_nome: string;               // nome do recebedor como está no banco
   pix_cidade: string;
+  governo_frequencia: Record<string, number>; // Obrigações › Governo: conferir a caixa postal a cada N dias, por órgão
   cobranca_dias_antes: number;    // a lista de cobrança mostra o que vence nos próximos N dias
   cobranca_modelos: ModelosCobranca;
   documentos_prazo_dia: number;   // até que dia do mês o cliente deve mandar os documentos
@@ -108,6 +109,7 @@ export const PADRAO: Configuracoes = {
   pix_chave: "",
   pix_nome: "",
   pix_cidade: "",
+  governo_frequencia: { ecac: 7, dte_es: 7, prefeitura: 7 },
   cobranca_dias_antes: 3,
   cobranca_modelos: MODELOS_PADRAO,
   documentos_prazo_dia: 5,

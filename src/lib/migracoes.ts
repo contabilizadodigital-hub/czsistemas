@@ -358,6 +358,36 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS guias`],
   },
+  {
+    id: "016-governo",
+    descricao: "Obrigações › Governo: quais caixas postais conferir por cliente, a última conferência e as mensagens registradas",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS governo_caixas (
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        orgao TEXT NOT NULL CHECK (orgao IN ('ecac','dte_es','prefeitura')),
+        ultima_conferencia TEXT,
+        ultima_por TEXT,
+        PRIMARY KEY (cliente_id, orgao))`,
+      `CREATE TABLE IF NOT EXISTS governo_mensagens (
+        id INTEGER PRIMARY KEY,
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        orgao TEXT NOT NULL CHECK (orgao IN ('ecac','dte_es','prefeitura')),
+        assunto TEXT NOT NULL,
+        recebida_em TEXT NOT NULL,
+        prazo TEXT,
+        observacao TEXT,
+        anexo_nome TEXT,
+        anexo_tipo TEXT,
+        anexo BLOB,
+        status TEXT NOT NULL DEFAULT 'aberta' CHECK (status IN ('aberta','resolvida')),
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        resolvida_por TEXT,
+        resolvida_em TEXT)`,
+      `CREATE INDEX IF NOT EXISTS idx_governo_mensagens_status ON governo_mensagens(status, prazo)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS governo_mensagens`, `DROP TABLE IF EXISTS governo_caixas`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

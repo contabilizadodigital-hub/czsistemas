@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { lerConfig } from "./config.ts";
 import { situacaoBackup } from "./backup.ts";
+import { alertasGoverno, ORGAOS } from "./governo.ts";
 import { listaDoMes } from "./documentos.ts";
 import { dataBR } from "./util.ts";
 import { diasAte, listaVencimentos, TIPOS_VENCIMENTO } from "./vencimentos.ts";
@@ -56,6 +57,18 @@ export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
     itens.push({ grupo: "Propostas", chave: `ajuda${a.id}`, href: `/oportunidades/propostas?p=${a.id}`, nome: `${a.nome} · contrato`,
       motivo: `pediu ajuda para assinar${a.contrato_ajuda_motivo ? ` · ${a.contrato_ajuda_motivo}` : ""}`,
       valor: dataBR(a.contrato_ajuda_em.slice(0, 10)), impacto: 0, urgencia: diasAte(a.contrato_ajuda_em.slice(0, 10), hojeISO), acao: "Atender", tom: "neg" });
+  }
+  // governo: mensagens com prazo em até 7 dias e caixas postais sem conferir dentro da frequência
+  const gov = alertasGoverno(db, hojeISO);
+  for (const m of gov.prazos) {
+    itens.push({ grupo: "Governo", chave: `gm${m.id}`, href: "/obrigacoes?aba=governo", nome: `${m.cliente} · ${ORGAOS[m.orgao]}`,
+      motivo: `${m.assunto} · ${prazoTexto(m.dias!)}`, valor: dataBR(m.prazo!), impacto: 0, urgencia: m.dias!, acao: "Abrir", tom: m.dias! <= 2 ? "neg" : undefined });
+  }
+  for (const g of gov.porOrgao) {
+    const nunca = g.lista.filter((c) => c.dias === null).length;
+    itens.push({ grupo: "Governo", chave: `gc-${g.orgao}`, href: "/obrigacoes?aba=governo", nome: `Caixa postal · ${ORGAOS[g.orgao]}`,
+      motivo: `${g.lista.length} cliente(s) sem conferir há ${g.lista[0].frequencia} dia(s) ou mais${nunca ? ` (${nunca} nunca conferido)` : ""}`,
+      valor: `${g.lista.length} cliente(s)`, impacto: 0, urgencia: 0, acao: "Conferir" });
   }
   // backup: mais de 2 dias sem backup, a última tentativa falhou, ou o automático está desligado
   const bk = situacaoBackup(db);
