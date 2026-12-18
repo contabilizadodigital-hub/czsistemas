@@ -10,7 +10,7 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 1 | Validação única CPF/CNPJ (alfanumérico)/CEP na Central e Portal (IE: aguarda decisão) | validar-documentos-br | feito |
 | 2 | B1 Abrir o mês | frontend-design, webapp-testing | feito |
 | 3 | B2 Índice de reajuste (BCB SGS) | — | feito (falta homologar no PC) |
-| 4 | B3 Contrato gov.br mais fácil | frontend-design | pendente |
+| 4 | B3 Contrato gov.br mais fácil | frontend-design, webapp-testing | feito |
 | 5 | B4 Atualizador de versão | — | pendente |
 | 6 | Pix copia e cola na Cobrança (gerador único) | pix-copia-e-cola | pendente |
 | 7 | C1 Guias por upload (código de barras/linha digitável) | boleto-linha-digitavel, pix-copia-e-cola | pendente |
@@ -21,4 +21,4 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | pendente |
 
 ## Next Step
-Item 4: B3 contrato gov.br mais fácil — mostrar o plano de tela antes de implementar.
+Item 5: B4 atualizador de versão (backup criptografado antes, só arquivos do programa, migrations + Diagnóstico, volta se falhar).
