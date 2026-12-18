@@ -388,6 +388,31 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS governo_mensagens`, `DROP TABLE IF EXISTS governo_caixas`],
   },
+  {
+    id: "017-certidoes",
+    descricao: "Certidões e situação fiscal por upload: PDF, o que foi lido e o vencimento criado",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS certidoes (
+        id INTEGER PRIMARY KEY,
+        cliente_id INTEGER REFERENCES clientes(id) ON DELETE CASCADE,
+        tipo TEXT,
+        situacao TEXT,
+        emitida_em TEXT,
+        validade TEXT,
+        arquivo_nome TEXT NOT NULL,
+        pdf BLOB NOT NULL,
+        sha256 TEXT NOT NULL UNIQUE,
+        avisos TEXT,
+        status TEXT NOT NULL DEFAULT 'conferir' CHECK (status IN ('conferir','salva')),
+        vencimento_id INTEGER REFERENCES vencimentos(id) ON DELETE SET NULL,
+        criado_por TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        salva_por TEXT,
+        salva_em TEXT)`,
+      `CREATE INDEX IF NOT EXISTS idx_certidoes_status ON certidoes(status)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS certidoes`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
