@@ -38,10 +38,16 @@ ANOTE A SENHA DO BACKUP: sem ela o arquivo não abre.
 Restaurar: Configurações > Backup > Restaurar um backup... e depois feche e abra o programa.
 
 ATUALIZAR PARA UMA VERSÃO NOVA
-Use o Atualizacao-Central-do-Escritorio.zip (não traz a pasta "dados").
-Feche a janela, extraia o zip por cima da pasta instalada (substitui "app", "node"
-e o .exe) e abra de novo. A pasta "dados" (banco, ZapFlow, conexão do WhatsApp,
-modelos da Meta, chaves) não é tocada.
+A partir da versão 0.2.0: Configurações > Diagnóstico > Atualizar a Central.
+Escolha o Atualizacao-Central-do-Escritorio.zip e clique em Atualizar. A Central confere
+o pacote (só programa, nunca a pasta "dados"), faz o backup criptografado e deixa a
+versão nova pronta. Feche a janela e abra de novo: a troca é feita, a versão nova se
+confere e, se algo falhar, volta sozinha para a anterior com o banco de antes.
+O backup precisa estar configurado (Configurações > Backup).
+
+Para chegar à 0.2.0 (uma vez só, manual): feche a janela, extraia o zip por cima da
+pasta instalada (substitui "app", "node" e o .exe) e abra de novo. A pasta "dados"
+(banco, ZapFlow, conexão do WhatsApp, modelos da Meta, chaves) não é tocada.
 
 ACESSAR DE OUTROS COMPUTADORES DA REDE (opcional)
 Abra dados\config.env no Bloco de Notas e troque:

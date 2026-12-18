@@ -21,6 +21,8 @@ cp -r .next/standalone "$PKG/app/central"
 mkdir -p "$PKG/app/central/.next"
 cp -r .next/static "$PKG/app/central/.next/static"
 [ -d public ] && cp -r public "$PKG/app/central/public" || true
+# versão e data deste pacote (Configurações › Diagnóstico e o atualizador leem daqui)
+node -e 'const v=require("./package.json").version;process.stdout.write(JSON.stringify({versao:v,data:new Date().toISOString()}))' > "$PKG/app/central/versao.json"
 # não levar o banco de desenvolvimento nem binários de imagem do Linux
 find "$PKG/app/central" -maxdepth 2 \( -name 'data' -o -name '*.db' -o -name '.env*' \) -prune -exec rm -rf {} + 2>/dev/null || true
 find "$PKG/app/central/node_modules" -maxdepth 2 -type d -name 'sharp-linux*' -prune -exec rm -rf {} + 2>/dev/null || true
