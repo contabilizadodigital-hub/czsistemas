@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { urlLocal } from "@/lib/rotas";
 import { encerrarSessao, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { sairDosSistemas } from "@/lib/sso";
@@ -15,5 +16,5 @@ export async function GET(req: Request) {
     auditar(db, "logout", { usuarioId: u.id, email: u.email, detalhe: "saída pelo sistema conectado" });
   }
   await encerrarSessao();
-  return NextResponse.redirect(new URL("/login?saiu=1", req.url));
+  return NextResponse.redirect(urlLocal(req, "/login?saiu=1"));
 }
