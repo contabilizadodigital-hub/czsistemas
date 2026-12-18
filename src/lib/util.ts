@@ -45,6 +45,13 @@ export function vencimentoNoMes(competencia: string, dia: number): string {
 }
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const MESES_LONGOS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+/** "2026-12" → "dezembro de 2026" */
+export function mesPorExtenso(competencia: string): string {
+  const [a, m] = competencia.split("-");
+  return `${MESES_LONGOS[Number(m) - 1]} de ${a}`;
+}
+
 export function nomeMes(competencia: string): string {
   const [a, m] = competencia.split("-");
   return `${MESES[Number(m) - 1]}/${a.slice(2)}`;

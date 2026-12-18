@@ -247,7 +247,22 @@ export function abrirBanco(arquivo: string): DatabaseSync {
   return abrir(arquivo);
 }
 
+let savepoints = 0;
+/** Transação; dentro de outra transação vira SAVEPOINT (ex.: "Abrir o mês" junta várias gerações numa só). */
 export function transacao<T>(db: DatabaseSync, fn: () => T): T {
+  if ((db as unknown as { isTransaction?: boolean }).isTransaction) {
+    const sp = `sp${++savepoints}`;
+    db.exec(`SAVEPOINT ${sp}`);
+    try {
+      const r = fn();
+      db.exec(`RELEASE ${sp}`);
+      return r;
+    } catch (e) {
+      db.exec(`ROLLBACK TO ${sp}`);
+      db.exec(`RELEASE ${sp}`);
+      throw e;
+    }
+  }
   db.exec("BEGIN");
   try {
     const r = fn();
