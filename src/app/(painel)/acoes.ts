@@ -330,7 +330,15 @@ export async function salvarConfigCobranca(f: FormData) {
   await exigirPermissao("financeiro.editar");
   const { gravarConfig, limitar, MODELOS_PADRAO } = await import("@/lib/config");
   const db = getDb();
-  gravarConfig(db, "pix_chave", (txt(f, "pix_chave") ?? "").slice(0, 77));
+  // chave conferida e gravada no formato do DICT (src/lib/pix.ts); vazia = sem Pix
+  const bruta = txt(f, "pix_chave");
+  let chave = "";
+  if (bruta) {
+    const { normalizarChavePix } = await import("@/lib/pix");
+    try { chave = normalizarChavePix(bruta).chave; }
+    catch (e) { return ok("/cobranca", `Erro ao salvar: ${(e as Error).message}`); }
+  }
+  gravarConfig(db, "pix_chave", chave);
   gravarConfig(db, "pix_nome", (txt(f, "pix_nome") ?? "").slice(0, 60));
   gravarConfig(db, "pix_cidade", (txt(f, "pix_cidade") ?? "").slice(0, 40));
   gravarConfig(db, "cobranca_dias_antes", Math.round(limitar(txt(f, "dias_antes") ?? "3", 0, 30, 3)));

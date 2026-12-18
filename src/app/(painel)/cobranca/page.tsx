@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cobrancasPorFatura } from "@/lib/inter/servico";
 import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
+import { lerPix } from "@/lib/pix";
 import { historicoContatos, listaParaCobrar, montarMensagem, pixCopiaECola, telefoneWhatsApp, type ItemCobranca } from "@/lib/cobranca";
 import { todasConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
@@ -56,10 +57,12 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
   const temPix = !!cfg.pix_chave.trim();
   const sel = sp.f ? todos.find((i) => String(i.id) === sp.f) : undefined;
   let pix: string | null = null;
+  let erroPix: string | null = null;
   if (sel && temPix) {
     try { pix = pixCopiaECola({ chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade, valorCentavos: sel.valor_centavos, txid: `FAT${sel.id}` }); }
-    catch { pix = null; }
+    catch (e) { erroPix = (e as Error).message; }
   }
+  const lido = pix ? lerPix(pix) : null;
 
   return (
     <>
@@ -109,7 +112,9 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
                 return (
                   <div>
                     <h2>Boleto com Pix do Inter</h2>
-                    {ci.pix_copia_e_cola ? <>
+                    {ci.pix_copia_e_cola && !lerPix(ci.pix_copia_e_cola).ok ? (
+                      <p className="aviso erro">Código do Inter não confere ({lerPix(ci.pix_copia_e_cola).problemas[0]}). Não envie: use o boleto (PDF) ou gere o Pix pela chave.</p>
+                    ) : ci.pix_copia_e_cola ? <>
                       <textarea readOnly rows={4} value={ci.pix_copia_e_cola} style={{ width: "100%", fontFamily: "monospace", fontSize: 13 }} />
                       <div className="acoes" style={{ marginTop: 6 }}>
                         <Copiar texto={ci.pix_copia_e_cola} rotulo="Copiar Pix do Inter" />
@@ -126,8 +131,10 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
                 {pix ? (<>
                   <textarea readOnly rows={4} value={pix} style={{ width: "100%", fontFamily: "monospace", fontSize: 13 }} />
                   <div className="acoes" style={{ marginTop: 6 }}><Copiar texto={pix} rotulo="Copiar Pix" /></div>
+                  {lido && <p className="muted" style={{ margin: "6px 0 0" }}>Confira: chave {lido.chave} · {lido.valorCentavos ? brl(lido.valorCentavos) : "valor aberto"} · {lido.nome}</p>}
                   <p className="muted" style={{ marginBottom: 0 }}>Código com o valor desta fatura. Ele já vai no fim da mensagem. O pagamento não é conferido sozinho: dê a baixa quando cair na conta.</p>
-                </>) : <p className="muted">Cadastre a chave Pix em “Configurações da cobrança”, no fim da página, para o código aparecer aqui e na mensagem.</p>}
+                </>) : erroPix ? <p className="aviso erro">Pix não gerado: {erroPix} Corrija em “Configurações da cobrança”.</p>
+                : <p className="muted">Cadastre a chave Pix em “Configurações da cobrança”, no fim da página, para o código aparecer aqui e na mensagem.</p>}
               </div>
               {editar && (<>
                 <div>
