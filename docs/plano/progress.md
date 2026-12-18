@@ -32,3 +32,8 @@
   "guia" e modelo `guia_imposto` no ZapFlow). Migração 015 reversível. Correção: rotas de formulário (guias e atualização), sair e SSO
   conferem a origem e redirecionam pelo Host (no pacote o servidor escuta em 127.0.0.1 e o navegador abre localhost). 152 testes, build,
   pacote autocontido testado, capturas PC/celular.
+- Item 8a (C1.2 Obrigações › Governo) feito: aba Governo. Caixas postais por cliente (e-CAC, DTE SEFAZ-ES, prefeitura), ligadas em
+  "Configurar caixas e frequência" (e-CAC sugerido para todos na primeira vez; frequência por órgão, padrão 7 dias). "Conferido, nada novo"
+  grava a data. "Registrar mensagem" (cliente, órgão, assunto, recebida, prazo, observação, anexo PDF/PNG/JPG até 3 MB conferido pelo
+  conteúdo) também conta como conferência. Meu dia: mensagens com prazo em até 7 dias e, por órgão, caixas atrasadas. A Central não acessa
+  nenhum portal. Migração 016 reversível. 155 testes, build, capturas PC/celular.
