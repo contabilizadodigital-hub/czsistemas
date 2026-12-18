@@ -180,3 +180,13 @@ Antes: app da Meta como Tech Provider, `config_id` do Login do Facebook para Emp
 - [ ] Fora de 24 h sem modelo escolhido → erro claro. Escolher o modelo de Cobrança/Nota, preencher variáveis, enviar → chega como modelo (nota com o PDF no cabeçalho).
 - [ ] Status: **Verificar agora** com token errado → "Token inválido"; corrigir → "Conectado".
 - [ ] Atualizar a Central pelo zip de atualização → a conexão e os modelos continuam.
+
+---
+
+## 11. Índice de reajuste pelo Banco Central
+
+- [ ] Análises › Reajuste › Índice e mensagem: Índice = IPCA › **Atualizar pelo Banco Central** → mostra IPCA, INPC e IGP-M de 12 meses, o último mês e a data da consulta; o percentual vai para o cálculo.
+- [ ] Conferir o IPCA de 12 meses com o divulgado pelo IBGE no mesmo mês (diferença só de arredondamento).
+- [ ] Sem internet (desligar o Wi-Fi) → aviso "sem conexão com o Banco Central" e o valor anterior continua.
+- [ ] Índice "Contrato" (outro) → a consulta não mexe no percentual digitado.
+- [ ] Se o Banco Central recusar (erro 403/304), anotar a mensagem: o site deles tem proteção contra robôs que recusou o servidor de testes na nuvem.
