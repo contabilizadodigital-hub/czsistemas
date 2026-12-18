@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { mesmaOrigem, urlLocal } from "@/lib/rotas";
 import { usuarioAtual } from "@/lib/auth";
 import { atualizacaoPreparada, cancelarAtualizacao, noPacote, prepararAtualizacao, versaoAtual } from "@/lib/atualizacao";
 import { pastaDados } from "@/lib/backup";
@@ -14,11 +15,10 @@ const MAX = 300 * 1024 * 1024;
  * Só prepara: confere o zip, faz o backup criptografado e extrai em dados\atualizacao\. A troca é feita ao abrir de novo.
  */
 export async function POST(req: Request) {
-  const volta = (msg: string) => NextResponse.redirect(new URL(`/configuracoes?msg=${encodeURIComponent(msg)}#diagnostico`, req.url), 303);
+  const volta = (msg: string) => NextResponse.redirect(urlLocal(req, `/configuracoes?msg=${encodeURIComponent(msg)}#diagnostico`), 303);
   const u = await usuarioAtual();
   if (!u || !pode(u, "integracoes")) return NextResponse.json({ erro: "Sem permissão" }, { status: 403 });
-  const origem = req.headers.get("origin");
-  if (origem && new URL(origem).host !== new URL(req.url).host) return NextResponse.json({ erro: "Origem não permitida" }, { status: 403 });
+  if (!mesmaOrigem(req)) return NextResponse.json({ erro: "Origem não permitida" }, { status: 403 });
   if (!noPacote()) return volta("Erro: a atualização pela tela só funciona na Central instalada pelo pacote para Windows.");
   const db = getDb();
   const { base } = pastaDados();
