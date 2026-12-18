@@ -24,3 +24,9 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
   "Escolher arquivo" até 100 MB; clicar onde vai a assinatura e "Assinar digitalmente"; código no app gov.br (notificações ligadas);
   baixar o assinado sem usar "Imprimir"; conferir em validar.iti.gov.br). assinador.iti.br não está liberado na rede da nuvem: não há
   capturas da tela oficial; os desenhos são próprios (sem marca do governo).
+
+## B4 — atualizador
+- O iniciador hoje instalado (0.1.0) não tem o atualizador: chegar à 0.2.0 é manual (uma vez).
+- O node.exe em uso não pode sair da pasta: a troca de node\ é arquivo por arquivo (renomear o .exe em uso é permitido no
+  Windows; a pasta não). A confirmar na homologação no Windows.
+- Middleware do Next limita o corpo a 10 MB: a rota /configuracoes/atualizacao ficou fora do matcher (ela confere login e origem).

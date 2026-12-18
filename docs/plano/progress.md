@@ -15,3 +15,9 @@
   texto resumido das 7 etapas oficiais em gov.br/governodigital (Assinatura Eletrônica). Botão "Tive dificuldade / prefiro assinar
   de outro jeito" → resposta `contrato_ajuda` → Meu dia › Propostas; "Já falei com o cliente". Dias sem retorno na proposta e na lista,
   lembrete pronto a partir de 2 dias. Migração 014 reversível. 129 testes (inclui o PHP de verdade), build, capturas PC/celular.
+- Item 5 (B4) feito: `src/lib/atualizacao.ts` + `src/lib/zip.ts` (leitor próprio, confere CRC). Configurações › Diagnóstico mostra a
+  versão (package.json + versao.json do pacote) e "Atualizar a Central" (só no pacote). Envio → confere (só app/node/.exe/textos,
+  nada de dados) → backup criptografado → extrai em dados\atualizacao\nova. Ao abrir, o iniciador em uso copia os bancos, troca o
+  programa, abre a versão nova "em teste" (migrações + quick_check + Central e ZapFlow respondendo, 3 min) e volta tudo se falhar.
+  Rota fora do middleware (limite de 10 MB). Versão 0.2.0. 136 testes; E2E real no Linux com o iniciador de verdade: 0.2.0 → 0.2.1
+  deu certo; 0.2.1 → 0.2.2 quebrada voltou para a 0.2.1. Falta confirmar no Windows a troca do node.exe/.exe em uso.

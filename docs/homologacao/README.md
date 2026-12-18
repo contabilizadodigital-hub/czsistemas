@@ -200,3 +200,15 @@ Antes: app da Meta como Tech Provider, `config_id` do Login do Facebook para Emp
 - [ ] Na proposta: **Já falei com o cliente** → o item sai do Meu dia.
 - [ ] Contrato gerado há 2 dias ou mais sem retorno → "Contrato gerado há N dias, sem retorno" e a mensagem vira lembrete. Conferir o texto antes de enviar.
 - [ ] Atualizar o site: copiar `site/api/link.php` e `site/api/central-links.php` (só esses dois).
+
+## 13. Atualizador de versão (pacote para Windows)
+
+Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). Depois, para cada versão nova:
+
+- [ ] Configurações › Diagnóstico mostra "Versão da Central" com a data do pacote.
+- [ ] Backup configurado. Atualizar a Central › escolher o Atualizacao-Central-do-Escritorio.zip › **Atualizar** › **Conferir e preparar** → aviso "preparada e backup feito"; o backup "antes-de-atualizar" aparece na pasta.
+- [ ] Enviar um zip qualquer (que não seja o pacote da Central) → recusado com o motivo, nada muda.
+- [ ] Fechar a janela e abrir pelo ícone → "Atualizando a Central: X → Y" e "Atualização concluída". Diagnóstico mostra a versão nova e "deu certo".
+- [ ] Conferir que clientes, faturas, ZapFlow (conversas e conexão do WhatsApp) e config.env continuam iguais.
+- [ ] **Ponto a confirmar no Windows**: a troca renomeia o node.exe e o .exe em uso (o Windows costuma permitir). Se recusar, a Central avisa "Não consegui trocar os arquivos do programa", continua na versão anterior e o Diagnóstico mostra o motivo: anote a mensagem.
+- [ ] Teste de volta (opcional, com cópia da pasta): preparar uma versão e, antes de abrir, apagar `dados\atualizacao\nova\app\central\server.js` → ao abrir, volta para a anterior e o Diagnóstico mostra o motivo.
