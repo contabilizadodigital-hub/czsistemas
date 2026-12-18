@@ -9,6 +9,7 @@ import {
   SiteLinks, buscarRespostas, canalDoSite, itemProposta, prefixoLink, publicarPesquisas, publicarPropostas,
   type CanalLinks, type ItemPublico, type RespostaSite,
 } from "../src/lib/links-publicos.ts";
+import { itensMeuDia } from "../src/lib/meu-dia.ts";
 import { prepararLote, pesquisasDo } from "../src/lib/nps.ts";
 import {
   aceitarProposta, criarProposta, gerarContratoGovbr, pdfDoContrato, proposta, receberContratoAssinado,
@@ -181,6 +182,24 @@ test("site de verdade (PHP): publicar, cliente aceita e devolve o contrato, Cent
     await publicarPropostas(db, canal, [id], "2026-12-05");
     const baixado = Buffer.from(await (await fetch(`${prefixo}${token}&pdf=1`)).arrayBuffer());
     assert.deepEqual(baixado, pdfDoContrato(db, id, "original"));
+
+    // B3: passo a passo com desenhos e o pedido de ajuda pelo site
+    let pag = await (await fetch(`${prefixo}${token}`)).text();
+    assert.match(pag, /assinador\.iti\.br/);
+    assert.equal((pag.match(/<svg /g) ?? []).length, 4);
+    assert.match(pag, /Não use “Imprimir”/);
+    assert.match(pag, /Tive dificuldade \/ prefiro assinar de outro jeito/);
+    const pedir = (dados: Record<string, string>) => fetch(`${prefixo}${token}`, { method: "POST", body: new URLSearchParams({ t: token, acao: "ajuda", ...dados }), redirect: "manual" });
+    assert.match(decodeURIComponent((await pedir({ motivo: "inventado" })).headers.get("location") ?? ""), /Escolha o motivo/);
+    assert.match((await pedir({ motivo: "conta", comentario: "Minha conta é bronze" })).headers.get("location") ?? "", /ajuda=1/);
+    pag = await (await fetch(`${prefixo}${token}`)).text();
+    assert.match(pag, /Recebemos seu pedido de ajuda/);
+    assert.ok(!pag.includes("Pedir ajuda ao escritório"));
+    assert.match((await pedir({ motivo: "outro" })).headers.get("location") ?? "", /ajuda=1/); // repetido: não grava de novo
+    r = await buscarRespostas(db, canal, "2026-12-05");
+    assert.equal(r.aplicadas, 1);
+    assert.equal(proposta(db, id)!.contrato_ajuda_motivo, "Não tenho conta gov.br prata ou ouro: Minha conta é bronze");
+    assert.ok(itensMeuDia(db, "2026-12-05").some((i) => i.chave === `ajuda${id}` && i.grupo === "Propostas"));
     const enviar = (arq: Buffer) => {
       const fd = new FormData();
       fd.set("t", token); fd.set("acao", "contrato"); fd.set("arquivo", new Blob([new Uint8Array(arq)], { type: "application/pdf" }), "assinado.pdf");
