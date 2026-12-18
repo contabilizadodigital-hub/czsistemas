@@ -335,7 +335,7 @@ test("cobrança: Pix copia e cola no padrão do Banco Central", () => {
     pixCopiaECola({ chave: "123e4567-e12b-12d1-a456-426655440000", nome: "Fulano de Tal", cidade: "BRASILIA" }),
     "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D",
   );
-  const comValor = pixCopiaECola({ chave: "12345678000199", nome: "Escritório Ação", cidade: "São Paulo", valorCentavos: 18990, txid: "FAT-12" });
+  const comValor = pixCopiaECola({ chave: "12.345.678/0001-95", nome: "Escritório Ação", cidade: "São Paulo", valorCentavos: 18990, txid: "FAT-12" });
   assert.match(comValor, /540[0-9]189\.90/);
   assert.match(comValor, /5915Escritorio Acao6009Sao Paulo/);
   assert.match(comValor, /0505FAT12/);
