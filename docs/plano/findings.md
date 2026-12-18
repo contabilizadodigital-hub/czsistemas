@@ -15,3 +15,6 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 - `src/lib/formatos.ts`: `cnpjValido` usa só dígitos → recusa CNPJ alfanumérico (novas inscrições desde jul/2026, IN RFB 2.229/2024).
 - `src/lib/nfse/certificado.ts:51-52` procura CNPJ com `\d{14}` no certificado.
 - XSD oficial NFS-e: `TSCNPJ` = `[0-9A-Z]{14}`; `TSIdDPS` = `DPS[0-9]{7}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{20}` → aceita CNPJ com letras.
+- BCB SGS (18/12/2026): endereço `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{codigo}/dados/ultimos/{N}?formato=json` (Portal de Dados Abertos);
+  433 = IPCA, 188 = INPC, 189 = IGP-M, "Variação percentual mensal" (páginas do SGS). Resposta `[{"data":"dd/mm/aaaa","valor":"0.18"}]`.
+  O WAF do BCB (Azure) passou a responder 403/304 ao servidor na nuvem depois de várias consultas.
