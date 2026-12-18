@@ -1,0 +1,16 @@
+# Achados
+
+## Revisão das skills (18/12/2026)
+Baixadas dos repositórios públicos (commit): diegojgodoi-br/skills-dev-br e4ebd8e, trailofbits/skills c8b8821,
+anthropics/skills c82f95b, vercel-labs/agent-skills 18e8440, OthmanAdi/planning-with-files 5ccd672.
+Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou tokens.
+
+- Scripts das skills-dev-br: só biblioteca padrão, sem rede. Não foram executados (código de terceiro); a lógica será reescrita em TS com testes.
+- lgpd: a varredura lê arquivos `.env` → rodar só sem `.env` e fora de `dados/`.
+- insecure-defaults: depende de ferramenta de workflow com vários agentes; será aplicada manualmente com as referências.
+- frontend-design pede visual "ousado" → conflita com "manter o visual atual"; vale a regra do usuário.
+- planning-with-files: tem hooks e leitura de sessões locais → não instalados; só o formato dos arquivos.
+
+## Código
+- `src/lib/formatos.ts`: `cnpjValido` usa só dígitos → recusa CNPJ alfanumérico (novas inscrições desde jul/2026, IN RFB 2.229/2024).
+- `src/lib/nfse/certificado.ts:51-52` procura CNPJ com `\d{14}` no certificado.
