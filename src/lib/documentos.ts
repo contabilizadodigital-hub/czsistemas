@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { naAreaOuGeral } from "./financeiro.ts";
 import { dataBR, somarMeses, vencimentoNoMes } from "./util.ts";
+import { normalizarDocumento } from "./formatos.ts";
 
 /**
  * Pendências de documentos: o que cada cliente precisa mandar no mês (notas, extratos, movimento da folha…).
@@ -165,7 +166,7 @@ export function registrarPedido(db: DB, clienteId: number, mes: string, canal: s
 /** Texto do pedido: só os documentos ainda pendentes. */
 export function montarPedido(modelo: string, c: Pick<ClienteDocs, "nome" | "documento" | "itens">, mes: string, prazoDia: number): string {
   const pend = c.itens.filter((i) => i.status === "pendente");
-  const doc = (c.documento ?? "").replace(/\D/g, "");
+  const doc = normalizarDocumento(c.documento);
   const nome = doc.length === 11 ? c.nome.split(" ")[0] : c.nome;
   const refs = [...new Set(pend.map((i) => i.referencia))];
   const lista = pend.map((i) => `• ${i.nome}${i.detalhe ? ` (${i.detalhe})` : ""}${refs.length > 1 ? ` — ${nomeReferencia(i.referencia)}` : ""}`).join("\n");

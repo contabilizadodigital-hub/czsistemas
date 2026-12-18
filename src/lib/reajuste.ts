@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { transacao } from "./db.ts";
 import { brl, diferencaMeses, somarMeses } from "./util.ts";
+import { normalizarDocumento } from "./formatos.ts";
 
 /**
  * Reajuste anual dos honorários. Tudo manual: a Central mostra quem está há 12+ meses sem reajuste e o valor
@@ -165,7 +166,7 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 const nomeMesLongo = (c: string) => `${MESES[Number(c.slice(5, 7)) - 1]} de ${c.slice(0, 4)}`;
 
 export function montarAviso(modelo: string, l: Pick<LinhaReajuste, "cliente" | "documento" | "plano" | "valor">, novo: number, aplicarEm: string, indice: string, indicePct: number): string {
-  const doc = (l.documento ?? "").replace(/\D/g, "");
+  const doc = normalizarDocumento(l.documento);
   const pct = l.valor ? ((novo - l.valor) / l.valor) * 100 : 0;
   return modelo
     .replaceAll("{nome}", doc.length === 11 ? l.cliente.split(" ")[0] : l.cliente)

@@ -4,6 +4,7 @@ import type { Sistema } from "./financeiro.ts";
 import { buscarLista, type Fetcher } from "./integracoes.ts";
 import { sugeridosPara } from "./obrigacoes.ts";
 import { iniciarOnboarding } from "./vendas.ts";
+import { avisoDocumento, normalizarDocumento } from "./formatos.ts";
 
 /**
  * Leads fechados no funil do ZapFlow -> clientes do escritório.
@@ -42,7 +43,7 @@ export async function buscarFechados(db: DB, f: Fetcher = fetch): Promise<{ lead
     const id = str(l.id);
     if (!id) continue;
     if (tratados.has(id)) { ocultos++; continue; }
-    const doc = soDigitos(str(l.documento));
+    const doc = normalizarDocumento(str(l.documento));
     leads.push({
       id, nome: str(l.nome) ?? "Sem nome", telefone: str(l.telefone), email: str(l.email), documento: doc,
       cidade: str(l.cidade), observacao: str(l.observacao), valor_centavos: Math.max(0, Math.round(Number(l.valor_centavos) || 0)),
@@ -63,11 +64,13 @@ export type DadosCadastro = {
 export function cadastrarFechado(db: DB, d: DadosCadastro): { clienteId: number; novoCliente: boolean } {
   if (!d.nome.trim()) throw new Error("Informe o nome.");
   if (!(d.valorCentavos > 0)) throw new Error("Informe o valor do honorário.");
+  const avisoDoc = avisoDocumento(d.documento);
+  if (avisoDoc) throw new Error(avisoDoc);
   const sis = db.prepare(`SELECT id FROM sistemas WHERE id = ? AND area = 'escritorio'`).get(d.sistemaId);
   if (!sis) throw new Error("Escolha um sistema do escritório.");
   return transacao(db, () => {
     if (db.prepare(`SELECT 1 FROM leads_zapflow WHERE contato_id = ?`).get(d.contatoId)) throw new Error("Este lead já foi cadastrado ou ignorado.");
-    const doc = soDigitos(d.documento);
+    const doc = normalizarDocumento(d.documento);
     const existente = doc ? (db.prepare(`SELECT id FROM clientes WHERE documento = ? ORDER BY ativo DESC, id LIMIT 1`).get(doc) as { id: number } | undefined) : undefined;
     let clienteId: number;
     if (existente) {

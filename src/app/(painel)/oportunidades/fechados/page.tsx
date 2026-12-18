@@ -9,10 +9,10 @@ import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import { Aviso } from "@/components/ui";
 import { cadastrarLeadFechado, ignorarLeadFechado, mostrarIgnorados } from "../../acoes";
+import { CampoDocumento } from "@/components/cadastro";
+import { formatarDocumento } from "@/lib/formatos";
 
-const doc = (d: string | null) =>
-  !d ? "" : d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")
-    : d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : d;
+const doc = (d: string | null) => (d ? formatarDocumento(d) : "");
 
 /**
  * Leads que estão na etapa "Fechado" do funil do ZapFlow. Nada é cadastrado sozinho:
@@ -94,7 +94,7 @@ export default async function Fechados({ searchParams }: { searchParams: Promise
               <form action={cadastrarLeadFechado} className="linha">
                 <input type="hidden" name="contato_id" value={l.id} />
                 <label>Nome<input name="nome" defaultValue={l.existente?.nome ?? l.nome} required size={24} /></label>
-                <label>CPF/CNPJ<input name="documento" defaultValue={l.documento ?? ""} size={16} /></label>
+                <CampoDocumento defaultValue={l.documento} size={16} />
                 <label>Telefone<input name="telefone" defaultValue={l.telefone ?? ""} size={14} /></label>
                 <label>E-mail<input name="email" type="email" defaultValue={l.email ?? ""} size={20} /></label>
                 <label>Regime<select name="regime" defaultValue="">

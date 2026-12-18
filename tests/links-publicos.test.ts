@@ -21,7 +21,7 @@ function banco() {
   const sis = (db.prepare(`SELECT id FROM sistemas WHERE area = 'escritorio' ORDER BY id LIMIT 1`).get() as { id: number }).id;
   return { db, sis };
 }
-const base = (sis: number) => ({ nome: "Maria Souza Comércio", documento: "12.345.678/0001-90", email: "maria@exemplo.test", telefone: "(27) 99999-0000",
+const base = (sis: number) => ({ nome: "Maria Souza Comércio", documento: "12.345.678/0001-95", email: "maria@exemplo.test", telefone: "(27) 99999-0000",
   regime: "sn", sistema_id: sis, plano: "Simples completo", valor_centavos: 45000, ciclo: "mensal" as const, dia_vencimento: 10,
   escopo: "Contabilidade e fiscal", valida_ate: "2026-12-20" });
 const assinar = (pdf: Buffer) => Buffer.concat([pdf, Buffer.from(
@@ -64,7 +64,7 @@ test("links: o site só recebe o que o cliente pode ver; o PDF vai e sai na hora
   assert.equal(await publicarPropostas(db, s.canal, [id], "2026-12-05"), 1);
   const pub = s.links.get(token)!;
   const texto = JSON.stringify(pub.dados);
-  assert.ok(!texto.includes("12345678000190") && !texto.includes("maria@") && !texto.includes("99999")); // sem documento, e-mail ou telefone
+  assert.ok(!texto.includes("12345678000195") && !texto.includes("maria@") && !texto.includes("99999")); // sem documento, e-mail ou telefone
   assert.equal(pub.dados.situacao, "aberta");
   assert.equal(pub.pdf, null);
   assert.ok(proposta(db, id)!.link_publicado_em);
@@ -116,7 +116,7 @@ test("links: aceite, contrato e nota voltam do site; respostas inválidas não q
   assert.equal(s.links.get(a.token)!.dados.contrato, "recebido");
 
   // pesquisa de satisfação
-  const cid = Number(db.prepare(`INSERT INTO clientes (nome, documento) VALUES ('Cliente NPS', '11122233344')`).run().lastInsertRowid);
+  const cid = Number(db.prepare(`INSERT INTO clientes (nome, documento) VALUES ('Cliente NPS', '11122233396')`).run().lastInsertRowid);
   db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, 'X', 100, 'mensal', 10, '2026-01-01')`).run(cid, sis);
   prepararLote(db, "2026-T4", "Ana");
   const ps = pesquisasDo(db, "2026-T4");
@@ -160,7 +160,7 @@ test("site de verdade (PHP): publicar, cliente aceita e devolve o contrato, Cent
     const pagina = await (await fetch(`${prefixo}${token}`)).text();
     assert.match(pagina, /Proposta para Maria Souza Comércio/);
     assert.match(pagina, /R\$ 450,00/);
-    assert.ok(!pagina.includes("12345678000190"));
+    assert.ok(!pagina.includes("12345678000195"));
     assert.match(await (await fetch(`${B}/api/link.php?t=${"y".repeat(30)}`)).text(), /Link não encontrado/);
 
     // o cliente aceita pelo site (computador da Central "desligado": nada aqui é chamado)

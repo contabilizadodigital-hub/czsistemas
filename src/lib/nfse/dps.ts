@@ -1,4 +1,4 @@
-import { soDigitos, tipoDocumento } from "../formatos.ts";
+import { normalizarDocumento, soDigitos, tipoDocumento } from "../formatos.ts";
 import type { DadosDps } from "./tipos.ts";
 
 /**
@@ -32,7 +32,7 @@ export function dataHoraBrasilia(d: Date): string {
 
 /** Identificador da DPS: "DPS" + cMun(7) + tipo de inscrição(1: CPF, 2: CNPJ) + inscrição(14) + série(5) + nDPS(15). */
 export function idDps(municipio: string, cnpjOuCpf: string, serie: string, numero: number): string {
-  const doc = soDigitos(cnpjOuCpf);
+  const doc = normalizarDocumento(cnpjOuCpf);
   const tipo = doc.length === 11 ? "1" : "2";
   return `DPS${soDigitos(municipio).padStart(7, "0")}${tipo}${doc.padStart(14, "0")}${soDigitos(serie).padStart(5, "0")}${String(numero).padStart(15, "0")}`;
 }
@@ -62,10 +62,10 @@ export function conferirDados(d: DadosDps): string[] {
 
 export function montarDps(d: DadosDps): { xml: string; id: string } {
   const p = d.prestador, t = d.tomador;
-  const cnpj = soDigitos(p.cnpj);
+  const cnpj = normalizarDocumento(p.cnpj);
   const id = idDps(p.municipio_ibge, cnpj, d.serie, d.numero);
   const rtc = d.leiaute === "rtc";
-  const docToma = soDigitos(t.documento);
+  const docToma = normalizarDocumento(t.documento);
   const tipoToma = tipoDocumento(docToma);
   const temEndereco = !!(t.cep && t.logradouro && t.numero && t.bairro && t.municipio_ibge);
   const fone = soDigitos(t.telefone);

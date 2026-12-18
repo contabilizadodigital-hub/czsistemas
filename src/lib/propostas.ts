@@ -9,6 +9,7 @@ import { sugeridosPara } from "./obrigacoes.ts";
 import { pdfDeMarkdown } from "./pdf-simples.ts";
 import { brl, dataBR } from "./util.ts";
 import { iniciarOnboarding } from "./vendas.ts";
+import { avisoDocumento, formatarDocumento, normalizarDocumento } from "./formatos.ts";
 
 type DB = DatabaseSync;
 
@@ -140,7 +141,9 @@ export function criarProposta(db: DB, d: NovaProposta, quem: string | null): { i
   if (!dataOk(d.valida_ate)) throw new Error("Informe até quando a proposta vale.");
   if (!db.prepare(`SELECT 1 FROM sistemas WHERE id = ? AND area = 'escritorio'`).get(d.sistema_id)) throw new Error("Escolha um sistema do escritório.");
   const token = crypto.randomBytes(24).toString("base64url");
-  const doc = (d.documento ?? "").replace(/\D/g, "") || null;
+  const avisoDoc = avisoDocumento(d.documento);
+  if (avisoDoc) throw new Error(avisoDoc);
+  const doc = normalizarDocumento(d.documento) || null;
   const id = Number(db.prepare(`INSERT INTO propostas (nome, documento, email, telefone, regime, sistema_id, plano, valor_centavos, ciclo, dia_vencimento,
       escopo, valida_ate, token_publico, criado_por, lead_zapflow) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(d.nome.trim().slice(0, 120), doc, limpo(d.email, 120), limpo(d.telefone, 30), limpo(d.regime, 40), d.sistema_id, d.plano.trim().slice(0, 80),
@@ -246,7 +249,7 @@ export function mensagemContrato(p: Proposta, escritorio: string, linkPublico?: 
 /** Texto do contrato: os dados da proposta e, depois, as cláusulas que você escreveu em Configurações. */
 export function textoContrato(db: DB, p: Proposta): string {
   const esc = lerConfig(db, "escritorio_nome");
-  const doc = p.documento ? (p.documento.length === 14 ? `CNPJ ${p.documento}` : `CPF ${p.documento}`) : null;
+  const doc = p.documento ? (p.documento.length === 14 ? `CNPJ ${formatarDocumento(p.documento)}` : `CPF ${formatarDocumento(p.documento)}`) : null;
   const linhas = [
     `# Contrato de prestação de serviços contábeis`,
     ``,

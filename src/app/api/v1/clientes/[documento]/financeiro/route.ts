@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { hoje } from "@/lib/util";
 import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { negarSeInvalido } from "../../../_auth";
+import { normalizarDocumento } from "@/lib/formatos";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ document
   const clientes = (url.searchParams.get("por") === "externo"
     ? db.prepare(`SELECT c.* FROM clientes c JOIN sistemas s ON s.id = c.sistema_origem_id WHERE s.slug = ? AND c.externo_id = ?`)
         .all(url.searchParams.get("sistema") ?? "portal", documento)
-    : db.prepare(`SELECT * FROM clientes WHERE documento = ? AND ${naAreaOuGeral("escritorio", "sistema_origem_id")}`).all(documento.replace(/\D/g, ""))) as Record<string, any>[];
+    : db.prepare(`SELECT * FROM clientes WHERE documento = ? AND ${naAreaOuGeral("escritorio", "sistema_origem_id")}`).all(normalizarDocumento(documento))) as Record<string, any>[];
   if (!clientes.length) return NextResponse.json({ erro: "Cliente não encontrado" }, { status: 404 });
   const ids = clientes.map((c) => c.id);
   const ph = ids.map(() => "?").join(",");

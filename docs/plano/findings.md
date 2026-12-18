@@ -14,3 +14,4 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 ## Código
 - `src/lib/formatos.ts`: `cnpjValido` usa só dígitos → recusa CNPJ alfanumérico (novas inscrições desde jul/2026, IN RFB 2.229/2024).
 - `src/lib/nfse/certificado.ts:51-52` procura CNPJ com `\d{14}` no certificado.
+- XSD oficial NFS-e: `TSCNPJ` = `[0-9A-Z]{14}`; `TSIdDPS` = `DPS[0-9]{7}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{20}` → aceita CNPJ com letras.

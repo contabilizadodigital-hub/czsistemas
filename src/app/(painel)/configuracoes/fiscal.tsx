@@ -6,6 +6,7 @@ import { infoCertificado } from "@/lib/nfse/certificado";
 import { faltasFiscais, lerFiscal, leiauteDo } from "@/lib/nfse/servico";
 import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
 import { apagarCertificado, enviarCertificado, salvarFiscal, testarConexaoNfse, trocarAmbiente } from "../acoes-fiscal";
+import { CampoDocumento } from "@/components/cadastro";
 
 const dataBr = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 
@@ -63,7 +64,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
       <form action={salvarFiscal} data-aviso-saida="">
         <h3 style={{ margin: "20px 0 8px" }}>Escritório (prestador)</h3>
         <div className="linha">
-          <label>CNPJ<input name="cnpj" defaultValue={c.cnpj ? formatarDocumento(c.cnpj) : ""} inputMode="numeric" placeholder="00.000.000/0000-00" /></label>
+          <CampoDocumento name="cnpj" rotulo="CNPJ" defaultValue={c.cnpj} />
           <label style={{ flex: 1, minWidth: 240 }}>Razão social<input name="razao_social" defaultValue={c.razao_social} maxLength={150} /></label>
           <label>Inscrição municipal<input name="im" defaultValue={c.im} inputMode="numeric" style={{ width: 150 }} /></label>
         </div>

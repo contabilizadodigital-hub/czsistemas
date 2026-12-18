@@ -1,4 +1,4 @@
-import { soDigitos } from "../formatos.ts";
+import { normalizarDocumento } from "../formatos.ts";
 import { dataHoraBrasilia, esc, NS, VERSAO } from "./dps.ts";
 import type { Ambiente } from "./tipos.ts";
 
@@ -20,7 +20,7 @@ export function montarPedidoCancelamento(o: {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>` +
     `<pedRegEvento xmlns="${NS}" versao="${VERSAO}"><infPedReg Id="${id}">` +
     `<tpAmb>${o.ambiente}</tpAmb><verAplic>${esc(o.verAplic.slice(0, 20))}</verAplic><dhEvento>${dataHoraBrasilia(o.quando)}</dhEvento>` +
-    `<CNPJAutor>${soDigitos(o.cnpjAutor)}</CNPJAutor><chNFSe>${esc(o.chaveAcesso)}</chNFSe>` +
+    `<CNPJAutor>${normalizarDocumento(o.cnpjAutor)}</CNPJAutor><chNFSe>${esc(o.chaveAcesso)}</chNFSe>` +
     `<e101101><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>${o.motivo}</cMotivo><xMotivo>${esc(o.descricao.trim().slice(0, 255))}</xMotivo></e101101>` +
     `</infPedReg></pedRegEvento>`;
   return { xml, id };

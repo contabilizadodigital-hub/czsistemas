@@ -11,7 +11,7 @@ import { novoSegredo, registrarEvento, sincronizar } from "@/lib/integracoes";
 import { buscarERegistrar, canalDoSite } from "@/lib/links-publicos";
 import { hoje, paraCentavos } from "@/lib/util";
 import { aplicarObrigacoesPadrao, definirHoras, definirRegime, REGIMES_VALIDOS } from "@/lib/cadastro";
-import { soDigitos, tipoDocumento } from "@/lib/formatos";
+import { avisoCep, avisoDocumento, normalizarDocumento, soDigitos } from "@/lib/formatos";
 
 const txt = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -114,9 +114,10 @@ function enderecoDoForm(f: FormData) {
 
 /** CPF/CNPJ do formulário: só dígitos; erro quando foi digitado algo que não confere. */
 function documentoDoForm(f: FormData): { doc: string | null; erro?: string } {
-  const d = soDigitos(txt(f, "documento"));
+  const d = normalizarDocumento(txt(f, "documento"));
   if (!d) return { doc: null };
-  return tipoDocumento(d) ? { doc: d } : { doc: null, erro: "CPF/CNPJ não confere. Confira os números." };
+  const erro = avisoDocumento(d);
+  return erro ? { doc: null, erro } : { doc: d };
 }
 
 function horasDoTexto(v: string | null): { horas: number | null; erro?: string } {
@@ -139,6 +140,7 @@ export async function novoCliente(f: FormData) {
   const h = horasDoTexto(txt(f, "horas_mes"));
   if (h.erro) { await ok("/clientes", `Erro: ${h.erro}`); return; }
   const e = enderecoDoForm(f);
+  if (avisoCep(e.cep)) { await ok("/clientes", `Erro: ${avisoCep(e.cep)}`); return; }
   const regime = regimeDoForm(f);
   const tel = (txt(f, "telefone") ?? "").replace(/[^\d+()\s-]/g, "").slice(0, 25) || null;
   let id = 0, obrig = 0;
@@ -368,6 +370,7 @@ export async function salvarCliente(f: FormData) {
   const h = horasDoTexto(txt(f, "horas_mes"));
   if (h.erro) { await ok(`/clientes?id=${id}`, `Erro: ${h.erro}`); return; }
   const e = enderecoDoForm(f);
+  if (avisoCep(e.cep)) { await ok(`/clientes?id=${id}`, `Erro: ${avisoCep(e.cep)}`); return; }
   const tel = (txt(f, "telefone") ?? "").replace(/[^\d+()\s-]/g, "").slice(0, 25) || null;
   getDb().prepare(`UPDATE clientes SET nome = ?, documento = ?, email = ?, telefone = ?, regime = ?, horas_mes = ?, ativo = ?, anotacoes = ?,
       cep = ?, logradouro = ?, numero = ?, complemento = ?, bairro = ?, municipio = ?, uf = ?, municipio_ibge = ?, descricao_nota = ? WHERE id = ?`).run(

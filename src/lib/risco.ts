@@ -4,6 +4,7 @@ import { naArea, naAreaOuGeral } from "./financeiro.ts";
 import { buscarLista, type Fetcher } from "./integracoes.ts";
 import { notasBaixas, nomeTrimestre } from "./nps.ts";
 import { dataBR, nomeMes, somarMeses, valorMensal } from "./util.ts";
+import { normalizarDocumento } from "./formatos.ts";
 
 /**
  * Clientes em risco: junta sinais que costumam vir antes de um cliente ir embora (atraso, documentos que não chegam,
@@ -57,7 +58,7 @@ const dias = (de: string, ate: string) => Math.floor((Date.parse(ate.slice(0, 10
 /** Acha a conversa do cliente: lead que o originou, CPF/CNPJ ou 8 últimos dígitos do telefone. */
 function conversaDe(ativ: Atividade[], c: { documento: string | null; telefone: string | null; lead: string | null }) {
   if (c.lead) { const a = ativ.find((x) => x.id === c.lead); if (a) return a; }
-  const doc = (c.documento ?? "").replace(/\D/g, "");
+  const doc = normalizarDocumento(c.documento);
   if (doc.length >= 11) { const a = ativ.find((x) => x.documento === doc); if (a) return a; }
   const tel = (c.telefone ?? "").replace(/\D/g, "").slice(-8);
   if (tel.length === 8) return ativ.find((x) => (x.telefone ?? "").slice(-8) === tel) ?? null;
@@ -176,6 +177,6 @@ export function historicoConversas(db: DB, clienteId: number) {
 export const MODELO_CONTATO = "Olá, {nome}! Tudo bem? Passando para saber como estão as coisas por aí e se está tudo certo com a contabilidade. Se tiver qualquer dúvida ou algo que eu possa melhorar no atendimento, é só me falar. Um abraço!";
 
 export function mensagemContato(c: Pick<ClienteRisco, "nome" | "documento">): string {
-  const doc = (c.documento ?? "").replace(/\D/g, "");
+  const doc = normalizarDocumento(c.documento);
   return MODELO_CONTATO.replaceAll("{nome}", doc.length === 11 ? c.nome.split(" ")[0] : c.nome);
 }

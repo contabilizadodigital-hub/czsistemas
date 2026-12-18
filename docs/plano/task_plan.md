@@ -7,7 +7,7 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | # | Item | Skill | Status |
 |---|---|---|---|
 | 0 | Revisão das skills (resumo para o usuário) | todas | feito |
-| 1 | Validação única CPF/CNPJ (alfanumérico)/CEP/IE na Central e Portal | validar-documentos-br | pendente |
+| 1 | Validação única CPF/CNPJ (alfanumérico)/CEP na Central e Portal (IE: aguarda decisão) | validar-documentos-br | feito |
 | 2 | B1 Abrir o mês | frontend-design, webapp-testing | pendente |
 | 3 | B2 Índice de reajuste (BCB SGS) | — | pendente |
 | 4 | B3 Contrato gov.br mais fácil | frontend-design | pendente |
@@ -21,4 +21,4 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | pendente |
 
 ## Next Step
-Item 1: trocar `cnpjValido` (src/lib/formatos.ts) por um validador que aceite CNPJ alfanumérico, com testes do exemplo oficial.
+Item 2: B1 "Abrir o mês" — mostrar o plano de tela antes de implementar.

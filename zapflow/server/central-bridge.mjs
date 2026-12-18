@@ -235,9 +235,9 @@ export function resumoContato({ id = '', doc = '', tel = '' } = {}) {
     ${col('origin_source')} AS source, ${col('origin_medium')} AS medium, ${col('origin_campaign')} AS campaign, ${col('origin_gclid')} AS gclid,
     ${col('doc')} AS doc FROM contacts c`;
   let c = id ? db.prepare(`${sel} WHERE c.id = ?`).get(String(id)) : null;
-  const d = String(doc || '').replace(/\D/g, '');
+  const d = String(doc || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
   if (!c && d.length >= 11 && temColuna('contacts', 'doc')) {
-    c = db.prepare(`${sel} WHERE replace(replace(replace(replace(c.doc, '.', ''), '-', ''), '/', ''), ' ', '') = ? ORDER BY c.last_message_at DESC LIMIT 1`).get(d);
+    c = db.prepare(`${sel} WHERE upper(replace(replace(replace(replace(c.doc, '.', ''), '-', ''), '/', ''), ' ', '')) = ? ORDER BY c.last_message_at DESC LIMIT 1`).get(d);
   }
   const t = String(tel || '').replace(/\D/g, '').slice(-8);
   if (!c && t.length === 8) {
@@ -276,7 +276,7 @@ export function listarAtividade() {
     const semResposta = db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE contact_id = ? AND sender != 'client' AND created_at > COALESCE(?, '')`)
       .get(r.id, r.ultima_recebida_em).n;
     return {
-      id: r.id, documento: String(r.doc || '').replace(/\D/g, '') || null, telefone: String(r.phone || '').replace(/\D/g, '') || null,
+      id: r.id, documento: String(r.doc || '').toUpperCase().replace(/[^0-9A-Z]/g, '') || null, telefone: String(r.phone || '').replace(/\D/g, '') || null,
       ultima_recebida_em: r.ultima_recebida_em || null, ultima_enviada_em: r.ultima_enviada_em || null, sem_resposta: Number(semResposta || 0),
     };
   });

@@ -22,14 +22,12 @@ import { onboardingDoCliente } from "@/lib/vendas";
 import { marcarOnboardingAcao } from "../acoes-vendas";
 import { lerFiscal, mensagemEnvio, NOME_STATUS, notasDoCliente, TEXTO_PRAZO_CANCELAMENTO } from "@/lib/nfse/servico";
 import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
+import { formatarDocumento } from "@/lib/formatos";
 
 const ENTREGA: Record<string, string> = { enviando: "enviando", sent: "enviada", delivered: "entregue", read: "lida", played: "ouvida", failed: "falhou" };
 
 export function formatarDoc(d: string | null) {
-  if (!d) return "—";
-  if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
-  if (d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
-  return d;
+  return d ? formatarDocumento(d) : "—";
 }
 
 const ICONE: Record<Evento["tipo"], string> = { cadastro: "●", assinatura: "◆", pagamento: "$", cobranca: "✆", obrigacao: "✓", documento: "▤", indicacao: "♥", zapflow: "↗" };
