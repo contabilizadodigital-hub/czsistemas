@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EnviarGuias } from "@/components/guias";
 import { sistemaZapflow } from "@/lib/fechados";
 import { indicacoesDoCliente } from "@/lib/indicacoes";
 import { getDb } from "@/lib/db";
@@ -196,6 +197,12 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                     </tr>
                   ))}</tbody>
                 </table></div>
+              )}
+              {pode(u, "obrigacoes.editar") && (
+                <details style={{ marginTop: 10 }}>
+                  <summary>Enviar guias deste cliente</summary>
+                  <EnviarGuias clienteId={c.id} voltar="/obrigacoes?aba=guias" compacto />
+                </details>
               )}
             </div>
           )}
