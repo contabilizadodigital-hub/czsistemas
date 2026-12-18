@@ -258,3 +258,26 @@ export async function salvarCaixasAcao(f: FormData) {
   definirCaixas(db, ids, f.getAll("caixa").map(String));
   voltar(VOLTA_GOV, "Caixas postais salvas.");
 }
+
+/* ---------------- Certidões (upload) ---------------- */
+
+/** Salva em Vencimentos (ou descarta) as certidões conferidas, em lote. */
+export async function certidoesLoteAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { salvarCertidoes, descartarCertidoes } = await import("@/lib/certidoes");
+  const ids = f.getAll("sel").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const volta = "/obrigacoes?aba=vencimentos&tipo=certidao";
+  if (!ids.length) voltar(volta, "Erro: marque pelo menos uma certidão.");
+  const db = getDb();
+  if (txt(f, "acao") === "descartar") {
+    const n = descartarCertidoes(db, ids);
+    auditar(db, "certidoes_descartadas", { usuarioId: u.id, email: u.email, detalhe: `${n} certidão(ões)` });
+    voltar(volta, `${n} certidão(ões) descartada(s).`);
+  }
+  const r = salvarCertidoes(db, ids.map((id) => ({
+    id, cliente_id: num(f, `cliente_${id}`) || null, tipo: txt(f, `tipo_${id}`) || null,
+    validade: /^\d{4}-\d{2}-\d{2}$/.test(txt(f, `validade_${id}`)) ? txt(f, `validade_${id}`) : null,
+  })), u.nome);
+  auditar(db, "certidoes_salvas", { usuarioId: u.id, email: u.email, detalhe: `${r.feitas} certidão(ões), ${r.renovadas} renovação(ões)` });
+  voltar(volta, `${r.feitas} certidão(ões) salva(s) em Vencimentos${r.renovadas ? ` (${r.renovadas} como renovação)` : ""}.${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
+}
