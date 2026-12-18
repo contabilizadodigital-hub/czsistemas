@@ -145,3 +145,52 @@ export async function removerVencimentoAcao(f: FormData) {
   auditar(db, "vencimento", { usuarioId: u.id, email: u.email, detalhe: `removido #${txt(f, "id")}` });
   voltar(VENC, "Vencimento tirado da lista.");
 }
+
+/* ---------------- Guias (conferência em lote) ---------------- */
+
+/**
+ * Um formulário com todas as guias para conferir: "confirmar" grava o que a pessoa conferiu e liga à obrigação;
+ * "descartar" apaga as marcadas. Só as marcadas em "sel" entram.
+ */
+export async function guiasLoteAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { confirmarGuias, excluirGuias, TIPOS_GUIA } = await import("@/lib/guias");
+  const { hoje, paraCentavos } = await import("@/lib/util");
+  const ids = f.getAll("sel").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const volta = "/obrigacoes?aba=guias";
+  if (!ids.length) voltar(volta, "Erro: marque pelo menos uma guia.");
+  const db = getDb();
+  if (txt(f, "acao") === "descartar") {
+    const n = excluirGuias(db, ids);
+    auditar(db, "guias_descartadas", { usuarioId: u.id, email: u.email, detalhe: `${n} guia(s)` });
+    voltar(volta, `${n} guia(s) descartada(s).`);
+  }
+  const data = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(txt(f, k)) ? txt(f, k) : null);
+  const itens = ids.map((id) => {
+    const tipo = txt(f, `tipo_${id}`);
+    let valor: number | null = null;
+    try { valor = txt(f, `valor_${id}`) ? paraCentavos(txt(f, `valor_${id}`)) : null; } catch { valor = null; }
+    return {
+      id,
+      cliente_id: num(f, `cliente_${id}`) || null,
+      tipo: tipo in TIPOS_GUIA ? tipo : null,
+      competencia: /^\d{4}-\d{2}$/.test(txt(f, `competencia_${id}`)) ? txt(f, `competencia_${id}`) : null,
+      valor_centavos: valor && valor > 0 ? valor : null,
+      vencimento: data(`vencimento_${id}`),
+      linha_digitavel: txt(f, `linha_${id}`) || null,
+      obrigacao_id: num(f, `obrigacao_${id}`) || null,
+    };
+  });
+  const r = confirmarGuias(db, itens, u.nome, hoje());
+  auditar(db, "guias_confirmadas", { usuarioId: u.id, email: u.email, detalhe: `${r.feitas} guia(s)` });
+  voltar(volta, `${r.feitas} guia(s) confirmada(s).${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
+}
+
+/** Apaga uma guia já confirmada (a obrigação não volta sozinha para "pendente"). */
+export async function excluirGuiaAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { excluirGuias } = await import("@/lib/guias");
+  const n = excluirGuias(getDb(), [num(f, "id")!]);
+  auditar(getDb(), "guias_descartadas", { usuarioId: u.id, email: u.email, detalhe: `guia ${num(f, "id")}` });
+  voltar(destino(f), n ? "Guia excluída." : "Erro: guia não encontrada.");
+}
