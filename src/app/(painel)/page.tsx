@@ -12,13 +12,16 @@ import { sistemaZapflow } from "@/lib/fechados";
 import { onboardingsAbertos, oportunidades, TIPOS_OPORTUNIDADE } from "@/lib/vendas";
 import { diasAte } from "@/lib/vencimentos";
 import { lerConfig, todasConfig } from "@/lib/config";
-import { brl, dataBR, hoje, mesAtual, nomeMes } from "@/lib/util";
+import { brl, dataBR, hoje, mesAtual, mesPorExtenso, nomeMes } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
 import { linkAbrir } from "@/lib/sso";
 import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { exigirLogin } from "@/lib/auth";
 import { pode, podeAbrir, type Usuario } from "@/lib/usuarios";
 import { Aviso } from "@/components/ui";
+import { BotaoConfirmar } from "@/components/acoes";
+import { previaAbrirMes } from "@/lib/abrir-mes";
+import { abrirMesAcao } from "./acoes";
 import { carteiraPorRegime, concentracao, equilibrio, inadimplenciaPorIdade, movimento, rentabilidade } from "@/lib/analise";
 import { lerCache } from "@/lib/crescimento";
 import { diagnosticoFinanceiro } from "@/lib/diagnostico";
@@ -144,6 +147,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const fiscalIniciado = Boolean(lerFiscal(db).cnpj);
   const faltaFiscal = fiscalIniciado ? faltasFiscais(db) : [];
   const nf = resumoNotas(db);
+  const partesMes = { financeiro: pode(u, "financeiro.editar"), obrigacoes: pode(u, "obrigacoes.editar") };
+  const previa = partesMes.financeiro || partesMes.obrigacoes ? previaAbrirMes(db, comp, partesMes) : null;
   const rent = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct, horasPadrao: cfg.horas_padrao_regime });
   // "Meu dia": operacional (cobrar, pagar, emitir, corrigir) separado de gestão (reajuste, risco, preço),
   // agrupado por assunto e ordenado pelo impacto em R$ (o grupo de maior valor primeiro)
@@ -231,6 +236,30 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         <Kpi rot="Saldo projetado em 12 meses" val={brl(proj.final)} tom={proj.final >= 0 ? "pos" : "neg"}
              det={`retirada possível ${brl(proj.retiradaPossivel)}/mês`} />
       </div>
+
+      {previa && !previa.nada && (() => {
+        const mesCurto = mesPorExtenso(comp).split(" ")[0];
+        const linhas = [
+          previa.faturas > 0 && { href: `/faturamento?competencia=${comp}`, txt: `${previa.faturas} fatura(s) a gerar${previa.notasNaFila ? ` · ${previa.notasNaFila} nota(s) vão para a fila` : ""}` },
+          previa.despesas > 0 && { href: `/despesas?competencia=${comp}`, txt: `${previa.despesas} despesa(s) recorrente(s) a lançar` },
+          previa.tarefas > 0 && { href: `/obrigacoes?mes=${comp}`, txt: `${previa.tarefas} tarefa(s) de obrigações a gerar` },
+          previa.documentos > 0 && { href: `/documentos?mes=${comp}`, txt: `lista de documentos de ${previa.clientesDocumentos} cliente(s)` },
+        ].filter(Boolean) as { href: string; txt: string }[];
+        return (
+          <form action={abrirMesAcao} className="card" style={{ marginBottom: 16 }}>
+            <input type="hidden" name="mes" value={comp} />
+            <div className="barra" style={{ marginBottom: 6 }}>
+              <h2 style={{ margin: 0 }}>Abrir {mesCurto}</h2>
+              <BotaoConfirmar rotulo="Abrir o mês" classe="" perigo={false} titulo={`Abrir ${mesPorExtenso(comp)}`} confirmar="Abrir o mês"
+                texto={<><p style={{ marginTop: 0 }}>A Central vai criar:</p><ul>{linhas.map((l) => <li key={l.href}>{l.txt}</li>)}</ul>
+                  <p className="muted" style={{ marginBottom: 0 }}>Nada é enviado nem emitido. O que já existe não é duplicado.</p></>} />
+            </div>
+            <ul className="lista-cadastro">
+              {linhas.map((l) => <li key={l.href}><Link href={l.href}>{l.txt} →</Link></li>)}
+            </ul>
+          </form>
+        );
+      })()}
 
       {(cadastro.length > 0 || faltaFiscal.length > 0) && (
         <div className="card" style={{ marginBottom: 16 }}>
