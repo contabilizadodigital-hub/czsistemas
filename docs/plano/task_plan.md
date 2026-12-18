@@ -11,7 +11,7 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 2 | B1 Abrir o mês | frontend-design, webapp-testing | feito |
 | 3 | B2 Índice de reajuste (BCB SGS) | — | feito (falta homologar no PC) |
 | 4 | B3 Contrato gov.br mais fácil | frontend-design, webapp-testing | feito |
-| 5 | B4 Atualizador de versão | — | pendente |
+| 5 | B4 Atualizador de versão | webapp-testing | feito (falta homologar no Windows) |
 | 6 | Pix copia e cola na Cobrança (gerador único) | pix-copia-e-cola | pendente |
 | 7 | C1 Guias por upload (código de barras/linha digitável) | boleto-linha-digitavel, pix-copia-e-cola | pendente |
 | 8 | C2.. demais fases da Parte C (C4 guias no Portal) | pix-copia-e-cola, frontend-design | pendente |
@@ -21,4 +21,4 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | pendente |
 
 ## Next Step
-Item 5: B4 atualizador de versão (backup criptografado antes, só arquivos do programa, migrations + Diagnóstico, volta se falhar).
+Item 6: Pix copia e cola na Cobrança (gerador único Central/Portal) — ler a skill pix-copia-e-cola e o Manual do BR Code do Banco Central.
