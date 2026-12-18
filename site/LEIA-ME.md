@@ -66,6 +66,13 @@ O arquivo gerado pela Central já sai sem espaços, então isso é só uma prote
 `require_once __DIR__ . '/documentos-br.php';` e use `doc_aviso($valor)` (null = ok), `doc_normalizar()` para guardar e `doc_formatar()` para mostrar.
 Não substitui nenhum arquivo e não acessa a internet.
 
+## Pix copia e cola para o Portal (opcional)
+
+`api/pix-br.php` (precisa do `documentos-br.php` na mesma pasta) gera e confere o Pix igual à Central:
+`pix_gerar($chave, $nome, $cidade, $valorCentavos, $txid)` monta o código estático;
+`pix_ler($codigo)` confere um código recebido (estrutura, CRC, moeda, valor) e devolve `ok` e `problemas`.
+Não acessa a internet e não registra nada em banco: só monta e lê o texto.
+
 ## WhatsApp oficial (Meta) — arquivos novos, só se for usar
 
 Nenhum deles substitui arquivo existente.
