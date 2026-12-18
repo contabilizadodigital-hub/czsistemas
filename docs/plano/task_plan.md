@@ -1,0 +1,24 @@
+# Plano: Partes B e C + revisões com skills
+
+Método da skill planning-with-files (só os 3 arquivos; sem hooks nem scripts dela).
+Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fontes oficiais, segredos fora).
+
+## Fases
+| # | Item | Skill | Status |
+|---|---|---|---|
+| 0 | Revisão das skills (resumo para o usuário) | todas | feito |
+| 1 | Validação única CPF/CNPJ (alfanumérico)/CEP/IE na Central e Portal | validar-documentos-br | pendente |
+| 2 | B1 Abrir o mês | frontend-design, webapp-testing | pendente |
+| 3 | B2 Índice de reajuste (BCB SGS) | — | pendente |
+| 4 | B3 Contrato gov.br mais fácil | frontend-design | pendente |
+| 5 | B4 Atualizador de versão | — | pendente |
+| 6 | Pix copia e cola na Cobrança (gerador único) | pix-copia-e-cola | pendente |
+| 7 | C1 Guias por upload (código de barras/linha digitável) | boleto-linha-digitavel, pix-copia-e-cola | pendente |
+| 8 | C2.. demais fases da Parte C (C4 guias no Portal) | pix-copia-e-cola, frontend-design | pendente |
+| 9 | Revisão NFS-e antes da produção restrita + IBS/CBS | nfse-nacional, reforma-tributaria-ibs-cbs | pendente |
+| 10 | LGPD: inventário, lacunas, Política de Privacidade | lgpd-revisao-sistema | pendente |
+| 11 | Configurações inseguras | insecure-defaults (manual) | pendente |
+| 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | pendente |
+
+## Next Step
+Item 1: trocar `cnpjValido` (src/lib/formatos.ts) por um validador que aceite CNPJ alfanumérico, com testes do exemplo oficial.
