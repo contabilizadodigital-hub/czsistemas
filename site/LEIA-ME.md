@@ -60,6 +60,12 @@ $esperado = trim(cc_const('CENTRAL_TOKEN'));
 
 O arquivo gerado pela Central já sai sem espaços, então isso é só uma proteção extra.
 
+## Validação de CPF/CNPJ para o Portal (opcional)
+
+`api/documentos-br.php` tem as mesmas regras e mensagens da Central (aceita o CNPJ com letras). No Portal:
+`require_once __DIR__ . '/documentos-br.php';` e use `doc_aviso($valor)` (null = ok), `doc_normalizar()` para guardar e `doc_formatar()` para mostrar.
+Não substitui nenhum arquivo e não acessa a internet.
+
 ## WhatsApp oficial (Meta) — arquivos novos, só se for usar
 
 Nenhum deles substitui arquivo existente.
