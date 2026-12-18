@@ -21,3 +21,7 @@
   programa, abre a versão nova "em teste" (migrações + quick_check + Central e ZapFlow respondendo, 3 min) e volta tudo se falhar.
   Rota fora do middleware (limite de 10 MB). Versão 0.2.0. 136 testes; E2E real no Linux com o iniciador de verdade: 0.2.0 → 0.2.1
   deu certo; 0.2.1 → 0.2.2 quebrada voltou para a 0.2.1. Falta confirmar no Windows a troca do node.exe/.exe em uso.
+- Item 6 (Pix) feito: `src/lib/pix.ts` (gerar, ler e conferir; chave no formato do DICT) e o gêmeo `site/api/pix-br.php`
+  (teste compara os dois). Cobrança usa o gerador único; a chave é conferida ao salvar; erro do gerador aparece na tela; "Confira:
+  chave · valor · nome" debaixo do código; Pix do Inter conferido (estrutura e CRC) antes de mostrar o botão de copiar.
+  Bate com o exemplo oficial do Manual de Padrões (CRC 1D3D). 142 testes, build, capturas PC/celular.

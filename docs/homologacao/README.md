@@ -212,3 +212,13 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Conferir que clientes, faturas, ZapFlow (conversas e conexão do WhatsApp) e config.env continuam iguais.
 - [ ] **Ponto a confirmar no Windows**: a troca renomeia o node.exe e o .exe em uso (o Windows costuma permitir). Se recusar, a Central avisa "Não consegui trocar os arquivos do programa", continua na versão anterior e o Diagnóstico mostra o motivo: anote a mensagem.
 - [ ] Teste de volta (opcional, com cópia da pasta): preparar uma versão e, antes de abrir, apagar `dados\atualizacao\nova\app\central\server.js` → ao abrir, volta para a anterior e o Diagnóstico mostra o motivo.
+
+## 14. Pix copia e cola na Cobrança
+
+- [ ] Cobrança › Configurações da cobrança: chave com CNPJ errado → "Erro ao salvar: CNPJ da chave Pix não confere"; nada é gravado.
+- [ ] Chave certa (CNPJ com pontos, celular com DDD, e-mail ou aleatória) → grava no formato do Banco Central (ex.: só números; celular +55...).
+- [ ] Abrir uma fatura em Cobrança → código aparece com "Confira: chave · valor · nome" e no fim da mensagem.
+- [ ] Pagar de verdade R$ 0,01–R$ 1,00 com o app do banco lendo o código (copia e cola) → o app mostra o nome, a cidade e o valor certos.
+- [ ] Com o Inter: boleto com Pix gerado → "Copiar Pix do Inter" aparece (código conferido). Se aparecer "Pix do Inter não confere", anotar o motivo.
+- [ ] Portal (opcional): enviar `site/api/documentos-br.php` e `site/api/pix-br.php`; nada no site muda até o Portal usar.
+

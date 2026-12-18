@@ -30,3 +30,10 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 - O node.exe em uso não pode sair da pasta: a troca de node\ é arquivo por arquivo (renomear o .exe em uso é permitido no
   Windows; a pasta não). A confirmar na homologação no Windows.
 - Middleware do Next limita o corpo a 10 MB: a rota /configuracoes/atualizacao ficou fora do matcher (ela confere login e origem).
+
+## Pix — fontes oficiais (18/12/2026)
+- Manual do BR Code (bcb.gov.br/content/estabilidadefinanceira/spb_docs/ManualBRCode.pdf) e Manual de Padrões para Iniciação do Pix v2.10.0.
+- Diferenças da skill pix-copia-e-cola (vale o oficial): campo Pix pode estar em qualquer ID de 26 a 51 (skill: só 26); GUI sem diferença
+  de maiúsculas; acentos permitidos desde a v2.0.0 do BR Code (mantemos sem acento por segurança); valor até 13 caracteres;
+  chave aleatória "com a pontuação" (guardamos em minúsculas).
+- O exemplo genérico do Manual do BR Code tem txid com hífen; o Manual do Pix pede só letras e números no estático: `lerPix` aponta isso.

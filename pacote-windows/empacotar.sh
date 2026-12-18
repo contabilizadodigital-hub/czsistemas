@@ -62,7 +62,7 @@ cp pacote-windows/COMO-HOMOLOGAR.txt "$PKG/COMO-HOMOLOGAR.txt"
 # Para o site: SÓ arquivos novos ou idênticos aos que já estão no ar.
 # Nunca: api/central.php, api/central-escritorio.php, api/central-guard.php, api/config.php, admin.html, .htaccess, painel/
 # (o site tem versões próprias e mais novas desses). Lista fechada: arquivo novo só entra se for colocado aqui.
-SITE_ARQS="api/central-links-api.php api/central-links.php api/link.php api/central-config.exemplo.php api/whatsapp-webhook.php api/zapflow-config.exemplo.php whatsapp-cadastro/index.html whatsapp-cadastro/.htaccess LEIA-ME.md"
+SITE_ARQS="api/central-links-api.php api/central-links.php api/link.php api/central-config.exemplo.php api/whatsapp-webhook.php api/zapflow-config.exemplo.php api/documentos-br.php api/pix-br.php whatsapp-cadastro/index.html whatsapp-cadastro/.htaccess LEIA-ME.md"
 mkdir -p "$PKG/subir-no-site/api" "$PKG/subir-no-site/whatsapp-cadastro"
 for f in $SITE_ARQS; do cp "site/$f" "$PKG/subir-no-site/$f"; done
 ( cd "$PKG/subir-no-site" && {
