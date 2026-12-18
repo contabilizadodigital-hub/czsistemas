@@ -8,7 +8,7 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 |---|---|---|---|
 | 0 | Revisão das skills (resumo para o usuário) | todas | feito |
 | 1 | Validação única CPF/CNPJ (alfanumérico)/CEP na Central e Portal (IE: aguarda decisão) | validar-documentos-br | feito |
-| 2 | B1 Abrir o mês | frontend-design, webapp-testing | pendente |
+| 2 | B1 Abrir o mês | frontend-design, webapp-testing | feito |
 | 3 | B2 Índice de reajuste (BCB SGS) | — | pendente |
 | 4 | B3 Contrato gov.br mais fácil | frontend-design | pendente |
 | 5 | B4 Atualizador de versão | — | pendente |
@@ -21,4 +21,4 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | pendente |
 
 ## Next Step
-Item 2: B1 "Abrir o mês" — mostrar o plano de tela antes de implementar.
+Item 3: B2 índice de reajuste pela API SGS do Banco Central (ler a documentação oficial antes).
