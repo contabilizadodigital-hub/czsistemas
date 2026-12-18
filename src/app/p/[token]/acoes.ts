@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { ipDaRequisicao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { aceitarProposta, recusarPropostaPublica } from "@/lib/propostas";
+import { aceitarProposta, pedirAjudaContrato, recusarPropostaPublica } from "@/lib/propostas";
 import { auditar } from "@/lib/usuarios";
 import { hoje } from "@/lib/util";
 
@@ -32,4 +32,15 @@ export async function recusarPropostaPublicaAcao(f: FormData) {
     auditar(db, "proposta", { detalhe: "recusada pelo link", ip: await ipDaRequisicao() });
   } catch (e) { volta(t, `erro=${encodeURIComponent((e as Error).message)}`); }
   volta(t, "recusou=1");
+}
+
+/** "Tive dificuldade / prefiro assinar de outro jeito": só registra o pedido (vira item no Meu dia do escritório). */
+export async function pedirAjudaContratoAcao(f: FormData) {
+  const t = tok(f);
+  const db = getDb();
+  try {
+    const { id } = pedirAjudaContrato(db, t, String(f.get("motivo") ?? ""), String(f.get("comentario") ?? ""));
+    auditar(db, "proposta", { detalhe: `pedido de ajuda no contrato pelo link #${id}`, ip: await ipDaRequisicao() });
+  } catch (e) { volta(t, `erro=${encodeURIComponent((e as Error).message)}`); }
+  volta(t, "ajuda=1");
 }

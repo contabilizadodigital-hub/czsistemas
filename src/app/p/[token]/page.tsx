@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { getDb } from "@/lib/db";
-import { NOME_CICLO, propostaPublica } from "@/lib/propostas";
+import { GuiaGovbr } from "@/components/guia-govbr";
+import { MOTIVOS_AJUDA, NOME_CICLO, propostaPublica } from "@/lib/propostas";
 import { brl, dataBR, hoje } from "@/lib/util";
-import { aceitarPropostaPublicaAcao, recusarPropostaPublicaAcao } from "./acoes";
+import { aceitarPropostaPublicaAcao, pedirAjudaContratoAcao, recusarPropostaPublicaAcao } from "./acoes";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Proposta", robots: { index: false, follow: false } };
 
 type P = Promise<{ token: string }>;
-type SP = Promise<{ erro?: string; ok?: string; recusou?: string; enviado?: string }>;
+type SP = Promise<{ erro?: string; ok?: string; recusou?: string; enviado?: string; ajuda?: string }>;
 
 /** Página pública da proposta: o interessado lê e clica em "Aceito". Não mostra nada além da proposta. */
 export default async function PaginaProposta({ params, searchParams }: { params: P; searchParams: SP }) {
@@ -54,15 +55,28 @@ export default async function PaginaProposta({ params, searchParams }: { params:
             {p.contrato === "assinar" && (
               <div style={{ marginTop: 12 }}>
                 <h3 style={{ margin: "12px 0 6px" }}>Assinar o contrato (gratuito, pelo gov.br)</h3>
-                <ol style={{ margin: "0 0 10px", paddingLeft: 20, lineHeight: 1.6 }}>
-                  <li><a href={`/p/${encodeURIComponent(token)}/contrato`}>Baixe o contrato (PDF)</a>.</li>
-                  <li>Abra <a href="https://assinador.iti.br" target="_blank" rel="noreferrer">assinador.iti.br</a>, entre com sua conta gov.br (nível prata ou ouro), envie o PDF e assine.</li>
-                  <li>Baixe o arquivo assinado e envie aqui:</li>
-                </ol>
+                <GuiaGovbr linkPdf={`/p/${encodeURIComponent(token)}/contrato`} />
                 <form action={`/p/${encodeURIComponent(token)}/contrato`} method="post" encType="multipart/form-data">
                   <input type="file" name="arquivo" accept="application/pdf,.pdf" required />
                   <button type="submit" style={{ marginTop: 8 }}>Enviar contrato assinado</button>
                 </form>
+                {p.ajuda || sp.ajuda ? (
+                  <div className="aviso" style={{ marginTop: 12 }}>Recebemos seu pedido de ajuda. O escritório vai falar com você. Se conseguir assinar antes, é só enviar o arquivo acima.</div>
+                ) : (
+                  <details style={{ marginTop: 12 }}>
+                    <summary className="btn sec" style={{ display: "block", textAlign: "center", cursor: "pointer" }}>Tive dificuldade / prefiro assinar de outro jeito</summary>
+                    <form action={pedirAjudaContratoAcao} style={{ marginTop: 8 }}>
+                      <input type="hidden" name="token" value={token} />
+                      <label className="campo">O que aconteceu?
+                        <select name="motivo" required defaultValue="">
+                          <option value="" disabled>Escolha</option>
+                          {Object.entries(MOTIVOS_AJUDA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                        </select></label>
+                      <label className="campo">Quer contar mais? (opcional)<textarea name="comentario" rows={2} maxLength={300} /></label>
+                      <button type="submit" style={{ width: "100%" }}>Pedir ajuda ao escritório</button>
+                    </form>
+                  </details>
+                )}
               </div>
             )}
             {p.contrato === "recebido" && <div className="aviso" style={{ marginTop: 12 }}>{sp.enviado ? "Recebemos o contrato assinado. Obrigado!" : "Contrato assinado recebido."} O escritório vai conferir a assinatura.</div>}
