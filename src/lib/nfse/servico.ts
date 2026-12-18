@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { soDigitos } from "../formatos.ts";
+import { cnpjValido, normalizarDocumento, soDigitos } from "../formatos.ts";
 import { naArea } from "../financeiro.ts";
 import { registrarEvento } from "../integracoes.ts";
 import { brl, mesAtual, nomeMes } from "../util.ts";
@@ -62,7 +62,7 @@ export const leiauteDo = (amb: Ambiente): Leiaute => (amb === "2" ? "rtc" : "atu
 /** O que falta no cadastro fiscal do escritório (sem olhar cliente). */
 export function faltasFiscais(db: DB): string[] {
   const c = lerFiscal(db), f: string[] = [];
-  if (soDigitos(c.cnpj).length !== 14) f.push("CNPJ");
+  if (!cnpjValido(c.cnpj)) f.push("CNPJ");
   if (!c.razao_social.trim()) f.push("razão social");
   if (!/^\d{7}$/.test(soDigitos(c.municipio_ibge))) f.push("município (código IBGE)");
   if (!/^\d{6}$/.test(soDigitos(c.c_trib_nac))) f.push("código de tributação nacional");
@@ -477,7 +477,7 @@ export function resumoNotas(db: DB): {
   valorSemNota: number; valorProblema: number;
 } {
   const cfg = lerFiscal(db);
-  const configurada = soDigitos(cfg.cnpj).length === 14 && !!certificadoGuardado(db);
+  const configurada = cnpjValido(cfg.cnpj) && !!certificadoGuardado(db);
   if (!configurada) return { configurada, pagasSemNota: 0, rejeitadas: 0, semResposta: 0, ambiente: cfg.ambiente, valorSemNota: 0, valorProblema: 0 };
   const desde = cfg.fila_desde || mesAtual();
   const pagas = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(f.valor_centavos), 0) AS v FROM faturas f WHERE ${naArea("escritorio", "f.sistema_id")} AND f.status = 'paga' AND f.competencia >= ?

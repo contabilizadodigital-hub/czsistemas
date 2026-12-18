@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { naArea } from "./financeiro.ts";
 import { brl, dataBR } from "./util.ts";
+import { normalizarDocumento } from "./formatos.ts";
 export { MODELOS_PADRAO, type ModelosCobranca } from "./config.ts";
 
 /**
@@ -112,7 +113,7 @@ export function listaParaCobrar(db: DB, hojeISO: string, diasAntes: number): Ite
 /** Texto da mensagem a partir do modelo. Marcadores: {nome} (primeiro nome se for CPF; nome completo se for empresa) {descricao} {valor} {vencimento} {dias} {competencia} {pix} */
 export function montarMensagem(modelo: string, item: ItemCobranca, pix: string | null): string {
   // pessoa física: primeiro nome ("Olá, Ana!"); empresa ou sem documento: nome completo
-  const cpf = (item.documento ?? "").replace(/\D/g, "").length === 11;
+  const cpf = normalizarDocumento(item.documento).length === 11;
   const primeiroNome = cpf ? item.cliente.trim().split(/\s+/)[0] : item.cliente.trim();
   const troca: Record<string, string> = {
     nome: primeiroNome, cliente: item.cliente, descricao: item.descricao, valor: brl(item.valor_centavos),

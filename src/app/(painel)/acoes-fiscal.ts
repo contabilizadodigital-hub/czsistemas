@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { soDigitos } from "@/lib/formatos";
+import { avisoDocumento, cnpjValido, normalizarDocumento, soDigitos } from "@/lib/formatos";
 import { registrarEvento } from "@/lib/integracoes";
 import { guardarCertificado, removerCertificado } from "@/lib/nfse/certificado";
 import { gravarFiscal, lerFiscal, provedorPadrao } from "@/lib/nfse/servico";
@@ -33,7 +33,7 @@ export async function salvarFiscal(f: FormData) {
   const op = um(txt(f, "op_simples"), ["1", "2", "3"] as const, "3");
   const novo: ConfigFiscal = {
     ...atual,
-    cnpj: soDigitos(txt(f, "cnpj")).slice(0, 14),
+    cnpj: normalizarDocumento(txt(f, "cnpj")).slice(0, 14),
     razao_social: txt(f, "razao_social", 150),
     im: soDigitos(txt(f, "im")).slice(0, 15),
     municipio_ibge: soDigitos(txt(f, "municipio_ibge")).slice(0, 7),
@@ -59,6 +59,7 @@ export async function salvarFiscal(f: FormData) {
     fila_desde: emissao === "nao" ? "" : atual.emissao_auto === "nao" || !atual.fila_desde ? mesAtual() : atual.fila_desde,
     modelo_envio: txt(f, "modelo_envio", 2000) || atual.modelo_envio,
   };
+  if (novo.cnpj && !cnpjValido(novo.cnpj)) await voltar(avisoDocumento(novo.cnpj) ?? "CNPJ não confere.");
   for (const k of ["aliquota_iss", "p_tot_trib_sn"] as const) {
     const n = Number(novo[k].replace(",", "."));
     if (novo[k] && (!Number.isFinite(n) || n < 0 || n > 100)) await voltar("Percentual inválido: use números como 2 ou 6,5.");

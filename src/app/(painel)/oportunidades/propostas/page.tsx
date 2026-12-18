@@ -20,6 +20,7 @@ import {
   atualizarContratoAcao, baixarContratoAcao, cancelarContratoAcao, cancelarPropostaAcao, confirmarAssinaturaAcao, converterPropostaAcao, criarPropostaAcao,
   buscarRespostasAcao, descartarContratoAcao, gerarContratoAcao, publicarPropostaAcao,
 } from "../../acoes-propostas";
+import { CampoDocumento } from "@/components/cadastro";
 
 type SP = Promise<{ p?: string; ver?: string; nova?: string; msg?: string; lead?: string; nome?: string; documento?: string; telefone?: string; email?: string; plano?: string; valor?: string }>;
 
@@ -214,7 +215,7 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
           <form action={criarPropostaAcao} className="linha campos" style={{ marginTop: 10 }}>
             {sp.lead && <input type="hidden" name="lead" value={pre("lead", 80)} />}
             <label style={{ minWidth: 220 }}>Nome / razão social<input name="nome" required maxLength={120} defaultValue={pre("nome")} /></label>
-            <label>CPF/CNPJ<input name="documento" inputMode="numeric" maxLength={20} defaultValue={pre("documento", 20)} /></label>
+            <CampoDocumento defaultValue={pre("documento", 20)} />
             <label>WhatsApp<input name="telefone" inputMode="tel" maxLength={30} defaultValue={pre("telefone", 30)} /></label>
             <label>E-mail<input type="email" name="email" maxLength={120} defaultValue={pre("email")} /></label>
             <label>Regime<select name="regime" defaultValue=""><option value="">—</option>{Object.entries(REGIMES_OBRIG).map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>

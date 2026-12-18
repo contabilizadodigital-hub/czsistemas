@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { soDigitos } from "../formatos.ts";
+import { normalizarDocumento, soDigitos } from "../formatos.ts";
 import { cifrar, decifrar } from "../nfse/certificado.ts";
 import { hoje } from "../util.ts";
 import { InterApi, transporteMtls, type AmbienteInter, type CobrancaInter, type EmitirCobranca, type SituacaoInter, type Transporte } from "./api.ts";
@@ -117,7 +117,7 @@ const centavos = (v: string | number | undefined | null) => (v === undefined || 
 /** O que falta no cadastro do cliente para o Inter aceitar o pagador (campos obrigatórios do PagadorBase). */
 export function faltasPagador(c: Record<string, any>): string[] {
   const f: string[] = [];
-  const doc = soDigitos(c.documento);
+  const doc = normalizarDocumento(c.documento);
   if (doc.length !== 11 && doc.length !== 14) f.push("CPF/CNPJ");
   if (!String(c.nome ?? "").trim()) f.push("nome");
   if (!String(c.logradouro ?? "").trim()) f.push("endereço");
@@ -137,7 +137,7 @@ export function montarCobranca(db: DB, faturaId: number): EmitirCobranca {
   const faltas = faltasPagador(f);
   if (faltas.length) throw new Error(`Complete o cadastro do cliente para o boleto: falta ${faltas.join(", ")}.`);
   const cfg = lerInter(db);
-  const doc = soDigitos(f.documento);
+  const doc = normalizarDocumento(f.documento);
   const tel = soDigitos(f.telefone).replace(/^55(?=\d{10,11}$)/, "");
   const email = String(f.email ?? "").trim();
   return {

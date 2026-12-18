@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import forge from "node-forge";
-import { soDigitos } from "../formatos.ts";
+import { normalizarDocumento } from "../formatos.ts";
 
 /**
  * Certificado digital A1 (.pfx) do escritório.
@@ -48,8 +48,8 @@ function infoDe(c: forge.pki.Certificate): InfoCertificado {
   const alt = c.getExtension("subjectAltName") as { altNames?: { type: number; value: unknown }[] } | null;
   const bruto = forge.asn1.toDer(forge.pki.certificateToAsn1(c)).getBytes();
   const pos = bruto.indexOf(forge.asn1.oidToDer("2.16.76.1.3.3").getBytes());
-  if (pos >= 0) { const m = /\d{14}/.exec(bruto.slice(pos, pos + 64)); if (m) documento = m[0]; }
-  if (!documento) { const m = /:(\d{14}|\d{11})$/.exec(cn); if (m) documento = m[1]; }
+  if (pos >= 0) { const m = /[0-9A-Z]{12}\d{2}/.exec(bruto.slice(pos, pos + 64)); if (m) documento = m[0]; }
+  if (!documento) { const m = /:([0-9A-Z]{12}\d{2}|\d{11})$/.exec(cn); if (m) documento = m[1]; }
   void alt;
   return {
     titular: cn.replace(/:\d{11,14}$/, ""),
@@ -102,7 +102,7 @@ export function guardarCertificado(db: DB, pfx: Buffer, senha: string, cnpjEscri
       ON CONFLICT(id) DO UPDATE SET pfx_cifrado = excluded.pfx_cifrado, senha_cifrada = excluded.senha_cifrada, titular = excluded.titular,
         documento = excluded.documento, valido_de = excluded.valido_de, valido_ate = excluded.valido_ate, emissor = excluded.emissor, enviado_em = excluded.enviado_em`)
     .run(cifrar(pfx), cifrar(Buffer.from(senha, "utf8")), c.titular, c.documento, c.validoDe, c.validoAte, c.emissor);
-  const cnpj = soDigitos(cnpjEscritorio);
+  const cnpj = normalizarDocumento(cnpjEscritorio);
   const aviso = cnpj && c.documento && c.documento.slice(0, 8) !== cnpj.slice(0, 8)
     ? "O CNPJ do certificado é de outra empresa. A Sefin Nacional recusa a assinatura de quem não é o prestador (ou procurador)." : undefined;
   return { titular: c.titular, documento: c.documento, validoDe: c.validoDe, validoAte: c.validoAte, emissor: c.emissor, aviso };

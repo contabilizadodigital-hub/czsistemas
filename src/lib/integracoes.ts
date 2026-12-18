@@ -3,6 +3,7 @@ import type { DB } from "./db.ts";
 import { transacao } from "./db.ts";
 import type { Sistema } from "./financeiro.ts";
 import { paraCentavos } from "./util.ts";
+import { normalizarDocumento } from "./formatos.ts";
 
 /**
  * Integração Central <-> sistemas (Portal, Contábil, Minhas Finanças).
@@ -46,7 +47,7 @@ export function upsertCliente(db: DB, sistemaId: number, d: Obj): number {
       nome = excluded.nome, documento = excluded.documento, email = excluded.email,
       telefone = COALESCE(excluded.telefone, clientes.telefone), ativo = excluded.ativo, regime = COALESCE(excluded.regime, clientes.regime)
   `).run(
-    String(d.nome), str(d.documento)?.replace(/\D/g, "") ?? null, str(d.email), str(d.telefone),
+    String(d.nome), (normalizarDocumento(str(d.documento)) || null), str(d.email), str(d.telefone),
     sistemaId, String(d.id), d.ativo === false || d.ativo === 0 ? 0 : 1,
     ["mei", "sn", "lp", "lr"].includes(String(d.regime ?? "").toLowerCase()) ? String(d.regime).toLowerCase() : null
   );

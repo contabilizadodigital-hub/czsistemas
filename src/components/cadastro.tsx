@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { mascaraCep, mascaraTelefone, soDigitos, tipoDocumento } from "@/lib/formatos";
+import { avisoCep, avisoDocumento, formatarDocumento, mascaraCep, mascaraTelefone, soDigitos, tipoDocumento } from "@/lib/formatos";
 
 /** WhatsApp com máscara brasileira enquanto digita. */
 export function CampoTelefone({ name = "telefone", defaultValue, autoFocus, rotulo = "WhatsApp" }: {
@@ -17,15 +17,17 @@ export function CampoTelefone({ name = "telefone", defaultValue, autoFocus, rotu
   );
 }
 
-/** CPF/CNPJ com aviso na hora quando o número não confere. */
-export function CampoDocumento({ name = "documento", defaultValue }: { name?: string; defaultValue?: string | null }) {
-  const [v, setV] = useState(defaultValue ?? "");
-  const d = soDigitos(v);
-  const tipo = tipoDocumento(d);
-  const aviso = d.length === 0 ? null : tipo ? tipo.toUpperCase() + " válido" : d.length === 11 || d.length === 14 ? "número não confere" : "incompleto";
+/** CPF/CNPJ (aceita o CNPJ com letras) com o mesmo aviso de todas as telas. */
+export function CampoDocumento({ name = "documento", defaultValue, rotulo = "CPF/CNPJ", size = 18 }: {
+  name?: string; defaultValue?: string | null; rotulo?: string; size?: number;
+}) {
+  const [v, setV] = useState(defaultValue ? formatarDocumento(defaultValue) : "");
+  const tipo = tipoDocumento(v);
+  const aviso = tipo ? tipo.toUpperCase() + " válido" : avisoDocumento(v);
   return (
-    <label>CPF/CNPJ
-      <input name={name} value={v} onChange={(e) => setV(e.target.value)} inputMode="numeric" size={18} aria-invalid={!!d && !tipo} />
+    <label>{rotulo}
+      <input name={name} value={v} onChange={(e) => setV(e.target.value.toUpperCase())} size={size} maxLength={20}
+        autoCapitalize="characters" spellCheck={false} aria-invalid={!!v && !tipo} />
       {aviso && <span className={tipo ? "muted" : "neg"} style={{ fontSize: 13 }}>{aviso}</span>}
     </label>
   );
@@ -64,6 +66,7 @@ export function CamposEndereco({ inicial }: { inicial?: Endereco }) {
         <input name="cep" value={e.cep ?? ""} size={10} inputMode="numeric" placeholder="00000-000"
           onChange={(ev) => { const v = mascaraCep(ev.target.value); setE((x) => ({ ...x, cep: v })); buscar(v); }} />
         {busca && <span className="muted" style={{ fontSize: 13 }}>{busca}</span>}
+        {!busca && avisoCep(e.cep) && <span className="neg" style={{ fontSize: 13 }}>{avisoCep(e.cep)}</span>}
       </label>
       <label style={{ flex: 2, minWidth: 200 }}>Logradouro<input name="logradouro" value={e.logradouro ?? ""} onChange={set("logradouro")} /></label>
       <label>Número<input name="numero" value={e.numero ?? ""} onChange={set("numero")} size={6} /></label>

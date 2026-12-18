@@ -54,7 +54,7 @@ function zapFalsa() {
 }
 
 const base = (sis: number) => ({
-  nome: "Maria Souza Comércio", documento: "12.345.678/0001-90", email: "maria@exemplo.test", telefone: "(27) 99999-0000", regime: "simples",
+  nome: "Maria Souza Comércio", documento: "12.345.678/0001-95", email: "maria@exemplo.test", telefone: "(27) 99999-0000", regime: "simples",
   sistema_id: sis, plano: "Simples completo", valor_centavos: 45000, ciclo: "mensal" as const, dia_vencimento: 10, escopo: "Contabilidade e folha até 3 funcionários.",
   valida_ate: "2026-12-20",
 });
@@ -79,7 +79,7 @@ test("proposta: criar, link público sem dados internos, aceite único e vencime
   assert.equal(p.status, "aceita");
   assert.equal(p.aceite_nome, "Maria Souza");
   assert.equal(p.aceite_ip, "203.0.113.9");
-  assert.equal(p.documento, "12345678000190");
+  assert.equal(p.documento, "12345678000195");
   assert.equal(propostaPublica(db, token, "2026-12-05")!.situacao, "aceita");
 
   const b = criarProposta(db, { ...base(sis), valida_ate: "2026-12-01" }, "Ana");
@@ -117,7 +117,7 @@ test("ZapSign: token criptografado por ambiente, começa no sandbox, pedidos com
   aceitarProposta(db, token, "Maria Souza", null, "2026-12-05");
 
   const md = textoContrato(db, proposta(db, id)!);
-  assert.match(md, /Contratante:\*\* Maria Souza Comércio \(CNPJ 12345678000190\)/);
+  assert.match(md, /Contratante:\*\* Maria Souza Comércio \(CNPJ 12\.345\.678\/0001-95\)/);
   assert.match(md, /R\$\s?450,00 por mês/);
   assert.match(md, /## Condições\n\n1\. Prazo indeterminado\./);
 
@@ -187,8 +187,8 @@ test("ZapSign: cancelar com confirmação, erros da documentação, gerar outro 
 
 test("proposta vira cliente: cliente, assinatura, boas-vindas e obrigações num clique; reaproveita CPF/CNPJ", async () => {
   const { db, sis } = banco();
-  db.prepare(`INSERT INTO clientes (nome, documento) VALUES ('Já existe', '11122233344')`).run();
-  const cid0 = (db.prepare(`SELECT id FROM clientes WHERE documento = '11122233344'`).get() as { id: number }).id;
+  db.prepare(`INSERT INTO clientes (nome, documento) VALUES ('Já existe', '11122233396')`).run();
+  const cid0 = (db.prepare(`SELECT id FROM clientes WHERE documento = '11122233396'`).get() as { id: number }).id;
   db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, inicio) VALUES (?, ?, 'MEI', 15000, '2026-01-01')`).run(cid0, sis);
 
   // sem ZapSign: aceita já pode virar cliente
@@ -204,7 +204,7 @@ test("proposta vira cliente: cliente, assinatura, boas-vindas e obrigações num
   assert.equal(proposta(db, a.id)!.cliente_id, r.clienteId);
   assert.throws(() => converterProposta(db, a.id, { inicio: "2026-12-01", marcarObrigacoes: true }), /já foi criado/);
 
-  const b = criarProposta(db, { ...base(sis), documento: "111.222.333-44", nome: "Outro nome" }, "Ana");
+  const b = criarProposta(db, { ...base(sis), documento: "111.222.333-96", nome: "Outro nome" }, "Ana");
   aceitarProposta(db, b.token, "Fulano de Tal", null, "2026-12-05");
   const r2 = converterProposta(db, b.id, { inicio: "2026-12-01", marcarObrigacoes: false });
   assert.deepEqual(r2, { clienteId: cid0, novoCliente: false });
@@ -234,7 +234,7 @@ test("lead fechado no ZapFlow → proposta → cliente, sem redigitar; sai da li
   assert.deepEqual({ ...l }, { situacao: "cadastrado", cliente_id: r.clienteId, usuario_nome: "Ana" });
   assert.equal(propostasPorLead(db).size, 0);
   const c = db.prepare(`SELECT nome, documento, telefone, email FROM clientes WHERE id = ?`).get(r.clienteId) as Record<string, unknown>;
-  assert.deepEqual({ ...c }, { nome: "Maria Souza Comércio", documento: "12345678000190", telefone: "(27) 99999-0000", email: "maria@exemplo.test" });
+  assert.deepEqual({ ...c }, { nome: "Maria Souza Comércio", documento: "12345678000195", telefone: "(27) 99999-0000", email: "maria@exemplo.test" });
 });
 
 /** Simula o que o assinador do ITI devolve: o PDF original com uma atualização incremental que traz o dicionário de assinatura. */

@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { naArea, naAreaOuGeral } from "./financeiro.ts";
 import { avaliarRisco } from "./risco.ts";
 import { diferencaMeses, valorMensal } from "./util.ts";
+import { normalizarDocumento } from "./formatos.ts";
 
 /**
  * Indicações: quem indicou quem (cliente ou parceiro de fora), quanto cada indicador trouxe de honorário,
@@ -175,7 +176,7 @@ export function registrarPedidoIndicacao(db: DB, clienteId: number, usuario: str
   db.prepare(`INSERT INTO indicacoes_pedidos (cliente_id, usuario_nome) VALUES (?, ?)`).run(clienteId, usuario);
 }
 
-const primeiroNome = (nome: string, documento: string | null) => ((documento ?? "").replace(/\D/g, "").length === 11 ? nome.split(" ")[0] : nome);
+const primeiroNome = (nome: string, documento: string | null) => (normalizarDocumento(documento).length === 11 ? nome.split(" ")[0] : nome);
 
 export function mensagemAgradecimento(x: Pick<Indicador, "nome" | "documento" | "indicados">): string {
   const quem = x.indicados.length === 1 ? x.indicados[0] : "os clientes que você me indicou";
