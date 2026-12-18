@@ -4,7 +4,9 @@ import { iniciarOnboarding } from "@/lib/vendas";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { exigirPermissao } from "@/lib/auth";
+import { exigirLogin, exigirPermissao } from "@/lib/auth";
+import { abrirMes, textoResultado } from "@/lib/abrir-mes";
+import { auditar, pode } from "@/lib/usuarios";
 import { getDb } from "@/lib/db";
 import { gerarFaturasDoMes, lancarDespesasDoMes, type Sistema } from "@/lib/financeiro";
 import { novoSegredo, registrarEvento, sincronizar } from "@/lib/integracoes";
@@ -27,6 +29,21 @@ const int = (f: FormData, k: string) => (txt(f, k) === null ? null : Number(txt(
 async function ok(caminho: string, msg?: string) {
   revalidatePath("/", "layout");
   redirect(msg ? `${caminho}${caminho.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}` : caminho);
+}
+
+/* ---------------- Abrir o mês ---------------- */
+
+export async function abrirMesAcao(f: FormData) {
+  const u = await exigirLogin();
+  const partes = { financeiro: pode(u, "financeiro.editar"), obrigacoes: pode(u, "obrigacoes.editar") };
+  if (!partes.financeiro && !partes.obrigacoes) throw new Error("Sem permissão para esta ação.");
+  const mes = txt(f, "mes") ?? "";
+  if (!/^\d{4}-\d{2}$/.test(mes)) { await ok("/", "Erro: mês inválido."); return; }
+  const db = getDb();
+  const r = abrirMes(db, mes, partes, u.id);
+  auditar(db, "abrir_mes", { usuarioId: u.id, email: u.email,
+    detalhe: `${mes}: ${r.faturas} faturas, ${r.despesas} despesas, ${r.tarefas} tarefas, ${r.documentos} documentos` });
+  await ok("/", textoResultado(r));
 }
 
 /* ---------------- Faturamento ---------------- */
