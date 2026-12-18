@@ -194,3 +194,67 @@ export async function excluirGuiaAcao(f: FormData) {
   auditar(getDb(), "guias_descartadas", { usuarioId: u.id, email: u.email, detalhe: `guia ${num(f, "id")}` });
   voltar(destino(f), n ? "Guia excluída." : "Erro: guia não encontrada.");
 }
+
+/* ---------------- Governo (caixas postais, controle manual) ---------------- */
+
+const VOLTA_GOV = "/obrigacoes?aba=governo";
+const destinoGov = (f: FormData) => (txt(f, "voltar").startsWith("/obrigacoes?aba=governo") ? txt(f, "voltar") : VOLTA_GOV);
+
+export async function conferidoAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { ehOrgao, marcarConferido, ORGAOS } = await import("@/lib/governo");
+  const { hoje } = await import("@/lib/util");
+  const orgao = txt(f, "orgao");
+  if (!ehOrgao(orgao)) voltar(destinoGov(f), "Erro: órgão inválido.");
+  const ok = marcarConferido(getDb(), num(f, "cliente_id")!, orgao as keyof typeof ORGAOS, u.nome, hoje());
+  voltar(destinoGov(f), ok ? `${ORGAOS[orgao as keyof typeof ORGAOS]}: conferido hoje, nada novo.` : "Erro: essa caixa não está ligada para o cliente.");
+}
+
+export async function registrarMensagemAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { registrarMensagem, ehOrgao } = await import("@/lib/governo");
+  const { hoje } = await import("@/lib/util");
+  const arq = f.get("anexo");
+  const anexo = arq instanceof File && arq.size > 0 ? { nome: arq.name, dados: Buffer.from(await arq.arrayBuffer()) } : null;
+  const orgao = txt(f, "orgao");
+  let id = 0;
+  try {
+    if (!ehOrgao(orgao)) throw new Error("Escolha o órgão.");
+    id = registrarMensagem(getDb(), {
+      cliente_id: num(f, "cliente_id") ?? 0, orgao, assunto: txt(f, "assunto"), recebida_em: txt(f, "recebida_em") || hoje(),
+      prazo: txt(f, "prazo") || null, observacao: txt(f, "observacao") || null, anexo,
+    }, u.nome, hoje());
+  } catch (e) {
+    voltar(`${VOLTA_GOV}&nova=1`, `Erro: ${(e as Error).message}`);
+  }
+  auditar(getDb(), "governo_mensagem", { usuarioId: u.id, email: u.email, detalhe: `mensagem ${id} (${orgao})` });
+  voltar(VOLTA_GOV, txt(f, "prazo") ? "Mensagem registrada. O prazo vai aparecer no Meu dia." : "Mensagem registrada.");
+}
+
+export async function mensagemStatusAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { excluirMensagem, reabrirMensagem, resolverMensagem } = await import("@/lib/governo");
+  const id = num(f, "id")!;
+  const db = getDb();
+  const acao = txt(f, "acao");
+  if (acao === "excluir") {
+    excluirMensagem(db, id);
+    auditar(db, "governo_mensagem_excluida", { usuarioId: u.id, email: u.email, detalhe: `mensagem ${id}` });
+    voltar(destinoGov(f), "Mensagem excluída.");
+  }
+  if (acao === "reabrir") { reabrirMensagem(db, id); voltar(destinoGov(f), "Mensagem reaberta."); }
+  resolverMensagem(db, id, u.nome);
+  voltar(destinoGov(f), "Mensagem marcada como resolvida.");
+}
+
+export async function salvarCaixasAcao(f: FormData) {
+  await exigirPermissao("obrigacoes.editar");
+  const { definirCaixas } = await import("@/lib/governo");
+  const { gravarConfig } = await import("@/lib/config");
+  const db = getDb();
+  const freq = (k: string) => { const n = Math.round(Number(txt(f, `freq_${k}`))); return n >= 1 && n <= 90 ? n : 7; };
+  gravarConfig(db, "governo_frequencia", { ecac: freq("ecac"), dte_es: freq("dte_es"), prefeitura: freq("prefeitura") });
+  const ids = f.getAll("clientes").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  definirCaixas(db, ids, f.getAll("caixa").map(String));
+  voltar(VOLTA_GOV, "Caixas postais salvas.");
+}
