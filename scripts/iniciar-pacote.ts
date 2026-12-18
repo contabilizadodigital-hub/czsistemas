@@ -9,6 +9,8 @@
  *   dados\                        tudo que é seu: config.env, central.db, zapflow\ (WhatsApp, CRM), logs\
  *
  * Atualizar = trocar as pastas node\ e app\ (e o .exe). A pasta dados\ nunca é tocada pela atualização.
+ * Pela tela (Configurações › Diagnóstico): a atualização fica preparada em dados\atualizacao\ e é aplicada aqui,
+ * ao abrir; a versão nova abre "em teste" e, se falhar, volta a anterior com o banco de antes (src/lib/atualizacao.ts).
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
@@ -17,6 +19,8 @@ import http from "node:http";
 import path from "node:path";
 import { abrirBanco } from "../src/lib/db.ts";
 import { aplicarRestauracaoPendente } from "../src/lib/backup.ts";
+import { conferirBanco, marcarTeste, supervisionarAtualizacao } from "../src/lib/atualizacao.ts";
+import { listarMigracoes } from "../src/lib/migracoes.ts";
 
 const raiz = path.resolve(path.dirname(process.argv[1]), "..");
 const app = path.join(raiz, "app");
@@ -117,8 +121,34 @@ async function principal() {
     Object.assign(cfg, lerConfig());
   }
 
-  // Liga o ZapFlow na Central (API, endereço e login unificado)
-  const db = abrirBanco(databasePath);
+  // Atualização preparada pela tela: troca o programa, abre a versão nova em teste e, se falhar, volta a anterior.
+  const emTeste = process.env.ESCRITORIO_ATUALIZACAO_TESTE || "";
+  if (!emTeste) {
+    const nodeNovo = path.join(raiz, "node", process.platform === "win32" ? "node.exe" : "node");
+    const s = await supervisionarAtualizacao({
+      raiz, base: dados, escrever,
+      iniciarNovo: (marcador) => spawn(fs.existsSync(nodeNovo) ? nodeNovo : process.execPath, ["--no-warnings", path.join(app, "iniciar.cjs")], {
+        cwd: raiz, stdio: "inherit", detached: process.platform !== "win32",
+        env: { ...process.env, ESCRITORIO_ATUALIZACAO_TESTE: marcador } as NodeJS.ProcessEnv,
+      }),
+    });
+    if (s.estado === "ok") {
+      // a versão nova segue aberta nesta janela; esta (a anterior) só espera ela fechar
+      const fechar = () => { try { s.filho.kill(); } catch { /* já fechou */ } };
+      process.on("SIGINT", fechar);
+      process.on("SIGTERM", fechar);
+      s.filho.on("exit", (c) => process.exit(c ?? 0));
+      return;
+    }
+    if (s.estado === "voltou") Object.assign(cfg, lerConfig());
+  }
+
+  // Liga o ZapFlow na Central (API, endereço e login unificado). Abrir o banco aplica as migrações.
+  let db;
+  try { db = abrirBanco(databasePath); } catch (e) {
+    if (emTeste) marcarTeste(emTeste, false, `migração falhou: ${(e as Error).message}`);
+    throw e;
+  }
   db.prepare(`UPDATE sistemas SET api_url = ?, api_token = ?, app_url = COALESCE(NULLIF(app_url, ''), ?), sso = 1 WHERE slug = 'zapflow'`)
     .run(`http://127.0.0.1:${portaZap}/api`, cfg.ZAPFLOW_TOKEN, urlZap);
   db.close();
@@ -164,6 +194,26 @@ async function principal() {
   });
 
   for (let i = 0; i < 60 && !(await responde(`http://127.0.0.1:${portaCentral}/login`)); i++) await new Promise((r) => setTimeout(r, 500));
+  if (emTeste) {
+    // versão nova em teste: confere antes de dizer ao iniciador anterior que deu certo
+    let problema: string | null = null;
+    if (!(await responde(`http://127.0.0.1:${portaCentral}/login`))) problema = "a Central não respondeu";
+    else {
+      for (let i = 0; i < 40 && !(await responde(`http://127.0.0.1:${portaZap}/`)); i++) await new Promise((r) => setTimeout(r, 500));
+      if (!(await responde(`http://127.0.0.1:${portaZap}/`))) problema = "o ZapFlow não respondeu";
+    }
+    if (!problema) {
+      const d = abrirBanco(databasePath);
+      try { problema = conferirBanco(d, listarMigracoes(d)); } finally { d.close(); }
+    }
+    if (problema) {
+      escrever(`Conferência da versão nova: ${problema}.`);
+      marcarTeste(emTeste, false, problema);
+      encerrar(3);
+      return;
+    }
+    marcarTeste(emTeste, true);
+  }
   escrever("");
   escrever("  ==================================================");
   escrever(`   Central do Escritório: ${urlCentral}`);
