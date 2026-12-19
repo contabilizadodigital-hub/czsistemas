@@ -75,6 +75,12 @@ export function listaVencimentos(db: DB, hojeISO: string, o: { tipo?: TipoVencim
   if (inter) add({ chave: "inter-cert", id: null, tipo: "certificado", cliente_id: null, cliente: null, descricao: "Certificado da integração do Banco Inter", orgao: "Banco Inter",
     vence_em: inter.slice(0, 10), origem: "automatico", href: "/configuracoes#inter", observacao: null });
 
+  // certificado A1 que o cliente deu à Central (NF-e na SEFAZ)
+  let certs: { cliente_id: number; cliente: string; valido_ate: string }[] = [];
+  try { certs = db.prepare(`SELECT cc.cliente_id, c.nome AS cliente, cc.valido_ate FROM clientes_certificados cc JOIN clientes c ON c.id = cc.cliente_id WHERE c.ativo = 1`).all() as typeof certs; } catch { /* antes da migração 020 */ }
+  for (const r of certs) add({ chave: `cc${r.cliente_id}`, id: null, tipo: "certificado", cliente_id: r.cliente_id, cliente: r.cliente, descricao: "Certificado A1 do cliente (guardado na Central)",
+    orgao: null, vence_em: r.valido_ate.slice(0, 10), origem: "automatico", href: `/clientes?id=${r.cliente_id}#certificado`, observacao: null });
+
   // reajustes: quando a assinatura completa 12 meses no mesmo valor
   for (const l of listaReajustes(db, hojeISO, o.indicePct ?? 0)) {
     if (l.situacao === "adiado") continue;
