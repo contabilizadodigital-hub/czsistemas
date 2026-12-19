@@ -275,3 +275,13 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Portal: o site mandar `arquivo.recebido` (docs/INTEGRACAO.md §6) → entra na fila sem clicar em Buscar.
 - [ ] Cz: `GET /api/v1/cz/pendentes` com a chave da API traz o extrato confirmado. `POST /api/v1/cz/recebidos` → ele não volta mais.
 - [ ] **Descartar marcados** apaga o arquivo da fila.
+
+## 20. NF-e dos clientes pela SEFAZ (certificado A1 do cliente)
+
+- [ ] Ficha do cliente › Certificado A1 e NF-e › enviar o .pfx e a senha do cliente → "vale até …". Certificado de outra empresa → recusado.
+- [ ] Obrigações › Vencimentos › Ver todos → aparece "Certificado A1 do cliente".
+- [ ] Em homologação: **Buscar NF-e na SEFAZ** → anotar o cStat (137 = nada; 138 = achou). Erro de TLS ou de SOAPAction → anotar a mensagem e me mandar.
+- [ ] Clicar de novo logo em seguida → "a SEFAZ pede para esperar até …" (nenhuma consulta é feita).
+- [ ] Configurações › Fiscal › NF-e dos clientes › marcar a confirmação › **Ligar Produção**. Buscar → as notas do cliente aparecem em Documentos › Arquivos recebidos e o item de notas do mês fica recebido.
+- [ ] Cz: `GET /api/v1/cz/pendentes` traz `notas`. `POST /api/v1/cz/recebidos` com `{ "notas": [ids] }` → não voltam mais.
+- [ ] ⋯ › Remover certificado → some de Vencimentos e a busca deixa de incluir o cliente.

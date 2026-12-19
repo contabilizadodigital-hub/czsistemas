@@ -21,4 +21,4 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | pendente |
 
 ## Next Step
-Item 8: C3 parte 2 (NF-e DistDFe com o A1 do cliente; NFS-e ADN aguarda o texto do Swagger), depois C4, C5.
+Item 9: C4 (Portal com guias e andamento, pelo site), depois C5 (autoatendimento no ZapFlow, modo sugestão). NFS-e ADN aguarda o texto do Swagger.

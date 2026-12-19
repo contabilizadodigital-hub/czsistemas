@@ -53,3 +53,6 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 - C3: anexos recebidos pela API oficial da Meta ainda não são guardados (só pela conexão Baileys/QR). Sugestão de cliente pelos
   8 últimos dígitos do telefone; se bater com mais de um cliente, pede para escolher. NFS-e ADN: o manual só traz GET /DFe/{NSU}; o
   Swagger exige certificado cliente, então não deu para ler os campos. Fica parado até chegar o texto.
+- NF-e DistDFe: URL de homologação confirmada na página oficial (hom.nfe.fazenda.gov.br, Relação de Serviços Web, AN). SOAPAction
+  não aparece na NT: usado namespace + operação (padrão .asmx); conferir na homologação §20. Sem manifestação do destinatário as notas
+  recebidas vêm só como resumo (resNFe); manifestar é ação do cliente e não foi feita. Notas de homologação não vão para o Cz.
