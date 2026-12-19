@@ -61,6 +61,10 @@ export async function enviarMensagemZapflow(d: {
   if (r.ok) {
     const como = arquivo ? `enviado pelo ZapFlow com ${arquivo.nome}` : "enviado pelo ZapFlow";
     if (origem === "cobranca" && d.faturaId && pode(u, "financeiro.editar")) registrarContato(db, Number(d.faturaId), u, "whatsapp", como);
+    if (d.anexo?.tipo === "guia") {
+      const { registrarEnvioGuia } = await import("@/lib/fechamento");
+      try { registrarEnvioGuia(db, Number(d.anexo.id), "zapflow", u.nome); } catch { /* guia apagada no meio do caminho: o envio já foi feito */ }
+    }
     auditar(db, "mensagem_zapflow", { usuarioId: u.id, email: u.email, detalhe: `${origem}${d.clienteId ? ` · cliente ${Number(d.clienteId)}` : ""}${arquivo ? ` · ${arquivo.nome}` : ""}` });
   }
   return r;
