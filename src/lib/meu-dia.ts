@@ -84,6 +84,12 @@ export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
     itens.push({ grupo: "Obrigações", chave: "avisos-guias", href: "/obrigacoes?aba=guias", nome: "Avisar vencimento de guias",
       motivo: `${avisos} guia(s) vencem em até 3 dias e o cliente ainda não foi avisado`, valor: `${avisos}`, impacto: 0, urgencia: 2, acao: "Avisar" });
   }
+  let pedidos = 0;
+  try { pedidos = (db.prepare(`SELECT COUNT(*) AS n FROM pedidos_whatsapp WHERE status = 'sugerido'`).get() as { n: number }).n; } catch { /* antes da migração 022 */ }
+  if (pedidos) {
+    itens.push({ grupo: "WhatsApp", chave: "pedidos-whatsapp", href: "/relacionamento/pedidos", nome: "Pedidos do WhatsApp",
+      motivo: `${pedidos} pedido(s) com resposta sugerida para você conferir e enviar`, valor: `${pedidos}`, impacto: 0, urgencia: 1, acao: "Responder" });
+  }
   // backup: mais de 2 dias sem backup, a última tentativa falhou, ou o automático está desligado
   const bk = situacaoBackup(db);
   if (bk.alerta) {

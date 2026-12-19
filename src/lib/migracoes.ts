@@ -559,6 +559,27 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS cz_resumos`, `DROP TABLE IF EXISTS empresa_documentos`, `DROP TABLE IF EXISTS guias_portal`, `DROP TABLE IF EXISTS portal_clientes`],
   },
+  {
+    id: "022-pedidos-whatsapp",
+    descricao: "Autoatendimento em modo sugestão: pedidos padrão que chegam pelo WhatsApp (ZapFlow) e a resposta sugerida, que você aprova",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS pedidos_whatsapp (
+        id INTEGER PRIMARY KEY,
+        externo_id TEXT NOT NULL UNIQUE,
+        cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+        contato_nome TEXT,
+        telefone TEXT,
+        documento TEXT,
+        texto TEXT NOT NULL,
+        intencao TEXT NOT NULL CHECK (intencao IN ('boleto','guia','documentos','certidao','informe')),
+        status TEXT NOT NULL DEFAULT 'sugerido' CHECK (status IN ('sugerido','enviado','descartado')),
+        recebido_em TEXT NOT NULL,
+        resolvido_em TEXT,
+        resolvido_por TEXT)`,
+      `CREATE INDEX IF NOT EXISTS idx_pedidos_whatsapp_status ON pedidos_whatsapp(status)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS pedidos_whatsapp`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
