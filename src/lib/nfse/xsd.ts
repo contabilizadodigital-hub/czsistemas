@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Ambiente } from "./tipos.ts";
+import { versaoDo, type Ambiente } from "./tipos.ts";
 
 /**
  * Validação contra os esquemas XSD oficiais (pasta nfse-xsd/, copiados do portal da NFS-e sem alteração).
@@ -33,9 +33,10 @@ export function ajustarPadroes(xsd: string): string {
 
 export type ResultadoXsd = { valido: boolean; erros: string[] };
 
-/** raiz: "DPS_v1.01.xsd" para a DPS, "pedRegEvento_v1.01.xsd" para o pedido de evento. */
-export async function validarXsd(xml: string, amb: Ambiente, raiz = "DPS_v1.01.xsd"): Promise<ResultadoXsd> {
+/** raiz: "DPS" ou "pedRegEvento"; o arquivo é o da versão do ambiente (ex.: DPS_v1.02.xsd na produção restrita). */
+export async function validarXsd(xml: string, amb: Ambiente, base: "DPS" | "pedRegEvento" = "DPS"): Promise<ResultadoXsd> {
   const { validateXML } = await import("xmllint-wasm");
+  const raiz = `${base}_v${versaoDo(amb)}.xsd`;
   const todos = arquivos(amb);
   const principal = todos.find((a) => a.fileName === raiz);
   if (!principal) throw new Error(`Esquema ${raiz} não encontrado em ${pastaXsd(amb)}`);

@@ -103,7 +103,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
         <div className="linha">
           <label>Código de tributação nacional<input name="c_trib_nac" defaultValue={c.c_trib_nac} inputMode="numeric" maxLength={6} placeholder="6 dígitos" style={{ width: 140 }} /></label>
           <label>Código municipal (opcional)<input name="c_trib_mun" defaultValue={c.c_trib_mun} inputMode="numeric" maxLength={3} style={{ width: 110 }} /></label>
-          <label>NBS (opcional)<input name="c_nbs" defaultValue={c.c_nbs} inputMode="numeric" maxLength={9} style={{ width: 130 }} /></label>
+          <label>{rtc ? "NBS (obrigatório com IBS/CBS)" : "NBS (opcional)"}<input name="c_nbs" defaultValue={c.c_nbs} inputMode="numeric" maxLength={9} style={{ width: 130 }} /></label>
           <label>Alíquota do ISS (%)<input name="aliquota_iss" defaultValue={c.aliquota_iss} inputMode="decimal" placeholder="vazio = não informar" style={{ width: 150 }} /></label>
           <label>Retenção do ISS
             <select name="tp_ret_issqn" defaultValue={c.tp_ret_issqn}>
@@ -130,7 +130,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
             </select>
           </label>
         </div>
-        <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>Os códigos vêm da tabela oficial “CST e cClassTrib”. Confira com a sua contabilidade.</p>
+        <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>Os códigos vêm da tabela oficial “CST e cClassTrib” (Portal da NFS-e / calculadora em consumo.tributos.gov.br). O cClassTrib começa pelo CST. Sem tributação de IBS/CBS (CST 400, 410 ou 820), deixe o cIndOp vazio. Desde 01/10/2026 o grupo é obrigatório no leiaute 1.02.</p>
 
         <h3 style={{ margin: "20px 0 8px" }}>Emissão</h3>
         <div className="linha">

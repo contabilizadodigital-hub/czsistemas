@@ -28,7 +28,7 @@ const cert = pfxDeTeste(CNPJ_ESC, "senha-do-pfx");
 
 const FISCAL: ConfigFiscal = {
   ...FISCAL_PADRAO, cnpj: CNPJ_ESC, razao_social: "Escritório Teste Ltda", municipio_ibge: "3205309", municipio_nome: "Vitória", uf: "ES",
-  op_simples: "3", reg_ap_trib_sn: "1", c_trib_nac: "171901", p_tot_trib_sn: "6,00", ibscbs_cst: "000", ibscbs_cclass: "000001",
+  op_simples: "3", reg_ap_trib_sn: "1", c_trib_nac: "171901", c_nbs: "113032100", p_tot_trib_sn: "6,00", ibscbs_cst: "000", ibscbs_cclass: "000001",
   ibscbs_cindop: "030101", ibscbs_indfinal: "0", ambiente: "2", serie: "1",
 };
 
@@ -118,15 +118,28 @@ test("NFS-e: conferência de dados aponta o que falta em português", () => {
   assert.match(e, /endereço completo do cliente/);
   const x = dadosBase("rtc"); x.tomador = { ...x.tomador, documento: "12345678900" };
   assert.match(conferirDados(x).join(), /CPF\/CNPJ válido/);
+  // Anexo I v1.02: cClassTrib começa pelo CST (E0959) e NBS obrigatório com IBS/CBS (E0322)
+  const y = dadosBase("rtc"); y.prestador = { ...FISCAL, ibscbs_cclass: "200001", c_nbs: "" };
+  const ey = conferirDados(y).join(" | ");
+  assert.match(ey, /comece pelo CST/);
+  assert.match(ey, /código NBS/);
+  // versão do leiaute: 1.02 na produção restrita, 1.01 na produção
+  assert.match(montarDps(dadosBase("rtc")).xml, /versao="1\.02"/);
+  assert.match(montarDps(dadosBase("atual")).xml, /versao="1\.01"/);
 });
 
 test("NFS-e: pedido de cancelamento passa no XSD e é assinado", async () => {
   const p = montarPedidoCancelamento({ ambiente: "2", chaveAcesso: CHAVE, cnpjAutor: CNPJ_ESC, motivo: "1", descricao: "Valor emitido errado na nota", quando: new Date(), verAplic: "t" });
   assert.equal(p.id.length, 59);
-  assert.equal((await validarXsd(p.xml, "2", "pedRegEvento_v1.01.xsd")).valido, true);
+  assert.equal((await validarXsd(p.xml, "2", "pedRegEvento")).valido, true);
   const ass = assinarXml(p.xml, "infPedReg", cert.chavePem, cert.certPem);
   assert.ok(assinaturaValida(ass, cert.certPem));
-  assert.equal((await validarXsd(ass, "2", "pedRegEvento_v1.01.xsd")).valido, true);
+  assert.equal((await validarXsd(ass, "2", "pedRegEvento")).valido, true);
+  // NT 009 item 2.17: a chave da 1.02 tem série da DPS + 4 caracteres alfanuméricos
+  const nova = `${CHAVE.slice(0, 40)}00001A9Z1${CHAVE.slice(-1)}`;
+  const q = montarPedidoCancelamento({ ambiente: "2", chaveAcesso: nova, cnpjAutor: CNPJ_ESC, motivo: "1", descricao: "Valor emitido errado na nota", quando: new Date(), verAplic: "t" });
+  assert.match(q.xml, /versao="1\.02"/);
+  assert.equal((await validarXsd(q.xml, "2", "pedRegEvento")).valido, true);
 });
 
 test("NFS-e: certificado fica cifrado, sem senha em claro, e mostra validade", () => {

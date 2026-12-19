@@ -1,5 +1,5 @@
 import { normalizarDocumento, soDigitos, tipoDocumento } from "../formatos.ts";
-import type { DadosDps } from "./tipos.ts";
+import { VERSAO_LEIAUTE, type DadosDps } from "./tipos.ts";
 
 /**
  * Montagem do XML da DPS (Declaração de Prestação de Serviço), conforme o Anexo I e os esquemas XSD oficiais.
@@ -8,7 +8,6 @@ import type { DadosDps } from "./tipos.ts";
  */
 
 export const NS = "http://www.sped.fazenda.gov.br/nfse";
-export const VERSAO = "1.01";
 
 export const esc = (s: unknown) => String(s ?? "")
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -48,8 +47,11 @@ export function conferirDados(d: DadosDps): string[] {
   if (tipoDocumento(p.cnpj) !== "cnpj") e.push("CNPJ do escritório (Configurações › Fiscal)");
   if (!/^\d{7}$/.test(soDigitos(p.municipio_ibge))) e.push("código IBGE do município do escritório (Configurações › Fiscal)");
   if (!/^\d{6}$/.test(soDigitos(p.c_trib_nac))) e.push("código de tributação nacional do serviço (Configurações › Fiscal)");
-  if (d.leiaute === "rtc" && (!/^\d{3}$/.test(p.ibscbs_cst) || !/^\d{6}$/.test(p.ibscbs_cclass)))
-    e.push("CST e cClassTrib do IBS/CBS (Configurações › Fiscal)");
+  if (d.leiaute === "rtc") {
+    if (!/^\d{3}$/.test(p.ibscbs_cst) || !/^\d{6}$/.test(p.ibscbs_cclass)) e.push("CST e cClassTrib do IBS/CBS (Configurações › Fiscal)");
+    else if (!p.ibscbs_cclass.startsWith(p.ibscbs_cst)) e.push("cClassTrib que comece pelo CST (Configurações › Fiscal)"); // E0959
+    if (!soDigitos(p.c_nbs)) e.push("código NBS do serviço, obrigatório com IBS/CBS (Configurações › Fiscal)"); // E0322
+  }
   if (p.op_simples === "3" && pct(p.p_tot_trib_sn) === null) e.push("percentual aproximado dos tributos do Simples (Configurações › Fiscal)");
   if (!tipoDocumento(t.documento)) e.push("CPF/CNPJ válido do cliente");
   if (tipoDocumento(t.documento) === "cnpj" && (!t.cep || !t.logradouro || !t.numero || !t.bairro || !t.municipio_ibge))
@@ -78,9 +80,11 @@ export function montarDps(d: DadosDps): { xml: string; id: string } {
       `${tag("xLgr", t.logradouro!.slice(0, 255))}${tag("nro", t.numero!.slice(0, 60))}${tag("xCpl", t.complemento?.slice(0, 156))}${tag("xBairro", t.bairro!.slice(0, 60))}</end>` : "") +
     `${fone.length >= 6 && fone.length <= 20 ? tag("fone", fone) : ""}${tag("email", t.email?.slice(0, 80))}</toma>`;
 
+  const desc = d.descricao.trim().slice(0, 2000);
   const serv = `<serv><locPrest>${tag("cLocPrestacao", soDigitos(p.municipio_ibge))}</locPrest>` +
-    `<cServ>${tag("cTribNac", soDigitos(p.c_trib_nac))}${tag("cTribMun", soDigitos(p.c_trib_mun))}${tag("cNBS", soDigitos(p.c_nbs))}` +
-    `${tag("xDescServ", d.descricao.trim().slice(0, 2000))}</cServ></serv>`;
+    // ordem do XSD: no 1.01 o cNBS vem depois da descrição; no 1.02 (NT 009), antes
+    `<cServ>${tag("cTribNac", soDigitos(p.c_trib_nac))}${tag("cTribMun", soDigitos(p.c_trib_mun))}` +
+    (rtc ? `${tag("cNBS", soDigitos(p.c_nbs))}${tag("xDescServ", desc)}` : `${tag("xDescServ", desc)}${tag("cNBS", soDigitos(p.c_nbs))}`) + `</cServ></serv>`;
 
   const aliq = pct(p.aliquota_iss);
   const totSN = p.op_simples === "3" ? pct(p.p_tot_trib_sn) : null;
@@ -95,7 +99,7 @@ export function montarDps(d: DadosDps): { xml: string; id: string } {
     `<valores><trib>${tag("CST", p.ibscbs_cst)}${tag("cClassTrib", p.ibscbs_cclass)}</trib></valores></IBSCBS>` : "";
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>` +
-    `<DPS xmlns="${NS}" versao="${VERSAO}"><infDPS Id="${id}">` +
+    `<DPS xmlns="${NS}" versao="${VERSAO_LEIAUTE[d.leiaute]}"><infDPS Id="${id}">` +
     tag("tpAmb", d.ambiente) + tag("dhEmi", dataHoraBrasilia(d.emissao)) + tag("verAplic", d.verAplic.slice(0, 20)) +
     tag("serie", soDigitos(d.serie).replace(/^0+(?=\d)/, "")) + tag("nDPS", String(d.numero)) + tag("dCompet", d.competencia) +
     tag("tpEmit", "1") + (rtc ? tag("finNFSe", "0") : "") + tag("cLocEmi", soDigitos(p.municipio_ibge)) +

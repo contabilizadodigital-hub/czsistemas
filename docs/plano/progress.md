@@ -62,3 +62,6 @@
   só leitura); Relacionamento › Pedidos do WhatsApp mostra a resposta sugerida (faturas/Inter, guias, checklist, certidões válidas,
   link do Portal), editável, enviada só depois da confirmação; Descartar; trocar cliente; item no Meu dia. Migração 022 reversível.
   176 testes, build, E2E com ZapFlow falso, capturas PC/celular.
+- Item 9 (revisão NFS-e + IBS/CBS) feito: produção restrita passou ao leiaute 1.02 (XSD oficial de 08/12/2026, NT 009 v1.02);
+  versão da DPS/evento por ambiente; cNBS na ordem certa em cada leiaute (no 1.01 vinha fora de ordem: erro que já existia);
+  conferência de cClassTrib começando pelo CST (E0959) e NBS obrigatório com IBS/CBS (E0322); chave nova com letras aceita.
