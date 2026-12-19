@@ -285,3 +285,15 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Configurações › Fiscal › NF-e dos clientes › marcar a confirmação › **Ligar Produção**. Buscar → as notas do cliente aparecem em Documentos › Arquivos recebidos e o item de notas do mês fica recebido.
 - [ ] Cz: `GET /api/v1/cz/pendentes` traz `notas`. `POST /api/v1/cz/recebidos` com `{ "notas": [ids] }` → não voltam mais.
 - [ ] ⋯ › Remover certificado → some de Vencimentos e a busca deixa de incluir o cliente.
+
+## 21. Portal do cliente pelo site
+
+- [ ] Enviar ao site os 3 arquivos atualizados (`api/central-links.php`, `api/central-links-api.php`, `api/link.php`). Integrações › Conectar site › testar.
+- [ ] Ficha de um cliente de teste › Portal do cliente › **Publicar Portal** › Copiar link. Abrir no celular: "O que fazer" mostra os documentos que faltam.
+- [ ] Obrigações › Guias › marcar uma guia confirmada › **Publicar marcadas no Portal**. No celular: Pix copia e cola, código de barras e PDF abrem. Copiar Pix e conferir no app do banco (sem pagar).
+- [ ] ⋯ › **Marcar como paga** → no Portal a guia aparece "Paga" e sai de "O que fazer".
+- [ ] Adicionar o cartão CNPJ em Documentos da empresa e publicar de novo → aparece em Documentos, com as certidões salvas.
+- [ ] Cz manda `resumo.mes` de dois meses → aba "Resumo do mês" com a comparação.
+- [ ] No Portal, Enviar documentos (um OFX ou PDF) → na Central, Documentos › Arquivos recebidos › **Buscar no Portal** → entra para conferir já com o cliente.
+- [ ] Guia vencendo em até 3 dias → Obrigações › Guias › Avisar vencimento → conferir a mensagem → **Enviar avisos marcados** (ZapFlow). Meu dia deixa de mostrar o item.
+- [ ] ⋯ › Trocar link → o link antigo mostra "Link não encontrado". ⋯ › Tirar do ar → o link novo também.
