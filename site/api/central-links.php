@@ -14,6 +14,46 @@ function cl_tabelas($db, $MY) {
     $id = $MY ? 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $db->exec("CREATE TABLE IF NOT EXISTS central_respostas (id $id, token VARCHAR(64) NOT NULL, tipo VARCHAR(20) NOT NULL,
         dados $txt NOT NULL, arquivo $txt NULL, ip VARCHAR(45) NULL, criado INT NOT NULL)$cs");
+    // Portal do cliente: os PDFs da página (guias, documentos da empresa, certidões), em base64
+    $db->exec("CREATE TABLE IF NOT EXISTS central_arquivos (token VARCHAR(64) NOT NULL, chave VARCHAR(20) NOT NULL, nome VARCHAR(150) NOT NULL,
+        mime VARCHAR(60) NOT NULL, conteudo $txt NOT NULL, PRIMARY KEY (token, chave))$cs");
+}
+
+const CL_MAX_ENVIO = 5242880; // 5 MB por arquivo que o cliente envia pelo Portal
+/** Tipos que o cliente pode enviar pelo Portal (mesmos da fila "Arquivos recebidos" da Central). */
+const CL_TIPOS_ENVIO = ['pdf' => 'application/pdf', 'xml' => 'application/xml', 'ofx' => 'application/x-ofx', 'csv' => 'text/csv', 'txt' => 'text/plain',
+    'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xls' => 'application/vnd.ms-excel', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png'];
+
+/** Confere o conteúdo pelo começo do arquivo (não confia só na extensão). Devolve o mime ou null. */
+function cl_tipo_envio($nome, $bin) {
+    $ext = strtolower(pathinfo((string)$nome, PATHINFO_EXTENSION));
+    if (!isset(CL_TIPOS_ENVIO[$ext]) || $bin === '') return null;
+    $ini = substr($bin, 0, 8);
+    if ($ext === 'pdf') return substr($ini, 0, 5) === '%PDF-' ? CL_TIPOS_ENVIO[$ext] : null;
+    if ($ext === 'jpg' || $ext === 'jpeg') return substr($ini, 0, 2) === "\xFF\xD8" ? 'image/jpeg' : null;
+    if ($ext === 'png') return substr($ini, 0, 4) === "\x89PNG" ? 'image/png' : null;
+    if ($ext === 'xlsx') return substr($ini, 0, 2) === 'PK' ? CL_TIPOS_ENVIO[$ext] : null;
+    if ($ext === 'xls') return substr($ini, 0, 4) === "\xD0\xCF\x11\xE0" ? CL_TIPOS_ENVIO[$ext] : null;
+    return strpos(substr($bin, 0, 4096), "\0") === false ? CL_TIPOS_ENVIO[$ext] : null; // xml, ofx, csv, txt: texto
+}
+
+/** Troca todos os arquivos da página pelos que a Central mandou. */
+function cl_gravar_arquivos($db, $token, array $lista) {
+    $db->prepare("DELETE FROM central_arquivos WHERE token = ?")->execute([$token]);
+    $st = $db->prepare("INSERT INTO central_arquivos (token, chave, nome, mime, conteudo) VALUES (?, ?, ?, ?, ?)");
+    foreach ($lista as $a) {
+        $chave = (string)($a['chave'] ?? '');
+        $b64 = (string)($a['base64'] ?? '');
+        if (!preg_match('/^[a-z][0-9]{1,15}$/', $chave) || $b64 === '' || strlen($b64) > CL_MAX_PDF * 1.4) continue;
+        $mime = in_array($a['mime'] ?? '', ['application/pdf', 'image/jpeg', 'image/png'], true) ? $a['mime'] : 'application/pdf';
+        $st->execute([$token, $chave, mb_substr((string)($a['nome'] ?? 'arquivo'), 0, 150), $mime, $b64]);
+    }
+}
+
+function cl_arquivo($db, $token, $chave) {
+    $st = $db->prepare("SELECT nome, mime, conteudo FROM central_arquivos WHERE token = ? AND chave = ?");
+    $st->execute([$token, (string)$chave]);
+    return $st->fetch() ?: null;
 }
 
 function cl_token_ok($t) { return is_string($t) && preg_match('/^[A-Za-z0-9_-]{20,64}$/', $t) === 1; }
