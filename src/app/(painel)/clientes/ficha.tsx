@@ -27,6 +27,10 @@ import { formatarDocumento } from "@/lib/formatos";
 import { BotaoConfirmar } from "@/components/acoes";
 import { estadoDist, infoCertificadoCliente, notasDoMes } from "@/lib/nfe-distribuicao";
 import { apagarCertificadoCliente, buscarNfeAcao, enviarCertificadoCliente } from "../acoes-fiscal";
+import { Copiar } from "@/components/cobranca";
+import { siteConectado } from "@/lib/links-publicos";
+import { docsEmpresa, portalDoCliente, TIPOS_DOC_EMPRESA } from "@/lib/portal-cliente";
+import { docEmpresaAcao, publicarPortalAcao, removerDocEmpresaAcao, tirarPortalAcao, trocarLinkPortalAcao } from "../acoes-portal";
 
 const ENTREGA: Record<string, string> = { enviando: "enviando", sent: "enviada", delivered: "entregue", read: "lida", played: "ouvida", failed: "falhou" };
 
@@ -295,6 +299,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
           </details>
 
           {editarCert && <CertificadoCliente id={c.id} />}
+          {editarCad && <PortalCliente id={c.id} />}
         </div>
       </div>
 
@@ -462,6 +467,53 @@ function CertificadoCliente({ id }: { id: number }) {
         <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Com o A1 do cliente, a Central baixa as NF-e dele na SEFAZ (gratuito), quando você clicar. Fica guardado criptografado e a validade aparece em Vencimentos. Sem certificado, o cliente continua mandando as notas.</p>
         {formulario}
       </>)}
+    </details>
+  );
+}
+
+/** Portal do cliente pelo site (só aparece com o site conectado). Publicar é sempre no clique. */
+function PortalCliente({ id }: { id: number }) {
+  const db = getDb();
+  const site = siteConectado(db);
+  if (!site) return null;
+  const p = portalDoCliente(db, id);
+  const docs = docsEmpresa(db, id);
+  const link = p?.publicado_em ? `${site.site}/api/link.php?t=${p.token}` : null;
+  return (
+    <details className="card" id="portal" open={p ? true : undefined} style={{ scrollMarginTop: 16 }}>
+      <summary><h2 style={{ display: "inline" }}>Portal do cliente</h2>
+        {link ? <span className="tag ok" style={{ marginLeft: 8 }}>publicado {dataBR(p!.publicado_em!.slice(0, 10))}</span> : <span className="muted" style={{ marginLeft: 8, fontSize: 13 }}>não publicado</span>}</summary>
+      <div className="barra" style={{ marginTop: 10 }}>
+        <span className="muted" style={{ fontSize: 13 }}>O cliente vê o que precisa fazer, as guias publicadas, o andamento do mês, os documentos da empresa e o resumo do mês. O que ele enviar cai em Documentos › Arquivos recebidos.</span>
+        <span className="acoes">
+          <form action={publicarPortalAcao}><input type="hidden" name="cliente_id" value={id} /><button type="submit">{link ? "Atualizar Portal" : "Publicar Portal"}</button></form>
+          {p && <MenuMais>
+            <form action={trocarLinkPortalAcao}><input type="hidden" name="cliente_id" value={id} />
+              <BotaoConfirmar rotulo="Trocar link…" titulo="Trocar o link do Portal" texto="O link atual deixa de abrir. Você precisa mandar o novo link ao cliente." confirmar="Trocar" perigo={false} classe="" /></form>
+            {link && <form action={tirarPortalAcao}><input type="hidden" name="cliente_id" value={id} />
+              <BotaoConfirmar rotulo="Tirar do ar…" titulo="Tirar o Portal do ar" texto="A página sai do site e o link deixa de abrir. Nada é apagado aqui." confirmar="Tirar do ar" /></form>}
+          </MenuMais>}
+        </span>
+      </div>
+      {link && <p style={{ margin: "8px 0 0" }}><Copiar texto={link} rotulo="Copiar link do Portal" /> <a href={link} target="_blank" rel="noopener noreferrer">abrir ↗</a></p>}
+      <h3 style={{ margin: "16px 0 6px" }}>Documentos da empresa</h3>
+      {docs.length > 0 ? (
+        <ul style={{ margin: 0, paddingLeft: 18 }}>{docs.map((d) => (
+          <li key={d.id}><a href={`/clientes/documento/${d.id}`} target="_blank" rel="noopener noreferrer">{TIPOS_DOC_EMPRESA[d.tipo]}</a>
+            <span className="muted"> · {d.nome}{d.validade ? ` · válido até ${dataBR(d.validade)}` : ""}</span>{" "}
+            <form action={removerDocEmpresaAcao} style={{ display: "inline" }}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="cliente_id" value={id} />
+              <BotaoConfirmar rotulo="remover" titulo="Remover documento" texto="O documento será apagado da Central." confirmar="Remover" /></form></li>))}
+        </ul>
+      ) : <p className="muted" style={{ margin: 0, fontSize: 13 }}>Nenhum documento. As certidões salvas em Vencimentos entram sozinhas no Portal ao publicar.</p>}
+      <details style={{ marginTop: 8 }}><summary>Adicionar documento</summary>
+        <form action={docEmpresaAcao} className="linha" style={{ marginTop: 8 }}>
+          <input type="hidden" name="cliente_id" value={id} />
+          <label>Tipo<select name="tipo" required>{Object.entries(TIPOS_DOC_EMPRESA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Arquivo (PDF, JPG, PNG)<input type="file" name="arquivo" accept=".pdf,.jpg,.jpeg,.png" required /></label>
+          <label>Válido até (opcional)<input type="date" name="validade" /></label>
+          <button type="submit" className="sec">Guardar</button>
+        </form>
+      </details>
     </details>
   );
 }

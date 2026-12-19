@@ -128,3 +128,23 @@ export async function arquivosLoteAcao(f: FormData) {
   auditar(db, "arquivos_confirmados", { usuarioId: u.id, email: u.email, detalhe: `${r.feitos} arquivo(s), ${r.guias} guia(s)` });
   voltar(ARQ, `${r.feitos} arquivo(s) confirmado(s).${r.guias ? ` ${r.guias} guia(s) foram para Obrigações › Guias, para conferir.` : ""}${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
 }
+
+/** Traz do site o que os clientes enviaram pelo Portal (e as demais respostas dos links). Só no clique. */
+export async function buscarPortalAcao() {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { canalDoSite, buscarERegistrar } = await import("@/lib/links-publicos");
+  const { hoje } = await import("@/lib/util");
+  const db = getDb();
+  const canal = canalDoSite(db);
+  if (!canal) voltar(ARQ, "Erro: conecte o site em Integrações.");
+  const antes = (db.prepare(`SELECT COUNT(*) AS n FROM arquivos_recebidos WHERE origem = 'portal'`).get() as { n: number }).n;
+  let msg: string;
+  try {
+    const r = await buscarERegistrar(db, canal!, hoje());
+    const depois = (db.prepare(`SELECT COUNT(*) AS n FROM arquivos_recebidos WHERE origem = 'portal'`).get() as { n: number }).n;
+    msg = `${depois - antes} arquivo(s) novo(s) do Portal.${r.erros.length ? ` Não aplicados: ${r.erros.join("; ")}` : ""}`;
+    const { auditar } = await import("@/lib/usuarios");
+    auditar(db, "arquivos_buscados", { usuarioId: u.id, email: u.email, detalhe: `portal: ${depois - antes}` });
+  } catch (e) { msg = `Erro: ${(e as Error).message}`; }
+  voltar(ARQ, msg.slice(0, 900));
+}

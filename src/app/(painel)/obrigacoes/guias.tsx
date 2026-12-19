@@ -11,6 +11,10 @@ import { guiasConfirmadas, guiasParaConferir, mensagemDaGuia, obrigacoesCandidat
 import { brl, dataBR, nomeMes } from "@/lib/util";
 import { enviosDasGuias } from "@/lib/fechamento";
 import { envioGuiaAcao, excluirGuiaAcao, guiasLoteAcao } from "../acoes-obrigacoes";
+import { enviarAvisosAcao, guiaPagaAcao, publicarGuiasAcao } from "../acoes-portal";
+import { siteConectado } from "@/lib/links-publicos";
+import { estadoPortalGuias, guiasParaAvisar, mensagemAviso, portalDoCliente } from "@/lib/portal-cliente";
+import { hoje } from "@/lib/util";
 
 const reais = (c: number | null) => (c ? (c / 100).toFixed(2).replace(".", ",") : "");
 const nomeGuia = (g: Pick<Guia, "tipo" | "competencia">) =>
@@ -28,6 +32,12 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
   const clientes = db.prepare(`SELECT id, nome FROM clientes WHERE ativo = 1 ORDER BY nome`).all() as { id: number; nome: string }[];
   const sel = aberta ? confirmadas.find((x) => String(x.id) === aberta) : undefined;
   const aqui = `/obrigacoes?mes=${mes}&aba=guias`;
+  const site = siteConectado(db);
+  const portal = estadoPortalGuias(db);
+  const zap = !!sistemaZapflow(db);
+  const d = hoje();
+  const avisar = guiasParaAvisar(db, d);
+  const linkPortal = (clienteId: number) => { const p = site ? portalDoCliente(db, clienteId) : undefined; return p?.publicado_em ? `${site!.site}/api/link.php?t=${p.token}` : null; };
 
   return (<>
     {editar && conferir.length === 0 && (
@@ -68,20 +78,52 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
       </div>
     )}
 
+    {editar && avisar.length > 0 && (
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h2>Avisar vencimento ({avisar.length}) <Ajuda texto="Guias confirmadas que vencem de hoje até 3 dias e não estão marcadas como pagas. Confira as marcadas e envie o lembrete pelo ZapFlow. Nada é enviado sem o seu clique." /></h2>
+        <form action={enviarAvisosAcao}>
+          <input type="hidden" name="voltar" value={aqui} />
+          <div className="tabela"><table>
+            <thead><tr><th></th><th>Vencimento</th><th>Cliente</th><th>Guia</th><th className="num">Valor</th><th>Mensagem</th></tr></thead>
+            <tbody>{avisar.map((g) => {
+              const texto = mensagemAviso(g, brl, dataBR, g.publicada ? linkPortal(g.cliente_id) : null, d);
+              const wa = telefoneWhatsApp(g.telefone);
+              return (
+                <tr key={g.id}>
+                  <td><input type="checkbox" name="aviso" value={g.id} defaultChecked={!g.aviso_em && !!g.telefone} disabled={!g.telefone} aria-label={`Avisar ${g.cliente}`} /></td>
+                  <td>{dataBR(g.vencimento)}{g.vencimento === d && <span className="tag warn" style={{ marginLeft: 6 }}>hoje</span>}</td>
+                  <td>{g.cliente}{!g.telefone && <span className="muted"> · sem telefone</span>}</td>
+                  <td>{nomeGuia(g)}{g.aviso_em && <span className="tag ok" style={{ marginLeft: 6 }}>avisado {dataBR(g.aviso_em.slice(0, 10)).slice(0, 5)}</span>}</td>
+                  <td className="num">{g.valor_centavos ? brl(g.valor_centavos) : "—"}</td>
+                  <td><details><summary className="muted">ver</summary><pre style={{ whiteSpace: "pre-wrap", fontSize: 12, margin: "6px 0 0" }}>{texto}</pre>
+                    {!zap && wa && <a className="btn mini sec" href={`https://wa.me/${wa}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a>}</details></td>
+                </tr>);
+            })}</tbody>
+          </table></div>
+          {zap ? <div className="acoes" style={{ marginTop: 8 }}>
+            <BotaoConfirmar rotulo="Enviar avisos marcados" classe="" perigo={false} titulo="Enviar avisos de vencimento" texto="O lembrete de cada guia marcada será enviado pelo ZapFlow para o WhatsApp do cliente." confirmar="Enviar" />
+          </div> : <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>Sem o ZapFlow conectado, abra cada mensagem e envie pelo WhatsApp.</p>}
+        </form>
+      </div>
+    )}
+
     <div className="card">
       <h2>Guias com vencimento em {nomeMes(mes)}</h2>
       {confirmadas.length === 0 ? <p className="muted">Nenhuma guia confirmada com vencimento neste mês.</p> : (
         <div className="tabela"><table>
-          <thead><tr><th>Vencimento</th><th>Cliente</th><th>Guia</th><th className="num">Valor</th><th>Obrigação</th><th>Envio</th><th></th></tr></thead>
+          <thead><tr>{site && editar && <th></th>}<th>Vencimento</th><th>Cliente</th><th>Guia</th><th className="num">Valor</th><th>Obrigação</th><th>Envio</th><th></th></tr></thead>
           <tbody>
             {confirmadas.map((g) => (
               <tr key={g.id}>
+                {site && editar && <td><input type="checkbox" name="pub" value={g.id} form="publicar-guias" aria-label={`Publicar ${nomeGuia(g)} de ${g.cliente}`} /></td>}
                 <td>{g.vencimento ? dataBR(g.vencimento) : "—"}</td>
                 <td>{g.cliente}</td>
                 <td>{nomeGuia(g)}</td>
                 <td className="num">{g.valor_centavos ? brl(g.valor_centavos) : "—"}</td>
                 <td>{g.obrigacao ? <span className="tag info">Guia gerada · {g.obrigacao}</span> : <span className="muted">—</span>}</td>
-                <td>{enviadas.has(g.id) ? <span className="tag ok">Enviada {dataBR(enviadas.get(g.id)!.slice(0, 10)).slice(0, 5)}</span> : <span className="tag warn">A enviar</span>}</td>
+                <td>{enviadas.has(g.id) ? <span className="tag ok">Enviada {dataBR(enviadas.get(g.id)!.slice(0, 10)).slice(0, 5)}</span> : <span className="tag warn">A enviar</span>}
+                  {portal.get(g.id)?.publicada_em && <span className="tag info" style={{ marginLeft: 4 }}>No Portal</span>}
+                  {portal.get(g.id)?.paga_em && <span className="tag ok" style={{ marginLeft: 4 }}>Paga</span>}</td>
                 <td>
                   <div className="acoes" style={{ justifyContent: "flex-end" }}>
                     <Link className="btn mini" href={`${aqui}&g=${g.id}`}>Enviar</Link>
@@ -94,6 +136,15 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
                         {enviadas.has(g.id) && <input type="hidden" name="desfazer" value="1" />}
                         <button type="submit">{enviadas.has(g.id) ? "Desfazer “enviada”" : "Marcar como enviada"}</button>
                       </form>}
+                      {editar && site && <form action={publicarGuiasAcao}>
+                        <input type="hidden" name="id" value={g.id} /><input type="hidden" name="voltar" value={aqui} />
+                        <button type="submit">{portal.get(g.id)?.publicada_em ? "Publicar de novo no Portal" : "Publicar no Portal"}</button>
+                      </form>}
+                      {editar && <form action={guiaPagaAcao}>
+                        <input type="hidden" name="id" value={g.id} /><input type="hidden" name="voltar" value={aqui} />
+                        {portal.get(g.id)?.paga_em && <input type="hidden" name="desfazer" value="1" />}
+                        <button type="submit">{portal.get(g.id)?.paga_em ? "Desfazer “paga”" : "Marcar como paga"}</button>
+                      </form>}
                       {editar && <form action={excluirGuiaAcao}>
                         <input type="hidden" name="id" value={g.id} /><input type="hidden" name="voltar" value={aqui} />
                         <BotaoConfirmar rotulo="Excluir guia…" titulo="Excluir guia" texto={<>A guia {nomeGuia(g)} de <strong>{g.cliente}</strong> e o PDF serão apagados da Central. A obrigação continua como está.</>} confirmar="Excluir" />
@@ -105,6 +156,13 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
             ))}
           </tbody>
         </table></div>
+      )}
+      {editar && site && confirmadas.length > 0 && (
+        <form id="publicar-guias" action={publicarGuiasAcao} className="acoes" style={{ marginTop: 10 }}>
+          <input type="hidden" name="voltar" value={aqui} />
+          <button type="submit" className="sec">Publicar marcadas no Portal</button>
+          <Ajuda texto="A guia aparece no Portal do cliente com Pix, código de barras e o PDF. A página do cliente é atualizada no site na hora." />
+        </form>
       )}
       {editar && conferir.length > 0 && <details style={{ marginTop: 12 }}><summary>Enviar mais guias</summary><EnviarGuias voltar={aqui} compacto /></details>}
     </div>
