@@ -4,7 +4,8 @@ import { arquivosConfirmados, arquivosParaConferir, itensPendentes, TIPOS_ARQUIV
 import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
 import { dataBR } from "@/lib/util";
-import { arquivosLoteAcao, buscarArquivosAcao } from "../acoes-documentos";
+import { arquivosLoteAcao, buscarArquivosAcao, buscarPortalAcao } from "../acoes-documentos";
+import { siteConectado } from "@/lib/links-publicos";
 import { buscarNfeAcao } from "../acoes-fiscal";
 import { lerConfig } from "@/lib/config";
 import { clientesComCertificado, NOME_AMBIENTE_NFE, notasDoMes } from "@/lib/nfe-distribuicao";
@@ -23,6 +24,7 @@ export function AbaArquivos({ editar, mes }: { editar: boolean; mes: string }) {
   const feitos = arquivosConfirmados(db, 20);
   const clientes = db.prepare(`SELECT id, nome FROM clientes WHERE ativo = 1 ORDER BY nome`).all() as { id: number; nome: string }[];
   const zap = !!sistemaZapflow(db);
+  const site = !!siteConectado(db);
   const comCert = clientesComCertificado(db);
   const [a, m] = mes.split("-").map(Number);
   const referencia = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
@@ -33,7 +35,10 @@ export function AbaArquivos({ editar, mes }: { editar: boolean; mes: string }) {
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="barra" style={{ marginBottom: fila.length ? 8 : 0 }}>
         <h2 style={{ margin: 0 }}>{fila.length ? `Conferir ${fila.length} arquivo(s)` : "Nada para conferir"} <Ajuda texto="Arquivos que os clientes mandaram pelo WhatsApp (ZapFlow) ou pelo Portal. A Central sugere o cliente (pelo CNPJ ou telefone), o tipo e o item do checklist do mês. Ao confirmar, o item fica recebido; guia vai para Obrigações › Guias (para conferir); extrato fica disponível para a conciliação do Cz." /></h2>
-        {editar && zap && <form action={buscarArquivosAcao}><button type="submit" className={fila.length ? "sec" : ""}>Buscar no WhatsApp</button></form>}
+        {editar && (zap || site) && <span className="acoes">
+          {zap && <form action={buscarArquivosAcao}><button type="submit" className={fila.length ? "sec" : ""}>Buscar no WhatsApp</button></form>}
+          {site && <form action={buscarPortalAcao}><button type="submit" className="sec">Buscar no Portal</button></form>}
+        </span>}
       </div>
       {fila.length > 0 && (
         <form action={arquivosLoteAcao}>
@@ -45,7 +50,7 @@ export function AbaArquivos({ editar, mes }: { editar: boolean; mes: string }) {
           </div>}
         </form>
       )}
-      {!zap && <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>Conecte o ZapFlow em Integrações para buscar os arquivos do WhatsApp.</p>}
+      {!zap && !site && <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>Conecte o ZapFlow ou o site em Integrações para buscar o que os clientes mandam.</p>}
     </div>
 
     {comCert.length > 0 && (
