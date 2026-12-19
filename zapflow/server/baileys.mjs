@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import makeWASocket, { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion } from '@whiskeysockets/baileys';
+import makeWASocket, { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion, downloadMediaMessage } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import { handleInboundMessage } from './inbound.mjs';
+import { guardarArquivoRecebido, LIMITE_ARQUIVO } from './central-bridge.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUTH_DIR = path.resolve(process.env.ZAPFLOW_DATA_DIR || path.resolve(__dirname, '..', 'data'), 'baileys-auth');
@@ -102,6 +103,22 @@ export async function connectWhatsApp() {
         if (!m.message || m.key.fromMe) continue;
         const remoteJid = m.key.remoteJid || '';
         if (!remoteJid || remoteJid.endsWith('@g.us') || remoteJid === 'status@broadcast') continue;
+
+        // Arquivo (documento ou foto): guarda para a Central buscar em Documentos › Arquivos recebidos. Nada é respondido por isso.
+        const midia = m.message.documentMessage || m.message.documentWithCaptionMessage?.message?.documentMessage || m.message.imageMessage;
+        if (midia) {
+          const pn = remoteJid.endsWith('@lid') ? m.key.senderPn || remoteJid : remoteJid;
+          try {
+            if (Number(midia.fileLength || 0) <= LIMITE_ARQUIVO) {
+              const dados = await downloadMediaMessage(m, 'buffer', {});
+              const r = guardarArquivoRecebido({ phone: pn.replace(/[:@].+$/, ''), nome: midia.fileName || (m.message.imageMessage ? 'foto.jpg' : 'arquivo'),
+                mime: midia.mimetype, dados, legenda: midia.caption });
+              if (!r.ok) console.warn('[baileys] arquivo recebido ignorado:', r.motivo);
+            } else console.warn('[baileys] arquivo recebido maior que 5 MB: ignorado');
+          } catch (err) {
+            console.error('[baileys] não consegui baixar o arquivo recebido:', err?.message || err);
+          }
+        }
 
         const body =
           m.message.conversation ||
