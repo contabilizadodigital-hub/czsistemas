@@ -430,7 +430,29 @@ export function marcarArquivosEntregues(ids) {
   return n;
 }
 
+/**
+ * Pedidos padrão dos clientes (C5, autoatendimento em modo sugestão): mensagens recebidas que parecem pedir
+ * 2ª via do boleto, guia, documentos que faltam, certidão ou informe de rendimentos. Só leitura: o ZapFlow
+ * não responde nada por isso. A Central sugere a resposta e você aprova lá.
+ */
+export const PEDIDO_PADRAO = /boleto|segunda via|2[ªa]?\s*via|\bguia|\bdas\b|\bdarf\b|imposto|documento|certid|\bcnd\b|informe|rendimento/i;
+
+export function listarPedidos(desde) {
+  const inicio = typeof desde === 'string' && !Number.isNaN(Date.parse(desde)) ? new Date(desde).toISOString() : new Date(Date.now() - 7 * 86400000).toISOString();
+  const doc = temColuna('contacts', 'doc') ? 'c.doc' : 'NULL';
+  return db.prepare(`SELECT m.id, m.body, m.created_at, c.id AS contato, c.name, c.phone, ${doc} AS doc FROM messages m JOIN contacts c ON c.id = m.contact_id
+      WHERE m.sender = 'client' AND m.created_at > ? ORDER BY m.created_at LIMIT 500`).all(inicio)
+    .filter((r) => PEDIDO_PADRAO.test(String(r.body || '')) && String(r.body).length <= 1000)
+    .slice(0, 50)
+    .map((r) => {
+      const d = String(r.doc || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+      return { id: r.id, texto: String(r.body), recebido_em: r.created_at, contato: r.contato, contato_nome: r.name || null,
+        telefone: String(r.phone || '').replace(/\D/g, '') || null, documento: d.length === 11 || d.length === 14 ? d : null };
+    });
+}
+
 export function registerCentralBridgeRoutes(app, { enviar, enviarArquivo } = {}) {
+  app.get('/api/central/pedidos', (req, res) => res.json({ data: listarPedidos(req.query?.desde) }));
   app.get('/api/central/arquivos', (_req, res) => res.json({ data: listarArquivosRecebidos() }));
   app.post('/api/central/arquivos/recebidos', (req, res) => res.json({ ok: true, entregues: marcarArquivosEntregues(req.body?.ids) }));
   if (enviarArquivo) {
