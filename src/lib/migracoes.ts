@@ -446,6 +446,34 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS guias_envios`, `DROP TABLE IF EXISTS fechamento_etapas`, `DROP TABLE IF EXISTS obrigacoes_entregas`],
   },
+  {
+    id: "019-arquivos-recebidos",
+    descricao: "Arquivos recebidos pelo WhatsApp (ZapFlow) e pelo Portal: fila para conferir e confirmar em lote",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS arquivos_recebidos (
+        id INTEGER PRIMARY KEY,
+        origem TEXT NOT NULL CHECK (origem IN ('zapflow','portal')),
+        externo_id TEXT,
+        cliente_id INTEGER REFERENCES clientes(id) ON DELETE CASCADE,
+        tipo TEXT CHECK (tipo IN ('nota','extrato','folha','guia','outro')),
+        item_id INTEGER REFERENCES documentos_itens(id) ON DELETE SET NULL,
+        nome TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        conteudo BLOB NOT NULL,
+        sha256 TEXT NOT NULL UNIQUE,
+        telefone TEXT,
+        documento TEXT,
+        legenda TEXT,
+        recebido_em TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'conferir' CHECK (status IN ('conferir','confirmado')),
+        guia_id INTEGER REFERENCES guias(id) ON DELETE SET NULL,
+        confirmado_por TEXT,
+        confirmado_em TEXT,
+        enviado_cz_em TEXT)`,
+      `CREATE INDEX IF NOT EXISTS idx_arquivos_recebidos_status ON arquivos_recebidos(status)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS arquivos_recebidos`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
