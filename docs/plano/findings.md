@@ -62,3 +62,10 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 - C5: a classificação do pedido é por palavras-chave (sem IA, sem custo); mensagem sem pedido claro não entra. A resposta é
   só informação: sem PDF anexo (boleto ou guia saem pelas telas próprias). "Informe de rendimentos" só confirma o recebimento, porque
   a Central não guarda informes. Mensagens recebidas pela API da Meta entram, porque ficam na tabela messages do ZapFlow.
+- NFS-e (19/12/2026): o portal publicou XSD 1.02 (08/12) para produção e produção restrita (idênticos). A produção roda 1.01
+  (sefin.nfse.gov.br/SefinNacional) e 1.02 (docs em sefin.nfse.gov.br/v2) em paralelo; a Central fica no 1.01 em produção até o
+  endereço da API /v2 ser confirmado (Swagger só com certificado; host fora da rede desta sessão). Anexo I v1.02: E0855 (IBS/CBS
+  obrigatório com competência >= 01/10/2026), E0322, E0959; cIndOp e gIBSCBS dependem do ind_gIBSCBS da tabela CST/cClassTrib
+  (calculadora oficial). Release 4 (Simples Nacional: opSimpNac 4, regApIBSCBSSN, cAtvSN) ainda não está no XSD.
+- Diferenças da skill nfse-nacional (nov/2026) com a fonte oficial: a skill põe finNFSe e indDest dentro do IBSCBS (no XSD estão em
+  infDPS) e descreve a chave com "código numérico de 9"; pela NT 009 v1.02 item 2.17 agora é série da DPS (5) + 4 alfanuméricos.

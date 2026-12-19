@@ -10,10 +10,15 @@ export type Ambiente = "1" | "2";
 export const NOME_AMBIENTE: Record<Ambiente, string> = { "1": "Produção", "2": "Produção restrita (testes)" };
 
 /**
- * Qual conjunto de esquemas usar. A produção restrita já está no leiaute da reforma tributária (grupos IBS/CBS,
- * finNFSe, indDest, CNPJ alfanumérico); a produção ainda aceita o leiaute 1.01 anterior.
+ * Qual conjunto de esquemas usar. A produção restrita está no leiaute 1.02 (NT 009: grupos IBS/CBS, finNFSe e indDest
+ * em infDPS, nova chave da NFS-e). A produção roda 1.01 e 1.02 em endereços paralelos; a Central usa o 1.01, no endereço
+ * já conferido, até a troca para o 1.02 (endereço /v2) ser confirmada.
  */
 export type Leiaute = "atual" | "rtc";
+export const leiauteDo = (amb: Ambiente): Leiaute => (amb === "2" ? "rtc" : "atual");
+/** Atributo versao da DPS e do pedido de evento (TVerNFSe do XSD de cada conjunto). */
+export const VERSAO_LEIAUTE: Record<Leiaute, string> = { atual: "1.01", rtc: "1.02" };
+export const versaoDo = (amb: Ambiente) => VERSAO_LEIAUTE[leiauteDo(amb)];
 
 /** Dados fiscais do escritório (Configurações › Fiscal). Nada aqui é segredo; o certificado fica à parte. */
 export type ConfigFiscal = {

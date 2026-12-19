@@ -8,7 +8,7 @@ import { certificadoGuardado } from "./certificado.ts";
 import { conferirDados, dataHoraBrasilia, idDps, montarDps } from "./dps.ts";
 import { montarPedidoCancelamento, MOTIVOS_CANCELAMENTO } from "./evento.ts";
 import { SefinNacionalProvider } from "./sefin.ts";
-import { FISCAL_PADRAO, NOME_AMBIENTE, type Ambiente, type ConfigFiscal, type DadosDps, type ErroSefin, type Leiaute, type ProvedorNfse, type Tomador } from "./tipos.ts";
+import { FISCAL_PADRAO, leiauteDo, NOME_AMBIENTE, type Ambiente, type ConfigFiscal, type DadosDps, type ErroSefin, type Leiaute, type ProvedorNfse, type Tomador } from "./tipos.ts";
 import { validarXsd } from "./xsd.ts";
 
 /**
@@ -56,8 +56,7 @@ export function gravarFiscal(db: DB, c: ConfigFiscal) {
     .run(CHAVE_CONFIG, JSON.stringify(c));
 }
 
-/** Produção restrita está no leiaute da reforma tributária (IBS/CBS); produção ainda no 1.01 anterior. */
-export const leiauteDo = (amb: Ambiente): Leiaute => (amb === "2" ? "rtc" : "atual");
+export { leiauteDo };
 
 /** O que falta no cadastro fiscal do escritório (sem olhar cliente). */
 export function faltasFiscais(db: DB): string[] {
@@ -67,7 +66,12 @@ export function faltasFiscais(db: DB): string[] {
   if (!/^\d{7}$/.test(soDigitos(c.municipio_ibge))) f.push("município (código IBGE)");
   if (!/^\d{6}$/.test(soDigitos(c.c_trib_nac))) f.push("código de tributação nacional");
   if (c.op_simples === "3" && !c.p_tot_trib_sn.trim()) f.push("% aproximado dos tributos do Simples");
-  if (leiauteDo(c.ambiente) === "rtc" && (!/^\d{3}$/.test(c.ibscbs_cst) || !/^\d{6}$/.test(c.ibscbs_cclass))) f.push("CST e cClassTrib do IBS/CBS");
+  if (leiauteDo(c.ambiente) === "rtc") {
+    if (!/^\d{3}$/.test(c.ibscbs_cst) || !/^\d{6}$/.test(c.ibscbs_cclass)) f.push("CST e cClassTrib do IBS/CBS");
+    // Anexo I v1.02: E0959 (cClassTrib começa pelo CST) e E0322 (com o grupo IBS/CBS, o código NBS é obrigatório)
+    else if (!c.ibscbs_cclass.startsWith(c.ibscbs_cst)) f.push("cClassTrib que comece pelo CST (os 3 primeiros dígitos)");
+    if (!soDigitos(c.c_nbs)) f.push("código NBS (obrigatório com IBS/CBS)");
+  }
   if (!certificadoGuardado(db)) f.push("certificado A1");
   return f;
 }
@@ -367,7 +371,7 @@ export async function cancelarNota(
   let xml: string;
   try {
     const p = montarPedidoCancelamento({ ambiente: nota.ambiente, chaveAcesso: nota.chave_acesso, cnpjAutor: cfg.cnpj, motivo, descricao: texto, quando: agora, verAplic: VER_APLIC });
-    const v = await validarXsd(p.xml, nota.ambiente, "pedRegEvento_v1.01.xsd");
+    const v = await validarXsd(p.xml, nota.ambiente, "pedRegEvento");
     if (!v.valido) { voltar(errosLocais(v.erros)); return { ok: false, erros: errosLocais(v.erros) }; }
     xml = assinarXml(p.xml, "infPedReg", cert.chavePem, cert.certPem);
   } catch (e) {

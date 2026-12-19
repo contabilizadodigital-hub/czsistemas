@@ -66,6 +66,10 @@ Antes de tudo: `git pull`, `npm install`, `npm run build` e abra a Central.
 - [ ] Conferir: número da nota, chave de acesso, **Baixar DANFSe (PDF)** e **Baixar XML**.
 - [ ] Testar **Cancelar nota…** numa nota de teste.
 - [ ] Se aparecer algum aviso de "resposta inesperada", mandar a mensagem: os nomes do retorno da Sefin serão ajustados com base na resposta real.
+- [ ] **Leiaute 1.02 (NT 009):** preencher CST, cClassTrib (começa pelo CST), cIndOp e NBS em Configurações › Fiscal, conferindo na tabela oficial "CST e cClassTrib" com a contabilidade. Emitir com competência de outubro/2026 ou depois (o grupo IBS/CBS é obrigatório, E0855).
+- [ ] Se vier E0859/E0860 (cIndOp) ou E1000 (calculadora), o CST/cClassTrib escolhido pede (ou não aceita) o cIndOp: ajustar e emitir de novo. Mandar o código do erro.
+- [ ] Conferir que a chave devolvida tem letras no fim (série da DPS + 4 caracteres, NT 009 item 2.17) e que Baixar DANFSe e Cancelar funcionam com ela.
+- [ ] Produção: a Central segue no leiaute 1.01 (endereço atual). Para passar ao 1.02 (endereço /v2), é preciso confirmar o endereço da API no Swagger da produção (abre só com certificado).
 
 ---
 
