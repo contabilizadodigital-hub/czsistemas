@@ -45,3 +45,7 @@
   guia.gerada para conferir, fechamento.etapa) e leitura opcional GET /central/andamento. Aba Obrigações › Fechamento (6 etapas,
   travados = 5+ dias, marcação manual de lançado/apurado). Guia enviada registrada (ZapFlow sozinho, ou "Marcar como enviada").
   Migração 018 reversível. 161 testes, build, E2E com webhook assinado, capturas PC/celular.
+- Item 8d (C3 parte 1, Arquivos recebidos) feito: ZapFlow guarda anexos do WhatsApp (Baileys, até 5 MB) e entrega à Central no
+  clique em "Buscar no WhatsApp"; Portal/ZapFlow podem empurrar pelo evento arquivo.recebido. Aba Documentos › Arquivos recebidos com
+  cliente/tipo/item sugeridos e confirmação em lote (checklist marcado, guia vai para Guias › Conferir). Extratos para o Cz por
+  /api/v1/cz/pendentes e /recebidos. Migração 019 reversível. 165 testes, build, E2E com ZapFlow falso, capturas PC/celular.

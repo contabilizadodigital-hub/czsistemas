@@ -50,3 +50,6 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
   "Automaticamente" (spec) ficou como: lê e preenche; você confere e clica em "Salvar em Vencimentos" (regra de ouro).
 - C2: o contrato do Cz é nosso (docs/INTEGRACAO.md §5); o Cz precisa implementar o envio. Obrigação identificada pela sigla do catálogo
   da Central + competência; a tarefa precisa existir (não é criada pelo evento). O PDF em base64 não vai para o log de eventos.
+- C3: anexos recebidos pela API oficial da Meta ainda não são guardados (só pela conexão Baileys/QR). Sugestão de cliente pelos
+  8 últimos dígitos do telefone; se bater com mais de um cliente, pede para escolher. NFS-e ADN: o manual só traz GET /DFe/{NSU}; o
+  Swagger exige certificado cliente, então não deu para ler os campos. Fica parado até chegar o texto.

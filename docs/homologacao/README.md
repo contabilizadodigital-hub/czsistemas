@@ -264,3 +264,14 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Integrações › log de eventos: o PDF não aparece no log (só o tamanho). Evento de obrigação inexistente → erro no log, nada criado.
 - [ ] Opcional: o Cz responder `GET /central/andamento` e testar **Sincronizar agora**.
 
+
+## 19. Documentos › Arquivos recebidos (WhatsApp e Portal)
+
+- [ ] Atualizar o ZapFlow (rotas `/api/central/arquivos`). Do celular de um cliente cadastrado, mandar um PDF de extrato e uma foto de nota pelo WhatsApp (conexão por QR; pela API oficial da Meta os anexos ainda não são guardados).
+- [ ] Documentos › Arquivos recebidos › **Buscar no WhatsApp** → os arquivos aparecem com o cliente sugerido pelo telefone. **Abrir** mostra o arquivo.
+- [ ] Telefone que não bate com um cliente → aviso amarelo e cliente "escolha". Escolher e confirmar.
+- [ ] **Confirmar marcados** → o item do checklist do mês fica recebido. Uma guia em PDF aparece em Obrigações › Guias › Conferir.
+- [ ] Buscar de novo → nada repetido. No ZapFlow, o arquivo entregue fica só como registro.
+- [ ] Portal: o site mandar `arquivo.recebido` (docs/INTEGRACAO.md §6) → entra na fila sem clicar em Buscar.
+- [ ] Cz: `GET /api/v1/cz/pendentes` com a chave da API traz o extrato confirmado. `POST /api/v1/cz/recebidos` → ele não volta mais.
+- [ ] **Descartar marcados** apaga o arquivo da fila.
