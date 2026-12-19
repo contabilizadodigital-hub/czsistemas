@@ -24,6 +24,9 @@ import { marcarOnboardingAcao } from "../acoes-vendas";
 import { lerFiscal, mensagemEnvio, NOME_STATUS, notasDoCliente, TEXTO_PRAZO_CANCELAMENTO } from "@/lib/nfse/servico";
 import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
 import { formatarDocumento } from "@/lib/formatos";
+import { BotaoConfirmar } from "@/components/acoes";
+import { estadoDist, infoCertificadoCliente, notasDoMes } from "@/lib/nfe-distribuicao";
+import { apagarCertificadoCliente, buscarNfeAcao, enviarCertificadoCliente } from "../acoes-fiscal";
 
 const ENTREGA: Record<string, string> = { enviando: "enviando", sent: "enviada", delivered: "entregue", read: "lida", played: "ouvida", failed: "falhou" };
 
@@ -48,6 +51,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   const verFin = pode(u, "financeiro.ver");
   const editarCad = pode(u, "cadastros.editar");
   const verObr = pode(u, "obrigacoes.ver");
+  const editarCert = pode(u, "integracoes");
   const d = hoje();
   const onb = onboardingDoCliente(db, id);
   const fin = verFin ? resumoFinanceiro(db, c.id, d) : null;
@@ -289,6 +293,8 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
               </form>
             ) : <p style={{ whiteSpace: "pre-wrap" }}>{c.anotacoes || <span className="muted">Sem anotações.</span>}</p>}
           </details>
+
+          {editarCert && <CertificadoCliente id={c.id} />}
         </div>
       </div>
 
@@ -405,5 +411,57 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
         )}
       </>)}
     </>
+  );
+}
+
+/** Certificado A1 do cliente (opcional): com ele, a Central busca as NF-e do cliente na SEFAZ, só no clique. */
+function CertificadoCliente({ id }: { id: number }) {
+  const db = getDb();
+  const cert = infoCertificadoCliente(db, id);
+  const est = cert ? estadoDist(db, id) : undefined;
+  const d = new Date();
+  const ref = (k: number) => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth() - k, 1)); return x.toISOString().slice(0, 7); };
+  const notas = cert ? [...notasDoMes(db, ref(0), id), ...notasDoMes(db, ref(1), id)].slice(0, 10) : [];
+  const dias = cert ? Math.floor((Date.parse(cert.validoAte) - Date.now()) / 86_400_000) : 0;
+  const formulario = (
+    <form action={enviarCertificadoCliente} className="linha" style={{ marginTop: 10 }}>
+      <input type="hidden" name="cliente_id" value={id} />
+      <label>Arquivo .pfx<input type="file" name="arquivo" accept=".pfx,.p12" required /></label>
+      <label>Senha<input type="password" name="senha" autoComplete="off" required /></label>
+      <button type="submit" className={cert ? "sec" : ""}>Guardar certificado</button>
+    </form>
+  );
+  return (
+    <details className="card" id="certificado" open={cert ? true : undefined} style={{ scrollMarginTop: 16 }}>
+      <summary><h2 style={{ display: "inline" }}>Certificado A1 e NF-e</h2>
+        {cert ? <span className={`tag ${dias < 0 ? "bad" : dias <= 30 ? "warn" : "ok"}`} style={{ marginLeft: 8 }}>{dias < 0 ? "vencido" : `vale até ${dataBR(cert.validoAte.slice(0, 10))}`}</span>
+          : <span className="muted" style={{ marginLeft: 8, fontSize: 13 }}>opcional</span>}</summary>
+      {cert ? (<>
+        <div className="barra" style={{ marginTop: 10 }}>
+          <span>{cert.titular}{est?.consultado_em ? <span className="muted"> · última busca {dataBR(est.consultado_em.slice(0, 10))}{est.cstat ? ` (${est.cstat})` : ""}</span> : null}</span>
+          <span className="acoes">
+            <form action={buscarNfeAcao}><input type="hidden" name="cliente_id" value={id} /><button type="submit">Buscar NF-e na SEFAZ</button></form>
+            <MenuMais>
+              <details><summary>Trocar certificado</summary>{formulario}</details>
+              <form action={apagarCertificadoCliente}><input type="hidden" name="cliente_id" value={id} />
+                <BotaoConfirmar rotulo="Remover certificado" titulo="Remover certificado" texto="O certificado e a senha deste cliente serão apagados da Central. As NF-e voltam a ser enviadas por ele." confirmar="Remover" />
+              </form>
+            </MenuMais>
+          </span>
+        </div>
+        {notas.length > 0 && (
+          <div className="tabela" style={{ marginTop: 8 }}><table>
+            <thead><tr><th>Emissão</th><th>Nota</th><th>Emitente</th><th className="num">Valor</th><th>Situação</th></tr></thead>
+            <tbody>{notas.map((n) => (
+              <tr key={n.id}><td>{n.emitida_em ? dataBR(n.emitida_em.slice(0, 10)) : "—"}</td><td>{n.direcao === "emitida" ? "Emitida" : "Recebida"}</td>
+                <td>{n.emitente_nome ?? "—"}</td><td className="num">{n.valor_centavos != null ? brl(n.valor_centavos) : "—"}</td><td>{n.situacao ?? "—"}</td></tr>))}
+            </tbody>
+          </table></div>
+        )}
+      </>) : (<>
+        <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Com o A1 do cliente, a Central baixa as NF-e dele na SEFAZ (gratuito), quando você clicar. Fica guardado criptografado e a validade aparece em Vencimentos. Sem certificado, o cliente continua mandando as notas.</p>
+        {formulario}
+      </>)}
+    </details>
   );
 }

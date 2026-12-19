@@ -142,3 +142,85 @@ export async function trocarAmbiente(f: FormData) {
   registrarEvento(db, null, "saida", "nfse.ambiente", "ok", `Ambiente trocado para ${para === "1" ? "Produção" : "Produção restrita"} por ${u.email}`);
   await voltar(para === "1" ? "Ambiente trocado para Produção: as próximas notas têm valor fiscal." : "Ambiente trocado para produção restrita (testes).");
 }
+
+/* ---------------- NF-e dos clientes na SEFAZ (Distribuição DF-e) ---------------- */
+
+async function voltarCliente(id: number, msg: string): Promise<never> {
+  revalidatePath("/", "layout");
+  redirect(`/clientes?id=${id}&msg=${encodeURIComponent(msg)}#certificado`);
+}
+
+/** Certificado A1 do cliente: entra criptografado; nunca volta para a tela. */
+export async function enviarCertificadoCliente(f: FormData) {
+  const u = await exigirPermissao("integracoes");
+  const { guardarCertificadoCliente } = await import("@/lib/nfe-distribuicao");
+  const id = Number(f.get("cliente_id"));
+  const a = f.get("arquivo");
+  const senha = String(f.get("senha") ?? "");
+  if (!Number.isInteger(id) || id <= 0) await voltar("Cliente inválido.");
+  if (!(a instanceof File) || !a.size) await voltarCliente(id, "Erro: escolha o arquivo .pfx do cliente.");
+  if ((a as File).size > 50_000) await voltarCliente(id, "Erro: arquivo grande demais para um certificado A1.");
+  if (!senha) await voltarCliente(id, "Erro: informe a senha do certificado.");
+  const db = getDb();
+  let msg: string;
+  try {
+    const info = guardarCertificadoCliente(db, id, Buffer.from(await (a as File).arrayBuffer()), senha, u.nome);
+    msg = `Certificado guardado: ${info.titular}, válido até ${new Date(info.validoAte).toLocaleDateString("pt-BR")}. A validade aparece em Vencimentos.`;
+    auditar(db, "config_alterada", { usuarioId: u.id, email: u.email, detalhe: `certificado A1 do cliente ${id} enviado` });
+  } catch (e) { msg = `Erro: ${(e as Error).message}`; }
+  await voltarCliente(id, msg);
+}
+
+export async function apagarCertificadoCliente(f: FormData) {
+  const u = await exigirPermissao("integracoes");
+  const { removerCertificadoCliente } = await import("@/lib/nfe-distribuicao");
+  const id = Number(f.get("cliente_id"));
+  const db = getDb();
+  removerCertificadoCliente(db, id);
+  auditar(db, "config_alterada", { usuarioId: u.id, email: u.email, detalhe: `certificado A1 do cliente ${id} removido` });
+  await voltarCliente(id, "Certificado removido da Central. As NF-e deste cliente voltam a ser enviadas por ele.");
+}
+
+function textoBusca(r: { novas: number; cStat: string | null; motivo: string; esperaAte: string | null; erro?: string }) {
+  if (r.erro) return `erro: ${r.erro}`;
+  if (r.esperaAte && r.cStat === null) return `a SEFAZ pede para esperar até ${new Date(r.esperaAte).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  return r.novas ? `${r.novas} documento(s) novo(s)` : "nada novo";
+}
+
+/** Busca as NF-e na SEFAZ: um cliente (da ficha) ou todos com certificado (Documentos, com confirmação). Só no clique. */
+export async function buscarNfeAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { buscarNfeCliente, clientesComCertificado } = await import("@/lib/nfe-distribuicao");
+  const db = getDb();
+  const so = Number(f.get("cliente_id")) || 0;
+  const ids = so ? [so] : clientesComCertificado(db).map((c) => c.id);
+  const partes: string[] = [];
+  let novas = 0;
+  for (const id of ids) {
+    const r = await buscarNfeCliente(db, id, { quem: "SEFAZ (NF-e)" });
+    novas += r.novas;
+    const nome = (db.prepare(`SELECT nome FROM clientes WHERE id = ?`).get(id) as { nome: string } | undefined)?.nome ?? `#${id}`;
+    partes.push(`${nome}: ${textoBusca(r)}`);
+    registrarEvento(db, null, "entrada", "nfe.distribuicao", r.erro ? "erro" : "ok", `${nome}: ${textoBusca(r)}${r.cStat ? ` (cStat ${r.cStat})` : ""}`);
+  }
+  auditar(db, "nfe_buscadas", { usuarioId: u.id, email: u.email, detalhe: `${ids.length} cliente(s), ${novas} documento(s)` });
+  const msg = ids.length ? `NF-e na SEFAZ: ${partes.join(" · ")}` : "Nenhum cliente com certificado A1.";
+  revalidatePath("/", "layout");
+  if (so) redirect(`/clientes?id=${so}&msg=${encodeURIComponent(msg.slice(0, 900))}#certificado`);
+  redirect(`/documentos?aba=arquivos&msg=${encodeURIComponent(msg.slice(0, 900))}`);
+}
+
+/** Ambiente da busca de NF-e: só por esta ação, com a confirmação marcada. */
+export async function trocarAmbienteNfe(f: FormData) {
+  const u = await exigirPermissao("integracoes");
+  const { lerConfig, gravarConfig } = await import("@/lib/config");
+  const db = getDb();
+  const para = txt(f, "ambiente") === "1" ? "1" : "2";
+  if (para === lerConfig(db, "nfe_dist_ambiente")) await voltar("O ambiente já é esse.");
+  if (f.get("confirmo") !== "sim") await voltar("Marque a confirmação para trocar o ambiente.");
+  gravarConfig(db, "nfe_dist_ambiente", para);
+  const nome = para === "1" ? "Produção" : "Homologação";
+  auditar(db, "config_alterada", { usuarioId: u.id, email: u.email, detalhe: `NF-e (SEFAZ): ambiente ${nome}` });
+  registrarEvento(db, null, "saida", "nfe.ambiente", "ok", `Ambiente da busca de NF-e trocado para ${nome} por ${u.email}`);
+  await voltar(para === "1" ? "Busca de NF-e em Produção: traz as notas reais dos clientes." : "Busca de NF-e voltou para Homologação (testes).");
+}
