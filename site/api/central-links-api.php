@@ -4,7 +4,7 @@
 //  Arquivo NOVO e independente: não substitui nem depende do central.php do site.
 //  Usa o mesmo token (CENTRAL_TOKEN do central-config.php) que a sincronização.
 //
-//     ?acao=links-publicar  (POST)  a Central publica o que o cliente pode ver (e o PDF do contrato)
+//     ?acao=links-publicar  (POST)  a Central publica o que o cliente pode ver (PDF do contrato; no Portal, os arquivos da página)
 //     ?acao=links-remover   (POST)  tira links do ar
 //     ?acao=links-respostas (GET)   a Central busca aceites, recusas, contratos assinados e notas
 //     ?acao=links-confirmar (POST)  a Central confirma o que já gravou (as respostas saem daqui)
@@ -38,7 +38,7 @@ if (!hash_equals($esperado, $recebido)) cla_json(['error' => 'Não autorizado'],
 
 $acao = (string)($_GET['acao'] ?? '');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-if ($acao === 'ping') cla_json(['ok' => true, 'versao' => 1]);
+if ($acao === 'ping') cla_json(['ok' => true, 'versao' => 2]);
 
 $db = getDB();
 $MY = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
@@ -60,16 +60,18 @@ if ($acao === 'links-publicar') {
     $n = 0;
     foreach ((array)($in['itens'] ?? []) as $it) {
         $t = (string)($it['token'] ?? '');
-        if (!cl_token_ok($t) || !in_array($it['tipo'] ?? '', ['proposta', 'nps'], true)) continue;
+        if (!cl_token_ok($t) || !in_array($it['tipo'] ?? '', ['proposta', 'nps', 'portal'], true)) continue;
         cl_gravar_link($db, $t, $it['tipo'], json_encode($it['dados'] ?? new stdClass(), JSON_UNESCAPED_UNICODE),
             array_key_exists('pdf', $it) ? ($it['pdf'] === null ? '' : (string)$it['pdf']) : null);
+        if (isset($it['arquivos']) && is_array($it['arquivos'])) cl_gravar_arquivos($db, $t, $it['arquivos']);
         $n++;
     }
     cla_json(['ok' => true, 'publicados' => $n]);
 }
 if ($acao === 'links-remover') {
     $st = $db->prepare("DELETE FROM central_links WHERE token = ?");
-    foreach ((array)($in['tokens'] ?? []) as $t) if (cl_token_ok((string)$t)) $st->execute([(string)$t]);
+    $sa = $db->prepare("DELETE FROM central_arquivos WHERE token = ?");
+    foreach ((array)($in['tokens'] ?? []) as $t) if (cl_token_ok((string)$t)) { $st->execute([(string)$t]); $sa->execute([(string)$t]); }
     cla_json(['ok' => true]);
 }
 $st = $db->prepare("DELETE FROM central_respostas WHERE id = ?");

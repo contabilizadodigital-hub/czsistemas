@@ -7,9 +7,9 @@
 
 | Arquivo | Situação no site | O que fazer |
 |---|---|---|
-| `api/central-links-api.php` | **Novo** (não existe no site) | Enviar para `public_html/api/` |
-| `api/central-links.php` | Já instalado (3.808 bytes) | Pode enviar de novo ou pular: é o mesmo arquivo |
-| `api/link.php` | Já instalado (11.977 bytes) | Pode enviar de novo ou pular: é o mesmo arquivo |
+| `api/central-links-api.php` | **Atualizado** (aceita o Portal e os arquivos) | Enviar para `public_html/api/` (substitui o anterior) |
+| `api/central-links.php` | **Atualizado** (Portal do cliente) | Enviar para `public_html/api/` (substitui o anterior) |
+| `api/link.php` | **Atualizado** (Portal do cliente) | Enviar para `public_html/api/` (substitui o anterior) |
 | `api/central-config.exemplo.php` | Só exemplo | Não precisa enviar |
 | `CONFERIR.txt` | — | Tamanho e SHA-256 de cada arquivo, para comparar com o que está no ar |
 
