@@ -5,6 +5,7 @@ import { alertasGoverno, ORGAOS } from "./governo.ts";
 import { listaDoMes } from "./documentos.ts";
 import { dataBR } from "./util.ts";
 import { diasAte, listaVencimentos, TIPOS_VENCIMENTO } from "./vencimentos.ts";
+import { guiasParaAvisar } from "./portal-cliente.ts";
 
 type DB = DatabaseSync;
 
@@ -75,6 +76,13 @@ export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
   if (fila.n) {
     itens.push({ grupo: "Documentos", chave: "arquivos-recebidos", href: "/documentos?aba=arquivos", nome: "Arquivos recebidos",
       motivo: `${fila.n} arquivo(s) de clientes para conferir desde ${dataBR(fila.desde!.slice(0, 10))}`, valor: `${fila.n}`, impacto: 0, urgencia: 1, acao: "Conferir" });
+  }
+  // guias que vencem em até 3 dias sem aviso ao cliente (C4)
+  let avisos = 0;
+  try { avisos = guiasParaAvisar(db, hojeISO).filter((g) => !g.aviso_em && g.telefone).length; } catch { /* antes da migração 021 */ }
+  if (avisos) {
+    itens.push({ grupo: "Obrigações", chave: "avisos-guias", href: "/obrigacoes?aba=guias", nome: "Avisar vencimento de guias",
+      motivo: `${avisos} guia(s) vencem em até 3 dias e o cliente ainda não foi avisado`, valor: `${avisos}`, impacto: 0, urgencia: 2, acao: "Avisar" });
   }
   // backup: mais de 2 dias sem backup, a última tentativa falhou, ou o automático está desligado
   const bk = situacaoBackup(db);
