@@ -87,3 +87,44 @@ export async function salvarConfigDocumentos(f: FormData) {
   gravarConfig(db, "documentos_modelo", txt(f, "modelo").slice(0, 1500) || MODELO_DOCUMENTOS);
   voltar(destino(f), "Mensagem e prazo salvos.");
 }
+
+/* ---------------- Arquivos recebidos ---------------- */
+
+const ARQ = "/documentos?aba=arquivos";
+
+/** Busca no ZapFlow os arquivos que chegaram pelo WhatsApp (só no clique). */
+export async function buscarArquivosAcao() {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { buscarArquivosZapflow } = await import("@/lib/arquivos-recebidos");
+  const { mesAtual } = await import("@/lib/util");
+  const { auditar } = await import("@/lib/usuarios");
+  const db = getDb();
+  let msg: string;
+  try {
+    const r = await buscarArquivosZapflow(db, mesAtual());
+    msg = `${r.novos} arquivo(s) novo(s) do WhatsApp.${r.repetidos ? ` ${r.repetidos} já estava(m) aqui.` : ""}${r.erros.length ? ` Erro em ${r.erros.length}: ${r.erros.join("; ")}` : ""}`;
+    auditar(db, "arquivos_buscados", { usuarioId: u.id, email: u.email, detalhe: `${r.novos} novo(s)` });
+  } catch (e) { msg = `Erro: ${(e as Error).message}`; }
+  voltar(ARQ, msg.slice(0, 900));
+}
+
+/** Confirma (ou descarta) os arquivos marcados, em lote. */
+export async function arquivosLoteAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { confirmarArquivos, descartarArquivos, TIPOS_ARQUIVO } = await import("@/lib/arquivos-recebidos");
+  const { hoje } = await import("@/lib/util");
+  const { auditar } = await import("@/lib/usuarios");
+  const ids = f.getAll("sel").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (!ids.length) voltar(ARQ, "Erro: marque pelo menos um arquivo.");
+  const db = getDb();
+  if (txt(f, "acao") === "descartar") {
+    const n = descartarArquivos(db, ids);
+    auditar(db, "arquivos_descartados", { usuarioId: u.id, email: u.email, detalhe: `${n} arquivo(s)` });
+    voltar(ARQ, `${n} arquivo(s) descartado(s).`);
+  }
+  const r = await confirmarArquivos(db, ids.map((id) => ({
+    id, cliente_id: num(f, `cliente_${id}`) || null, tipo: txt(f, `tipo_${id}`) in TIPOS_ARQUIVO ? txt(f, `tipo_${id}`) : null, item_id: num(f, `item_${id}`) || null,
+  })), u.nome, hoje());
+  auditar(db, "arquivos_confirmados", { usuarioId: u.id, email: u.email, detalhe: `${r.feitos} arquivo(s), ${r.guias} guia(s)` });
+  voltar(ARQ, `${r.feitos} arquivo(s) confirmado(s).${r.guias ? ` ${r.guias} guia(s) foram para Obrigações › Guias, para conferir.` : ""}${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
+}

@@ -11,12 +11,13 @@ import { pode, temEquipe } from "@/lib/usuarios";
 import { dataBR, mesAtual, nomeMes, somarMeses, vencimentoNoMes } from "@/lib/util";
 import { Aviso, Kpi, SeletorMes } from "@/components/ui";
 import { PedidoTexto } from "@/components/documentos";
+import { AbaArquivos } from "./arquivos";
 import {
   gerarListaDocumentos, recebiTudo, registrarPedidoDocs, salvarConfigDocumentos, salvarDocumentosCliente, salvarTipoDocumento, statusDocumento,
 } from "../acoes-documentos";
 
 type SP = Promise<{ mes?: string; aba?: string; ver?: string; c?: string; msg?: string }>;
-const ABAS: [string, string][] = [["", "Lista do mês"], ["clientes", "Clientes"], ["tipos", "Documentos"]];
+const ABAS: [string, string][] = [["", "Lista do mês"], ["arquivos", "Arquivos recebidos"], ["clientes", "Clientes"], ["tipos", "Documentos"]];
 const VER: [string, string][] = [["", "Com pendência"], ["sem_pedido", "Ainda não pedidos"], ["completos", "Completos"], ["todos", "Todos"]];
 const CANAIS: [string, string][] = [["whatsapp", "WhatsApp"], ["telefone", "Ligação"], ["email", "E-mail"], ["pessoalmente", "Pessoalmente"]];
 
@@ -42,6 +43,7 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
   const recebidos = itens.filter((i) => i.status !== "pendente").length;
   const antigas = pendentesAntesDe(db, mes);
   const sel = sp.c ? todos.find((c) => String(c.cliente_id) === sp.c) : undefined;
+  const naFila = (db.prepare(`SELECT COUNT(*) AS n FROM arquivos_recebidos WHERE status = 'conferir'`).get() as { n: number }).n;
 
   const qs = (extra: Record<string, string | undefined>) => {
     const p = new URLSearchParams({ mes, ...(aba ? { aba } : {}), ...(ver ? { ver } : {}) });
@@ -64,7 +66,7 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
       <Aviso msg={sp.msg} />
 
       <div className="abas">
-        {ABAS.map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={k ? `/documentos?mes=${mes}&aba=${k}` : `/documentos?mes=${mes}`}>{r}</Link>)}
+        {ABAS.map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={k ? `/documentos?mes=${mes}&aba=${k}` : `/documentos?mes=${mes}`}>{r}{k === "arquivos" && naFila ? ` (${naFila})` : ""}</Link>)}
       </div>
 
       {aba === "" && (<>
@@ -138,6 +140,7 @@ export default async function Documentos({ searchParams }: { searchParams: SP })
         )}
       </>)}
 
+      {aba === "arquivos" && <AbaArquivos editar={editar} mes={mes} />}
       {aba === "clientes" && <AbaClientes editar={editar} />}
       {aba === "tipos" && <AbaTipos editar={editar} mes={mes} />}
     </>
