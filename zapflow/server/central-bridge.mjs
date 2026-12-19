@@ -12,6 +12,8 @@
  *   GET /api/central/contato       resumo de um contato (por id, CPF/CNPJ ou telefone) para a ficha do cliente na Central
  *   GET /api/central/atividade     última mensagem do cliente e do escritório por contato (Clientes em risco)
  *   POST /api/central/enviar       envia UMA mensagem de texto que a pessoa conferiu e confirmou na Central (um clique = uma mensagem)
+ *   GET  /api/central/arquivos     arquivos que os contatos mandaram pelo WhatsApp e a Central ainda não buscou (base64)
+ *   POST /api/central/arquivos/recebidos  { ids } a Central confirma que guardou: o ZapFlow apaga o conteúdo
  *
  * Autenticação: Authorization: Bearer <CENTRAL_TOKEN> (variável de ambiente do ZapFlow).
  * Na Central: Integrações > ZapFlow > URL base = http://<host-do-zapflow>:4180/api , token = CENTRAL_TOKEN.
@@ -385,7 +387,52 @@ export async function enviarArquivoPelaCentral({ contato = '', doc = '', tel = '
   return { status: 200, ok: true, contato: c ? c.id : null, provider: wa.provider || null };
 }
 
+/* ---------------- Arquivos recebidos pelo WhatsApp ---------------- */
+
+export const LIMITE_ARQUIVO = 5 * 1024 * 1024;
+const TIPOS_ACEITOS = /^(application\/pdf|application\/xml|text\/xml|text\/plain|text\/csv|application\/vnd\.ms-excel|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/x-ofx|application\/ofx|application\/octet-stream|image\/(jpeg|png))$/i;
+
+/** Guarda um arquivo recebido de um contato (PDF, XML, OFX, CSV, planilha ou foto) até a Central buscar. Nada é processado aqui. */
+export function guardarArquivoRecebido({ phone, nome, mime, dados, legenda }) {
+  const buf = Buffer.isBuffer(dados) ? dados : Buffer.from(dados || []);
+  if (!buf.length) return { ok: false, motivo: 'vazio' };
+  if (buf.length > LIMITE_ARQUIVO) return { ok: false, motivo: 'maior que 5 MB' };
+  const tipo = String(mime || 'application/octet-stream').split(';')[0].trim();
+  if (!TIPOS_ACEITOS.test(tipo)) return { ok: false, motivo: `tipo não aceito (${tipo})` };
+  const id = uid('arq');
+  const limpo = String(nome || 'arquivo').replace(/[^\w .()\-À-ÿ]/g, '_').slice(0, 120) || 'arquivo';
+  db.prepare('INSERT INTO central_arquivos (id, phone, nome, mime, dados, tamanho, legenda, recebido_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, String(phone || '').replace(/\D/g, ''), limpo, tipo, buf, buf.length, legenda ? String(legenda).slice(0, 500) : null, new Date().toISOString());
+  return { ok: true, id };
+}
+
+/** Até 20 arquivos ainda não entregues, mais antigos primeiro (cabe em uma resposta de até ~100 MB em base64 no pior caso). */
+export function listarArquivosRecebidos() {
+  const tel = "substr(replace(replace(replace(replace(replace(c.phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), -8)";
+  const doc = temColuna('contacts', 'doc') ? 'c.doc' : 'NULL';
+  const contato = db.prepare(`SELECT c.id, c.name, ${doc} AS doc FROM contacts c WHERE ${tel} = ? ORDER BY c.last_message_at DESC LIMIT 1`);
+  return db.prepare('SELECT id, phone, nome, mime, dados, legenda, recebido_em FROM central_arquivos WHERE entregue_em IS NULL AND dados IS NOT NULL ORDER BY recebido_em LIMIT 20').all()
+    .map((r) => {
+      const c = String(r.phone || '').length >= 8 ? contato.get(String(r.phone).slice(-8)) : null;
+      const d = String(c?.doc || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+      return { id: r.id, telefone: r.phone, nome: r.nome, mime: r.mime, base64: Buffer.from(r.dados).toString('base64'), legenda: r.legenda, recebido_em: r.recebido_em,
+        contato: c?.id || null, contato_nome: c?.name || null, documento: d.length === 11 || d.length === 14 ? d : null };
+    });
+}
+
+/** A Central guardou: apaga o conteúdo (fica só o registro de que chegou). */
+export function marcarArquivosEntregues(ids) {
+  const lista = Array.isArray(ids) ? ids.map(String).slice(0, 100) : [];
+  const st = db.prepare('UPDATE central_arquivos SET entregue_em = ?, dados = NULL WHERE id = ? AND entregue_em IS NULL');
+  let n = 0;
+  const agora = new Date().toISOString();
+  for (const id of lista) n += Number(st.run(agora, id).changes);
+  return n;
+}
+
 export function registerCentralBridgeRoutes(app, { enviar, enviarArquivo } = {}) {
+  app.get('/api/central/arquivos', (_req, res) => res.json({ data: listarArquivosRecebidos() }));
+  app.post('/api/central/arquivos/recebidos', (req, res) => res.json({ ok: true, entregues: marcarArquivosEntregues(req.body?.ids) }));
   if (enviarArquivo) {
     app.post('/api/central/enviar-arquivo', async (req, res) => {
       const b = req.body || {};

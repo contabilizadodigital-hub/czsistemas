@@ -171,6 +171,18 @@ db.exec(`
 `);
 
 // Safe migrations for existing SQLite databases
+// Arquivos que clientes mandam pelo WhatsApp, guardados até a Central buscar (Documentos › Arquivos recebidos).
+db.exec(`CREATE TABLE IF NOT EXISTS central_arquivos (
+  id TEXT PRIMARY KEY,
+  phone TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  dados BLOB,
+  tamanho INTEGER NOT NULL DEFAULT 0,
+  legenda TEXT,
+  recebido_em TEXT NOT NULL,
+  entregue_em TEXT
+)`);
 try { db.exec('ALTER TABLE products ADD COLUMN min_stock INTEGER NOT NULL DEFAULT 5'); } catch {}
 try { db.exec('ALTER TABLE products ADD COLUMN supplier_id TEXT'); } catch {}
 try { db.exec("ALTER TABLE custom_tools ADD COLUMN sample_input TEXT NOT NULL DEFAULT ''"); } catch {}
