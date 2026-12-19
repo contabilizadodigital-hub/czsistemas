@@ -5,6 +5,7 @@ import type { Sistema } from "./financeiro.ts";
 import { paraCentavos } from "./util.ts";
 import { normalizarDocumento } from "./formatos.ts";
 import { aplicarEventoCz, ehEventoCz, semArquivos } from "./fechamento.ts";
+import { receberArquivo } from "./arquivos-recebidos.ts";
 
 /**
  * Integração Central <-> sistemas (Portal, Contábil, Minhas Finanças).
@@ -161,6 +162,17 @@ export function aplicarEvento(db: DB, sistemaId: number, evento: string, dados: 
       const r = db.prepare(`UPDATE despesas SET status='paga', pago_em = COALESCE(?, date('now')) WHERE sistema_id=? AND externo_id=?`)
         .run(str(dados.pago_em)?.slice(0, 10) ?? null, sistemaId, String(dados.id));
       if (!r.changes) throw new Error(`Despesa externa ${dados.id} não encontrada`);
+      return;
+    }
+    case "arquivo.recebido": {
+      // arquivo que o cliente mandou pelo Portal (ou pelo WhatsApp, empurrado pelo ZapFlow): vai para Documentos › Arquivos recebidos
+      const slug = (db.prepare(`SELECT slug FROM sistemas WHERE id = ?`).get(sistemaId) as { slug: string } | undefined)?.slug;
+      if (slug !== "portal" && slug !== "zapflow") throw new Error("arquivo.recebido só é aceito do Portal ou do ZapFlow");
+      exigir(dados, "nome", "base64");
+      const r = receberArquivo(db, { origem: slug, externo_id: str(dados.id), nome: String(dados.nome), mime: String(dados.mime ?? ""),
+        conteudo: Buffer.from(String(dados.base64), "base64"), telefone: str(dados.telefone), documento: str(dados.documento),
+        legenda: str(dados.legenda), recebido_em: str(dados.recebido_em) }, new Date().toISOString().slice(0, 7));
+      if (!r.ok) throw new Error(`Arquivo recusado: ${r.motivo}`);
       return;
     }
     default: {

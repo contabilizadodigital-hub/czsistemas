@@ -70,6 +70,12 @@ export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
       motivo: `${g.lista.length} cliente(s) sem conferir há ${g.lista[0].frequencia} dia(s) ou mais${nunca ? ` (${nunca} nunca conferido)` : ""}`,
       valor: `${g.lista.length} cliente(s)`, impacto: 0, urgencia: 0, acao: "Conferir" });
   }
+  // arquivos que clientes mandaram (WhatsApp/Portal) esperando conferência
+  const fila = (db.prepare(`SELECT COUNT(*) AS n, MIN(recebido_em) AS desde FROM arquivos_recebidos WHERE status = 'conferir'`).get() as { n: number; desde: string | null });
+  if (fila.n) {
+    itens.push({ grupo: "Documentos", chave: "arquivos-recebidos", href: "/documentos?aba=arquivos", nome: "Arquivos recebidos",
+      motivo: `${fila.n} arquivo(s) de clientes para conferir desde ${dataBR(fila.desde!.slice(0, 10))}`, valor: `${fila.n}`, impacto: 0, urgencia: 1, acao: "Conferir" });
+  }
   // backup: mais de 2 dias sem backup, a última tentativa falhou, ou o automático está desligado
   const bk = situacaoBackup(db);
   if (bk.alerta) {
