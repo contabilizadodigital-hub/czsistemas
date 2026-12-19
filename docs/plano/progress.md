@@ -53,3 +53,8 @@
   SEFAZ só no clique (ficha ou lote em Documentos), ultNSU/maxNSU e espera de 1 h, checklist de notas marcado, notas de produção para o
   Cz em /api/v1/cz/pendentes. Ambiente começa em homologação; troca manual com confirmação. Migração 020 reversível. 169 testes, build,
   E2E com SEFAZ falsa por mTLS, capturas PC/celular.
+- Item 9 (C4 Portal do cliente) feito: página por cliente no site (link.php, tipo portal) com O que fazer, Guias (Pix, código de
+  barras, PDF, situação), Andamento (Fechamento simplificado), Enviar documentos (vai para Arquivos recebidos), Documentos da empresa
+  (+ certidões) e Resumo do mês (evento resumo.mes do Cz). Publicação só no clique (ficha ou Guias em lote), marcar paga, avisos de
+  vencimento em lote pelo ZapFlow com confirmação, item no Meu dia. Migração 021 reversível. 173 testes, build, E2E com o site PHP
+  real (servidor embutido + SQLite), capturas PC/celular.

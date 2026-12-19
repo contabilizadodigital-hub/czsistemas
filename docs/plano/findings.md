@@ -56,3 +56,6 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 - NF-e DistDFe: URL de homologação confirmada na página oficial (hom.nfe.fazenda.gov.br, Relação de Serviços Web, AN). SOAPAction
   não aparece na NT: usado namespace + operação (padrão .asmx); conferir na homologação §20. Sem manifestação do destinatário as notas
   recebidas vêm só como resumo (resNFe); manifestar é ação do cliente e não foi feita. Notas de homologação não vão para o Cz.
+- C4: o Portal segue a solução A2 (página publicada no site por token), porque a Central não fica exposta na internet. O "Portal"
+  com login do cliente (sistema externo) não está no repositório; a página por link funciona sem ele. Situação "paga" é marcada pelo
+  escritório (não há retorno de pagamento da Receita/banco para guias).

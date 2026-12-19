@@ -152,6 +152,7 @@ A Central **só registra o que o Cz avisou**. Ela não transmite nada e não man
 | `obrigacao.entregue` | **documento/cliente_id**, **obrigacao**, **competencia**, **recibo** (número do recibo/protocolo), entregue_em, arquivo, recibo_pdf `{nome, base64}` | Situação "Entregue". A tarefa fica concluída por "Cz Sistemas (recibo)" na data da entrega, com o recibo anexado. Uma tarefa dispensada continua dispensada. |
 | `guia.gerada` | **documento/cliente_id**, **pdf** `{nome, base64}`, tipo (`DAS`, `DAS-MEI`, `DARF`, `FGTS`, `DAE`, `DAM`, `GPS`, `outra`), competencia (`AAAA-MM`), valor/valor_centavos, vencimento, linha_digitavel, pix, obrigacao | A guia entra em Obrigações › Guias **para conferir**, igual ao upload. A linha digitável e o Pix são conferidos; se não conferirem, ficam de fora e viram aviso. O mesmo PDF reenviado não duplica. |
 | `fechamento.etapa` | **documento/cliente_id**, **competencia** (`AAAA-MM`), **etapa** (`lancado` ou `apurado`), em | Marca a etapa no Obrigações › Fechamento. |
+| `resumo.mes` | **documento/cliente_id**, **competencia** (`AAAA-MM`), faturamento_centavos, impostos_centavos, lucro_centavos (pelo menos um) | Guarda o resumo do mês. Ele aparece no Portal do cliente com a comparação com o mês anterior. Reenviar atualiza. |
 
 Exemplo:
 ```json
@@ -222,3 +223,30 @@ Exemplo:
   - se o Node aceita a cadeia TLS do servidor.
 - **Não faz:** manifestação do destinatário (ciência da operação), que é o que libera o XML completo das notas recebidas. Por isso, para as recebidas, vem o resumo (`resNFe`).
 - **NFS-e (ADN):** aguardando a documentação da API. O Swagger exige certificado e o manual não traz os campos.
+
+
+## 8. Portal do cliente (pelo site)
+
+- **Mesma solução dos links públicos (A2).** A Central publica no site uma página por cliente (`{site}/api/link.php?t=TOKEN`). O token tem 32 caracteres aleatórios. Só a Central publica, sempre no clique:
+  - ficha do cliente › Portal do cliente › **Publicar Portal**;
+  - Obrigações › Guias › **Publicar marcadas no Portal** (ou ⋯ › Publicar no Portal).
+- **O que o cliente vê:**
+  - O que fazer: as guias a pagar e os documentos do mês que faltam.
+  - Guias publicadas: Pix copia e cola, código de barras, PDF e situação (a pagar, vence hoje, vencida, paga).
+  - Andamento do mês: até 5 etapas tiradas do Fechamento.
+  - Enviar documentos.
+  - Documentos da empresa: contrato social, cartão CNPJ, alvará e as certidões salvas em Vencimentos.
+  - Resumo do mês, com os dados do Cz (`resumo.mes`).
+  - A página não traz CPF/CNPJ nem dados internos.
+- **Arquivos da página:**
+  - `links-publicar` aceita `tipo: "portal"` e `arquivos: [{ chave, nome, mime, base64 }]`.
+  - A lista substitui todos os arquivos daquele token (tabela `central_arquivos`).
+  - `links-remover` também apaga os arquivos.
+- **Envio do cliente:**
+  - Tipos aceitos: PDF, XML, OFX, CSV, TXT, planilha ou foto, até 5 MB. O conteúdo é conferido, não só a extensão.
+  - Vira uma resposta `tipo: "arquivo"` (`dados: { nome, mime, item }` + `arquivo` em base64).
+  - A Central busca em Documentos › Arquivos recebidos › **Buscar no Portal** (ou na sincronização). O arquivo entra na fila para conferir, já com o cliente do link.
+- **Paga e avisos:**
+  - "Marcar como paga" é feito na Central (⋯ da guia) e atualiza o Portal.
+  - Os avisos de vencimento (guias que vencem em até 3 dias) são preparados em Obrigações › Guias e enviados pelo ZapFlow só depois da confirmação.
+- **Arquivos do site para atualizar:** `api/central-links.php`, `api/central-links-api.php` e `api/link.php`. O `ping` responde `versao: 2`.
