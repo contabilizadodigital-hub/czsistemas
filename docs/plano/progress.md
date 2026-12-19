@@ -69,3 +69,6 @@
   limite de tentativas também por conta (o IP vem de cabeçalho que pode ser trocado) e mapa de tentativas limitado; cabeçalhos
   X-Frame-Options/nosniff/Referrer-Policy na Central e X-Frame-Options no link.php. Conferido sem mudança: segredos gerados na 1ª
   execução, Central/ZapFlow só em 127.0.0.1 por padrão, tokens comparados em tempo constante, PHP sem erros na tela.
+- Item 12 (E2E) feito: 30 telas principais abertas logado no PC (1400px) e no celular (iPhone 13), com banco de exemplo, site PHP
+  e ZapFlow falsos: nenhuma com erro de página, erro no console ou rolagem lateral no celular. Os fluxos de cada parte (emitir,
+  cobrar, guias, arquivos, portal, pedidos) já tinham E2E próprio com capturas.
