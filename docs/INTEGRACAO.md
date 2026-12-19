@@ -130,3 +130,47 @@ O sistema deve conferir assinatura, `aud`, `exp` e **recusar nonce repetido**; d
 **Sair (sistema → Central):** o sistema manda o navegador para `GET {central}/sair`, que encerra a Central e avisa os demais sistemas.
 
 O ZapFlow já implementa isso em `zapflow/server/central-sso.mjs`. Para o Portal, basta implementar as mesmas duas rotas e marcar **Login unificado** em Sistemas.
+
+---
+
+## 5. Cz Sistemas (contábil): andamento do fechamento
+
+Só o sistema **contábil** (`slug: contabil`) pode mandar estes eventos. Ele os manda pelo webhook da seção 1 (`POST /api/webhooks/contabil`, assinado). Outro sistema recebe o erro "só é aceito do sistema contábil".
+A Central **só registra o que o Cz avisou**. Ela não transmite nada e não manda nada ao cliente. A marcação manual na Central continua valendo.
+
+**Cliente:** mande `documento` (CPF/CNPJ, com ou sem máscara; é o preferido) **ou** `cliente_id`, que é o id do cliente no Cz e exige um `cliente.upsert` enviado antes.
+**Obrigação:**
+- `obrigacao` é a **sigla do catálogo da Central** (Obrigações › Tipos e prazos, ex.: `PGDAS-D`, `DCTFWeb`, `EFD-Contrib`, `FGTS`). Maiúsculas e minúsculas tanto faz.
+- `competencia` vem como `AAAA-MM`, `AAAA-Tn` (trimestral) ou `AAAA` (anual).
+- A tarefa precisa existir na Central: ela é gerada em Obrigações › Lista. Se não existir, o evento volta com erro e nada é criado.
+**Datas:** `AAAA-MM-DD`. Se a data faltar, vale o dia em que o evento chegou.
+**PDFs:** vão em `{ "nome": "arquivo.pdf", "base64": "..." }`, com no máximo 3 MB cada e 12 MB por chamada. A Central confere o cabeçalho `%PDF-`. O base64 **não** vai para o log de eventos.
+
+| Evento | Campos de `dados` (obrigatórios em **negrito**) | O que a Central faz |
+|---|---|---|
+| `obrigacao.pronta` | **documento/cliente_id**, **obrigacao**, **competencia**, arquivo (nome do arquivo gerado: SPED, DCTFWeb etc.), em | Situação "Pronta para transmitir". A tarefa passa de "A fazer" para "Em andamento". Se a obrigação já foi entregue, não volta atrás. |
+| `obrigacao.entregue` | **documento/cliente_id**, **obrigacao**, **competencia**, **recibo** (número do recibo/protocolo), entregue_em, arquivo, recibo_pdf `{nome, base64}` | Situação "Entregue". A tarefa fica concluída por "Cz Sistemas (recibo)" na data da entrega, com o recibo anexado. Uma tarefa dispensada continua dispensada. |
+| `guia.gerada` | **documento/cliente_id**, **pdf** `{nome, base64}`, tipo (`DAS`, `DAS-MEI`, `DARF`, `FGTS`, `DAE`, `DAM`, `GPS`, `outra`), competencia (`AAAA-MM`), valor/valor_centavos, vencimento, linha_digitavel, pix, obrigacao | A guia entra em Obrigações › Guias **para conferir**, igual ao upload. A linha digitável e o Pix são conferidos; se não conferirem, ficam de fora e viram aviso. O mesmo PDF reenviado não duplica. |
+| `fechamento.etapa` | **documento/cliente_id**, **competencia** (`AAAA-MM`), **etapa** (`lancado` ou `apurado`), em | Marca a etapa no Obrigações › Fechamento. |
+
+Exemplo:
+```json
+{ "eventos": [
+  { "evento": "fechamento.etapa", "dados": { "documento": "11.444.777/0001-61", "competencia": "2026-11", "etapa": "apurado", "em": "2026-12-12" } },
+  { "evento": "obrigacao.entregue", "dados": { "documento": "11444777000161", "obrigacao": "PGDAS-D", "competencia": "2026-11",
+    "recibo": "07.20.26334.1234567-8", "entregue_em": "2026-12-15", "recibo_pdf": { "nome": "recibo.pdf", "base64": "JVBERi0..." } } }
+] }
+```
+
+**Leitura pela Central:** em vez do webhook (ou junto com ele), o Cz pode responder `GET {url_base}/central/andamento` com `{ "data": [ { "evento": "...", "dados": { ... } } ] }`, nos mesmos formatos da tabela. A Central lê isso no **Sincronizar agora** (e na sincronização automática). Se responder 404, o passo é ignorado. Reaplicar um item é seguro: tudo é atualização, e guia repetida não duplica.
+
+**Etapas do Fechamento** (uma linha por cliente, competência = mês anterior ao do prazo):
+
+| Etapa | De onde vem |
+|---|---|
+| documentos recebidos | Lista de documentos do mês, em Documentos |
+| lançado | `fechamento.etapa` = `lancado`, ou marcado à mão |
+| apurado | `fechamento.etapa` = `apurado`, ou marcado à mão |
+| guias geradas | Uma guia confirmada para cada obrigação que tem guia (PGDAS-D, DAS-MEI, FGTS, DCTFWeb, PIS/COFINS, IRPJ/CSLL) |
+| guias enviadas | Cada guia confirmada foi enviada: o envio pelo ZapFlow é registrado sozinho, ou você clica em "Marcar como enviada" |
+| concluído | Todas as tarefas do mês concluídas ou dispensadas |

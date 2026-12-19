@@ -253,3 +253,14 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] **Salvar em Vencimentos** → aparece em Certidão (CND/CRF) com o botão PDF. Enviar a próxima CND do mesmo cliente → renova o mesmo item (não duplica).
 - [ ] Mesmo PDF duas vezes → "este arquivo já foi enviado". **Descartar marcadas** apaga só o que ainda não foi salvo.
 
+## 18. Obrigações › Fechamento e eventos do Cz
+
+- [ ] Integrações › Sistema Contábil › **Gerar segredo**. Configurar no Cz o webhook `POST /api/webhooks/contabil` com esse segredo (contrato em docs/INTEGRACAO.md §5).
+- [ ] Gerar as tarefas do mês (Obrigações › Lista). No Cz, concluir a apuração de um cliente: chega `obrigacao.pronta` e a tarefa mostra **Pronta para transmitir**.
+- [ ] Transmitir no portal oficial. O Cz manda `obrigacao.entregue` com o recibo, a tarefa fica **Entregue** e o recibo abre em Detalhes.
+- [ ] Guia gerada no Cz (`guia.gerada`) → aparece em Guias › Conferir com o aviso "guia enviada pelo Cz Sistemas". Confirmar.
+- [ ] Enviar a guia pelo ZapFlow → "Enviada" na aba Guias. Outra guia: ⋯ › **Marcar como enviada**.
+- [ ] Fechamento: o cliente anda de etapa. Sem aviso do Cz, ⋯ › **Marcar lançado/apurado**. Parado há 5 dias ou mais → aparece em **Travados**.
+- [ ] Integrações › log de eventos: o PDF não aparece no log (só o tamanho). Evento de obrigação inexistente → erro no log, nada criado.
+- [ ] Opcional: o Cz responder `GET /central/andamento` e testar **Sincronizar agora**.
+
