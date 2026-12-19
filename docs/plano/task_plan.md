@@ -18,7 +18,7 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 9 | Revisão NFS-e antes da produção restrita + IBS/CBS | nfse-nacional, reforma-tributaria-ibs-cbs | feito (produção 1.02 aguarda o endereço /v2) |
 | 10 | LGPD: inventário, lacunas, Política de Privacidade | lgpd-revisao-sistema | não fazer (decisão do usuário, 19/12/2026) |
 | 11 | Configurações inseguras | insecure-defaults (manual) | feito |
-| 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | pendente |
+| 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | feito |
 
 ## Next Step
-Parte C concluída. Próximo: E2E dos fluxos principais (LGPD: não fazer). NFS-e ADN aguarda o texto do Swagger; validação de IE aguarda você.
+Plano concluído (LGPD: não fazer). NFS-e ADN aguarda o texto do Swagger; validação de IE aguarda você.
