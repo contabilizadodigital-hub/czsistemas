@@ -245,7 +245,7 @@ export function securityHeadersMiddleware(req, res, next) {
 }
 
 // --- Strict Origin-Checked CORS (no wildcard '*') ---
-function isAllowedOrigin(origin, req) {
+export function isAllowedOrigin(origin, req) {
   if (!origin) return true;
   try {
     const u = new URL(origin);
@@ -257,9 +257,13 @@ function isAllowedOrigin(origin, req) {
         if (new URL(configuredUrl).origin === u.origin) return true;
       } catch {}
     }
-    const h = u.hostname.toLowerCase();
-    if (h === 'localhost' || h === '127.0.0.1' || h === '::1') return true;
-    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(h)) return true;
+    // localhost, 127.0.0.1 e ::1 são o mesmo computador: aceita só na MESMA porta do ZapFlow.
+    // Outras portas (outros programas) e outros IPs da rede não são aceitos com o login.
+    const local = (x) => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(x);
+    const [rh, rp = ''] = reqHost.startsWith('[') ? [reqHost.slice(0, reqHost.indexOf(']') + 1), reqHost.split(']:')[1] || ''] : reqHost.split(':');
+    const porta = u.port || (u.protocol === 'https:' ? '443' : '80');
+    const portaReq = rp || (req.secure ? '443' : '80');
+    if (local(u.hostname.toLowerCase()) && local(rh) && porta === portaReq) return true;
     return false;
   } catch {
     return false;

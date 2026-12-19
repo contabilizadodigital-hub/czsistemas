@@ -9,6 +9,16 @@ const nextConfig = {
   outputFileTracingIncludes: { "/**": ["./node_modules/xmllint-wasm/**", "./nfse-xsd/**", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", "./node_modules/pdfjs-dist/package.json"] },
   // extrato bancário (Conciliação) vai por server action
   experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  // cabeçalhos de proteção: não abre dentro de site de terceiros, não "adivinha" o tipo de arquivo e
+  // não manda o endereço (que pode ter token de link público) para sites externos
+  async headers() {
+    return [{ source: "/:path*", headers: [
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "same-origin" },
+    ] }];
+  },
+  poweredByHeader: false,
   webpack: (config, { isServer }) => {
     if (isServer) {
       config.externals = [...(config.externals || []), { "node:sqlite": "commonjs node:sqlite" }];

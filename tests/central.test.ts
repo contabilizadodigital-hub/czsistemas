@@ -205,6 +205,10 @@ test("usuários: senha, papéis, sistemas e último admin", async () => {
   assert.ok(U.bloqueado("ip|x") > 0);
   U.limparFalhas("ip|x");
   assert.equal(U.bloqueado("ip|x"), 0);
+  // IP trocado a cada tentativa: o limite por conta continua valendo e o mapa não cresce sem fim
+  for (let i = 0; i < 6000; i++) { U.registrarFalha(`ip${i}|y`); U.registrarFalha("conta|y"); }
+  assert.ok(U.bloqueado("conta|y", 24) > 0);
+  assert.equal(U.bloqueado("ip5999|y", 5), 0);
 });
 
 test("ADMIN_PASSWORD cria o 1º administrador (compatibilidade)", async () => {

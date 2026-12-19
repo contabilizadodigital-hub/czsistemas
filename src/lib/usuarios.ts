@@ -164,7 +164,10 @@ export function bloqueado(chave: string, max = MAX): number {
 }
 
 export function registrarFalha(chave: string) {
-  tentativas.set(chave, [...(tentativas.get(chave) ?? []), Date.now()]);
+  const agora = Date.now();
+  // com muitos IPs diferentes (cabeçalho trocado), o mapa não cresce sem fim: tira o que já saiu da janela
+  if (tentativas.size > 5000) for (const [k, l] of tentativas) if (!l.length || agora - l[l.length - 1] >= JANELA) tentativas.delete(k);
+  tentativas.set(chave, [...(tentativas.get(chave) ?? []), agora]);
 }
 
 export function limparFalhas(chave: string) {
