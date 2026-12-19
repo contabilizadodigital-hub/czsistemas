@@ -202,4 +202,23 @@ Exemplo:
 **Cz (conciliação):**
 - Usa a chave da API do Portal (`Authorization: Bearer`, seção 3).
 - `GET /api/v1/cz/pendentes` → `{ extratos: [{ id, cliente_documento, cliente, nome, mime, base64, recebido_em, mes }] }`. Vem no máximo 50 por vez.
-- `POST /api/v1/cz/recebidos` com `{ extratos: [ids] }` → o que foi confirmado não volta mais.
+- O mesmo `GET` traz também `notas`: NF-e baixadas da SEFAZ **em produção**, no formato `[{ id, cliente_documento, cliente, tipo (resumo|completa|evento), direcao (emitida|recebida), chave, emitida_em, valor_centavos, situacao, schema_xml, xml }]`. O XML vem como a SEFAZ entregou.
+- `POST /api/v1/cz/recebidos` com `{ extratos: [ids], notas: [ids] }` → o que foi confirmado não volta mais.
+
+## 7. NF-e dos clientes (SEFAZ, Distribuição DF-e)
+
+- **Regras:** NT 2014.002 v1.40 (docs/fontes). Usa SOAP 1.1 com `nfeDistDFeInteresse`/`nfeDadosMsg`, `distDFeInt` versão 1.01 e `distNSU/ultNSU`.
+- **Endereços (Portal Nacional da NF-e › Relação de Serviços Web, Ambiente Nacional):**
+  - Produção: `https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx`
+  - Homologação: `https://hom1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx`
+- **Ambiente:** começa em homologação. A troca é só manual, em Configurações › Fiscal › NF-e dos clientes, com confirmação.
+- **Certificado:** conexão mTLS com o A1 do próprio cliente. Ele fica guardado criptografado (AES-256-GCM, mesma chave do certificado do escritório) e é recusado se for de outro CPF/CNPJ.
+- **Quando consulta:** só no clique, pela ficha do cliente ou por Documentos › Arquivos recebidos (em lote, com confirmação).
+- **Espera:** continua do último `ultNSU` até o `maxNSU` (no máximo 20 páginas). Com 137, 656 ou `ultNSU = maxNSU`, espera 1 hora.
+- **Checklist:** marca como recebido o item de notas do mês de emissão: "compra" para as recebidas, "venda/serviço" para as emitidas.
+- **Opcional:** `NFE_CA` (arquivo PEM ou texto) para confiar numa cadeia extra no TLS do servidor da SEFAZ. `NFE_DIST_URL` só para testes.
+- **A conferir na homologação:**
+  - o cabeçalho `SOAPAction` (`http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe/nfeDistDFeInteresse`), que a NT não mostra;
+  - se o Node aceita a cadeia TLS do servidor.
+- **Não faz:** manifestação do destinatário (ciência da operação), que é o que libera o XML completo das notas recebidas. Por isso, para as recebidas, vem o resumo (`resNFe`).
+- **NFS-e (ADN):** aguardando a documentação da API. O Swagger exige certificado e o manual não traz os campos.

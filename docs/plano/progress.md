@@ -49,3 +49,7 @@
   clique em "Buscar no WhatsApp"; Portal/ZapFlow podem empurrar pelo evento arquivo.recebido. Aba Documentos › Arquivos recebidos com
   cliente/tipo/item sugeridos e confirmação em lote (checklist marcado, guia vai para Guias › Conferir). Extratos para o Cz por
   /api/v1/cz/pendentes e /recebidos. Migração 019 reversível. 165 testes, build, E2E com ZapFlow falso, capturas PC/celular.
+- Item 8e (C3 parte 2, NF-e DistDFe) feito: certificado A1 do cliente na ficha (criptografado, validade em Vencimentos), busca na
+  SEFAZ só no clique (ficha ou lote em Documentos), ultNSU/maxNSU e espera de 1 h, checklist de notas marcado, notas de produção para o
+  Cz em /api/v1/cz/pendentes. Ambiente começa em homologação; troca manual com confirmação. Migração 020 reversível. 169 testes, build,
+  E2E com SEFAZ falsa por mTLS, capturas PC/celular.
