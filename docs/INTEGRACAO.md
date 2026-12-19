@@ -174,3 +174,32 @@ Exemplo:
 | guias geradas | Uma guia confirmada para cada obrigação que tem guia (PGDAS-D, DAS-MEI, FGTS, DCTFWeb, PIS/COFINS, IRPJ/CSLL) |
 | guias enviadas | Cada guia confirmada foi enviada: o envio pelo ZapFlow é registrado sozinho, ou você clica em "Marcar como enviada" |
 | concluído | Todas as tarefas do mês concluídas ou dispensadas |
+
+---
+
+## 6. Arquivos dos clientes (WhatsApp, Portal) e o Cz
+
+**ZapFlow (WhatsApp):**
+- O ZapFlow guarda os documentos e fotos que os contatos mandam: PDF, XML, OFX, CSV, planilha e JPG/PNG, até 5 MB cada.
+- A Central busca esses arquivos **no clique** em Documentos › Arquivos recebidos › **Buscar no WhatsApp**:
+  - `GET {url_base}/central/arquivos` → `{ data: [{ id, telefone, nome, mime, base64, legenda, recebido_em, contato, contato_nome, documento }] }`. Vem no máximo 20 por vez, só os que ainda não foram entregues.
+  - `POST {url_base}/central/arquivos/recebidos` com `{ ids: [...] }` → o ZapFlow apaga o conteúdo e guarda só o registro.
+- Um ZapFlow sem essa rota responde 404, e a Central avisa para atualizar.
+
+**Portal (ou ZapFlow, empurrando):**
+- O evento é `arquivo.recebido`, mandado pelo webhook da seção 1. Só `portal` e `zapflow` podem mandá-lo.
+- **Obrigatórios:** `nome` e `base64`.
+- **Opcionais:** `id`, `mime`, `documento` (CPF/CNPJ do cliente), `telefone`, `legenda` e `recebido_em`.
+- O base64 não vai para o log. O mesmo arquivo reenviado não duplica.
+
+**Na Central:**
+- O arquivo entra **para conferir**. A Central sugere o cliente (pelo CPF/CNPJ ou pelos 8 últimos dígitos do telefone), o tipo (nota, extrato, folha, guia, outro) e o item do checklist do mês.
+- A pessoa confirma em lote. Então:
+  - o item do checklist fica "recebido";
+  - uma guia em PDF vai para Obrigações › Guias, para conferir;
+  - um extrato fica disponível para o Cz.
+
+**Cz (conciliação):**
+- Usa a chave da API do Portal (`Authorization: Bearer`, seção 3).
+- `GET /api/v1/cz/pendentes` → `{ extratos: [{ id, cliente_documento, cliente, nome, mime, base64, recebido_em, mes }] }`. Vem no máximo 50 por vez.
+- `POST /api/v1/cz/recebidos` com `{ extratos: [ids] }` → o que foi confirmado não volta mais.
