@@ -48,3 +48,5 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 - Certidões (C1.3): sem PDFs reais no repositório. Rótulos usados: "Válida até", "Validade: dd/mm/aaaa a dd/mm/aaaa" (CRF),
   "Validade: dd/mm/aaaa - 180 dias" (CNDT), "Emitida às … do dia", "Expedição", "Informação obtida em". Conferir na homologação §17.
   "Automaticamente" (spec) ficou como: lê e preenche; você confere e clica em "Salvar em Vencimentos" (regra de ouro).
+- C2: o contrato do Cz é nosso (docs/INTEGRACAO.md §5); o Cz precisa implementar o envio. Obrigação identificada pela sigla do catálogo
+  da Central + competência; a tarefa precisa existir (não é criada pelo evento). O PDF em base64 não vai para o log de eventos.

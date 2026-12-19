@@ -41,3 +41,7 @@
   situação fiscal (cliente pelo CNPJ, situação, emissão, validade; "válida por N dias" é calculada com aviso). Conferir e "Salvar em
   Vencimentos" em lote (mesma certidão do cliente = renovação). PDF guardado e aberto pela lista. Migração 017 reversível. 158 testes,
   build, capturas PC/celular.
+- Item 8c (C2 Cz + Fechamento) feito: eventos do Cz no webhook do sistema contábil (obrigacao.pronta, obrigacao.entregue com recibo,
+  guia.gerada para conferir, fechamento.etapa) e leitura opcional GET /central/andamento. Aba Obrigações › Fechamento (6 etapas,
+  travados = 5+ dias, marcação manual de lançado/apurado). Guia enviada registrada (ZapFlow sozinho, ou "Marcar como enviada").
+  Migração 018 reversível. 161 testes, build, E2E com webhook assinado, capturas PC/celular.
