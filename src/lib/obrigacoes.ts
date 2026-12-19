@@ -187,14 +187,17 @@ export type Tarefa = {
   observacao: string | null; concluida_em: string | null; concluida_por: string | null; atrasada: boolean;
   /** há guia confirmada ligada (Obrigações › Guias) */
   guia: number;
+  /** aviso do Cz: pronta para transmitir / entregue (com recibo) */
+  entrega: "pronta" | "entregue" | null; recibo: string | null; recibo_pdf: number; arquivo: string | null;
 };
 
 export function tarefasDoMes(db: DB, mes: string, hojeISO: string): Tarefa[] {
   const rows = db.prepare(`
     SELECT o.*, c.nome AS cliente, c.regime, t.sigla, t.nome AS tipo, u.nome AS responsavel,
-      EXISTS (SELECT 1 FROM guias g WHERE g.obrigacao_id = o.id AND g.status = 'confirmada') AS guia
+      EXISTS (SELECT 1 FROM guias g WHERE g.obrigacao_id = o.id AND g.status = 'confirmada') AS guia,
+      e.situacao AS entrega, e.recibo, e.recibo_pdf IS NOT NULL AS recibo_pdf, e.arquivo
     FROM obrigacoes o JOIN clientes c ON c.id = o.cliente_id JOIN obrigacoes_tipos t ON t.id = o.tipo_id
-    LEFT JOIN usuarios u ON u.id = o.responsavel_id
+    LEFT JOIN usuarios u ON u.id = o.responsavel_id LEFT JOIN obrigacoes_entregas e ON e.obrigacao_id = o.id
     WHERE substr(o.prazo, 1, 7) = ? ORDER BY o.prazo, c.nome, t.ordem`).all(mes) as Omit<Tarefa, "atrasada">[];
   return rows.map((r) => ({ ...r, atrasada: (r.status === "pendente" || r.status === "andamento") && r.prazo < hojeISO }));
 }

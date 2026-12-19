@@ -413,6 +413,39 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS certidoes`],
   },
+  {
+    id: "018-fechamento",
+    descricao: "Fechamento e Cz: obrigação pronta/entregue com recibo, etapas lançado/apurado e envio das guias",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS obrigacoes_entregas (
+        obrigacao_id INTEGER PRIMARY KEY REFERENCES obrigacoes(id) ON DELETE CASCADE,
+        situacao TEXT NOT NULL CHECK (situacao IN ('pronta','entregue')),
+        arquivo TEXT,
+        pronta_em TEXT,
+        recibo TEXT,
+        recibo_nome TEXT,
+        recibo_pdf BLOB,
+        entregue_em TEXT,
+        origem TEXT NOT NULL DEFAULT 'cz',
+        atualizado_em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE TABLE IF NOT EXISTS fechamento_etapas (
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        competencia TEXT NOT NULL,
+        etapa TEXT NOT NULL CHECK (etapa IN ('lancado','apurado')),
+        em TEXT NOT NULL,
+        origem TEXT NOT NULL DEFAULT 'cz' CHECK (origem IN ('cz','manual')),
+        por TEXT,
+        PRIMARY KEY (cliente_id, competencia, etapa))`,
+      `CREATE TABLE IF NOT EXISTS guias_envios (
+        id INTEGER PRIMARY KEY,
+        guia_id INTEGER NOT NULL REFERENCES guias(id) ON DELETE CASCADE,
+        canal TEXT NOT NULL CHECK (canal IN ('zapflow','manual')),
+        por TEXT,
+        em TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE INDEX IF NOT EXISTS idx_guias_envios ON guias_envios(guia_id)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS guias_envios`, `DROP TABLE IF EXISTS fechamento_etapas`, `DROP TABLE IF EXISTS obrigacoes_entregas`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

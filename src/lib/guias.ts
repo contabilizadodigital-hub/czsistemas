@@ -21,6 +21,9 @@ const OBRIGACOES_DA_GUIA: Record<string, string[]> = {
   DAS: ["PGDAS-D"], "DAS-MEI": ["DAS-MEI"], FGTS: ["FGTS"], DARF: ["DCTFWeb", "PIS/COFINS", "IRPJ/CSLL"], GPS: ["DCTFWeb"],
 };
 
+/** Obrigações que fecham com uma guia (usado no Fechamento: "guias geradas" e "guias enviadas"). */
+export const SIGLAS_COM_GUIA = new Set(Object.values(OBRIGACOES_DA_GUIA).flat());
+
 export const LIMITE_PDF = 3 * 1024 * 1024;
 
 /* ------------------------------ texto do PDF ------------------------------ */
