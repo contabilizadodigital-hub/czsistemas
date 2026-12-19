@@ -5,6 +5,10 @@ import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
 import { dataBR } from "@/lib/util";
 import { arquivosLoteAcao, buscarArquivosAcao } from "../acoes-documentos";
+import { buscarNfeAcao } from "../acoes-fiscal";
+import { lerConfig } from "@/lib/config";
+import { clientesComCertificado, NOME_AMBIENTE_NFE, notasDoMes } from "@/lib/nfe-distribuicao";
+import { brl } from "@/lib/util";
 
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const ORIGEM: Record<string, string> = { zapflow: "WhatsApp", portal: "Portal" };
@@ -19,6 +23,11 @@ export function AbaArquivos({ editar, mes }: { editar: boolean; mes: string }) {
   const feitos = arquivosConfirmados(db, 20);
   const clientes = db.prepare(`SELECT id, nome FROM clientes WHERE ativo = 1 ORDER BY nome`).all() as { id: number; nome: string }[];
   const zap = !!sistemaZapflow(db);
+  const comCert = clientesComCertificado(db);
+  const [a, m] = mes.split("-").map(Number);
+  const referencia = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
+  const notas = comCert.length ? notasDoMes(db, referencia) : [];
+  const amb = lerConfig(db, "nfe_dist_ambiente");
 
   return (<>
     <div className="card" style={{ marginBottom: 16 }}>
@@ -38,6 +47,33 @@ export function AbaArquivos({ editar, mes }: { editar: boolean; mes: string }) {
       )}
       {!zap && <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>Conecte o ZapFlow em Integrações para buscar os arquivos do WhatsApp.</p>}
     </div>
+
+    {comCert.length > 0 && (
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="barra" style={{ marginBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>NF-e da SEFAZ · {referencia.slice(5)}/{referencia.slice(0, 4)} {amb === "2" && <span className="tag warn">Homologação</span>} <Ajuda texto={`Notas eletrônicas dos ${comCert.length} cliente(s) que deram o certificado A1 (Distribuição DF-e da SEFAZ, gratuita). Só busca quando você clica. Depois de buscar, a SEFAZ pede 1 hora antes da próxima consulta do mesmo cliente. Ao chegar nota, o item de notas do mês fica recebido no checklist. As notas de produção ficam disponíveis para o Cz Fiscal. Ambiente: ${NOME_AMBIENTE_NFE[amb]} (troca em Configurações › Fiscal).`} /></h2>
+          {editar && <form action={buscarNfeAcao}>
+            <BotaoConfirmar rotulo="Buscar NF-e na SEFAZ" classe="" perigo={false} titulo="Buscar NF-e na SEFAZ"
+              texto={<>Consultar a SEFAZ agora para {comCert.length} cliente(s): {comCert.map((c) => c.nome).join(", ")}. Usa o certificado A1 de cada um. Nada é emitido nem manifestado.</>} confirmar="Buscar" />
+          </form>}
+        </div>
+        {notas.length ? (
+          <div className="tabela"><table>
+            <thead><tr><th>Emissão</th><th>Cliente</th><th>Nota</th><th>Emitente</th><th className="num">Valor</th><th>Situação</th></tr></thead>
+            <tbody>{notas.map((n) => (
+              <tr key={n.id}>
+                <td>{n.emitida_em ? dataBR(n.emitida_em.slice(0, 10)) : "—"}</td>
+                <td>{n.cliente}</td>
+                <td>{n.direcao === "emitida" ? "Emitida" : "Recebida"}{n.tipo === "resumo" ? <span className="muted"> · resumo</span> : null}</td>
+                <td>{n.emitente_nome ?? "—"}</td>
+                <td className="num">{n.valor_centavos != null ? brl(n.valor_centavos) : "—"}</td>
+                <td>{n.situacao === "cancelada" ? <span className="tag bad">cancelada</span> : n.situacao ?? "—"}</td>
+              </tr>))}
+            </tbody>
+          </table></div>
+        ) : <p className="muted" style={{ margin: 0 }}>Nenhuma NF-e deste mês ainda.</p>}
+      </div>
+    )}
 
     {feitos.length > 0 && (
       <details className="card">

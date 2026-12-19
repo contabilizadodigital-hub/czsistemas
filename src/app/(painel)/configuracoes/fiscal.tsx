@@ -5,7 +5,10 @@ import { formatarDocumento } from "@/lib/formatos";
 import { infoCertificado } from "@/lib/nfse/certificado";
 import { faltasFiscais, lerFiscal, leiauteDo } from "@/lib/nfse/servico";
 import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
-import { apagarCertificado, enviarCertificado, salvarFiscal, testarConexaoNfse, trocarAmbiente } from "../acoes-fiscal";
+import { apagarCertificado, enviarCertificado, salvarFiscal, testarConexaoNfse, trocarAmbiente, trocarAmbienteNfe } from "../acoes-fiscal";
+import { lerConfig } from "@/lib/config";
+import { clientesComCertificado, NOME_AMBIENTE_NFE } from "@/lib/nfe-distribuicao";
+import { Ajuda } from "@/components/ui";
 import { CampoDocumento } from "@/components/cadastro";
 
 const dataBr = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
@@ -17,6 +20,8 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
   const faltas = faltasFiscais(db);
   const prox = (db.prepare(`SELECT proximo FROM nfse_sequencia WHERE ambiente = ? AND serie = ?`).get(c.ambiente, c.serie) as { proximo: number } | undefined)?.proximo ?? 1;
   const rtc = leiauteDo(c.ambiente) === "rtc";
+  const nfeAmb = lerConfig(db, "nfe_dist_ambiente");
+  const nfeClientes = clientesComCertificado(db).length;
   const testes = db.prepare(`SELECT SUM(status IN ('emitida','cancelada')) AS e, SUM(status = 'cancelada') AS c FROM nfse_notas WHERE ambiente = '2'`).get() as { e: number | null; c: number | null };
 
   return (
@@ -170,6 +175,18 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
           </>
         )}
       </form>
+
+      {(nfeClientes > 0 || nfeAmb === "1") && (<>
+        <h3 style={{ margin: "24px 0 8px" }}>NF-e dos clientes (SEFAZ) <Ajuda texto="Busca das NF-e dos clientes que deram o certificado A1 (Documentos › Arquivos recebidos e ficha do cliente). Em homologação a SEFAZ só devolve documentos de teste." /></h3>
+        <form action={trocarAmbienteNfe} className="linha" style={{ alignItems: "center" }}>
+          <input type="hidden" name="ambiente" value={nfeAmb === "2" ? "1" : "2"} />
+          <span>Ambiente: <strong>{NOME_AMBIENTE_NFE[nfeAmb]}</strong> · {nfeClientes} cliente(s) com certificado.</span>
+          <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <input type="checkbox" name="confirmo" value="sim" required /> {nfeAmb === "2" ? "Entendo que em Produção a Central busca as notas reais dos clientes." : "Voltar para homologação (testes)."}
+          </label>
+          <button className={nfeAmb === "2" ? "perigo" : "sec"} type="submit">{nfeAmb === "2" ? "Ligar Produção" : "Voltar para testes"}</button>
+        </form>
+      </>)}
     </section>
   );
 }
