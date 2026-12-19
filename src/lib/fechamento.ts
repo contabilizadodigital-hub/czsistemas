@@ -26,7 +26,7 @@ const dataOuHoje = (v: unknown, hojeISO: string) => {
 };
 const COMPETENCIA = /^\d{4}(-\d{2}|-T[1-4])?$/;
 
-export const EVENTOS_CZ = ["obrigacao.pronta", "obrigacao.entregue", "guia.gerada", "fechamento.etapa"] as const;
+export const EVENTOS_CZ = ["obrigacao.pronta", "obrigacao.entregue", "guia.gerada", "fechamento.etapa", "resumo.mes"] as const;
 export const ehEventoCz = (e: string) => (EVENTOS_CZ as readonly string[]).includes(e);
 
 /** Cliente pelo CPF/CNPJ (preferido) ou pelo id do cliente no Cz (cliente.upsert enviado antes). */
@@ -102,6 +102,24 @@ export function aplicarEventoCz(db: DB, sistemaId: number, evento: string, d: Ob
       const comp = str(d.competencia);
       if (!comp || !/^\d{4}-\d{2}$/.test(comp)) throw new Error("Campo obrigatório ausente ou inválido: competencia (AAAA-MM)");
       marcarEtapa(db, cliente, comp, etapa, dataOuHoje(d.em, hojeISO), "cz", "Cz Sistemas");
+      return;
+    }
+    case "resumo.mes": {
+      // Resumo do mês para o Portal do cliente: faturamento, impostos e lucro estimado, em centavos
+      const comp = str(d.competencia);
+      if (!comp || !/^\d{4}-\d{2}$/.test(comp)) throw new Error("Campo obrigatório ausente ou inválido: competencia (AAAA-MM)");
+      const cent = (k: string) => {
+        const v = d[k];
+        if (v === undefined || v === null || v === "") return null;
+        const n = Number(v);
+        if (!Number.isFinite(n)) throw new Error(`${k} deve ser um número em centavos`);
+        return Math.round(n);
+      };
+      const fat = cent("faturamento_centavos"), imp = cent("impostos_centavos"), luc = cent("lucro_centavos");
+      if (fat === null && imp === null && luc === null) throw new Error("Informe faturamento_centavos, impostos_centavos ou lucro_centavos");
+      db.prepare(`INSERT INTO cz_resumos (cliente_id, competencia, faturamento_centavos, impostos_centavos, lucro_centavos) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (cliente_id, competencia) DO UPDATE SET faturamento_centavos = excluded.faturamento_centavos, impostos_centavos = excluded.impostos_centavos,
+          lucro_centavos = excluded.lucro_centavos, recebido_em = datetime('now')`).run(cliente, comp, fat, imp, luc);
       return;
     }
     default:

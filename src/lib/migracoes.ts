@@ -521,6 +521,44 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS nfe_recebidas`, `DROP TABLE IF EXISTS nfe_dist_estado`, `DROP TABLE IF EXISTS clientes_certificados`],
   },
+  {
+    id: "021-portal-cliente",
+    descricao: "Portal do cliente pelo site: link de cada cliente, guias publicadas e pagas, avisos de vencimento, documentos da empresa e resumo do mês do Cz",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS portal_clientes (
+        cliente_id INTEGER PRIMARY KEY REFERENCES clientes(id) ON DELETE CASCADE,
+        token TEXT NOT NULL UNIQUE,
+        criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        publicado_em TEXT)`,
+      `CREATE TABLE IF NOT EXISTS guias_portal (
+        guia_id INTEGER PRIMARY KEY REFERENCES guias(id) ON DELETE CASCADE,
+        publicada_em TEXT,
+        publicada_por TEXT,
+        paga_em TEXT,
+        paga_por TEXT,
+        aviso_em TEXT)`,
+      `CREATE TABLE IF NOT EXISTS empresa_documentos (
+        id INTEGER PRIMARY KEY,
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        tipo TEXT NOT NULL CHECK (tipo IN ('contrato_social','cartao_cnpj','alvara','outro')),
+        nome TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        conteudo BLOB NOT NULL,
+        validade TEXT,
+        enviado_em TEXT NOT NULL DEFAULT (datetime('now')),
+        enviado_por TEXT)`,
+      `CREATE INDEX IF NOT EXISTS idx_empresa_documentos ON empresa_documentos(cliente_id)`,
+      `CREATE TABLE IF NOT EXISTS cz_resumos (
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+        competencia TEXT NOT NULL,
+        faturamento_centavos INTEGER,
+        impostos_centavos INTEGER,
+        lucro_centavos INTEGER,
+        recebido_em TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (cliente_id, competencia))`,
+    ],
+    desce: [`DROP TABLE IF EXISTS cz_resumos`, `DROP TABLE IF EXISTS empresa_documentos`, `DROP TABLE IF EXISTS guias_portal`, `DROP TABLE IF EXISTS portal_clientes`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

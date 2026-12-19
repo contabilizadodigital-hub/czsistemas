@@ -2,6 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { CORES_DESTAQUE, lerConfig } from "./config.ts";
 import { registrarEvento } from "./integracoes.ts";
 import { responderPorLink } from "./nps.ts";
+import { receberArquivo } from "./arquivos-recebidos.ts";
+import { clienteDoToken } from "./portal-cliente.ts";
 import {
   NOME_CICLO, aceitarProposta, pdfContratoPublico, pedirAjudaContrato, proposta, propostaPublica, receberContratoAssinado, recusarPropostaPublica,
 } from "./propostas.ts";
@@ -20,7 +22,11 @@ type DB = DatabaseSync;
  * Sem o site conectado, os links continuam abrindo só neste computador (como antes).
  */
 
-export type ItemPublico = { token: string; tipo: "proposta" | "nps"; dados: Record<string, unknown>; pdf?: Buffer | null };
+export type ItemPublico = {
+  token: string; tipo: "proposta" | "nps" | "portal"; dados: Record<string, unknown>; pdf?: Buffer | null;
+  /** Portal: todos os arquivos da página (os que não vierem saem do site). */
+  arquivos?: { chave: string; nome: string; mime: string; conteudo: Buffer }[];
+};
 export type RespostaSite = {
   id: number; token: string; tipo: "aceite" | "recusa" | "contrato" | "contrato_ajuda" | "nps" | string;
   dados: Record<string, unknown>; arquivo: Buffer | null; ip: string | null; criado: string;
@@ -61,7 +67,8 @@ export class SiteLinks implements CanalLinks {
   async publicar(itens: ItemPublico[]) {
     if (!itens.length) return;
     await this.chamar("links-publicar", {
-      itens: itens.map((i) => ({ token: i.token, tipo: i.tipo, dados: i.dados, ...(i.pdf === undefined ? {} : { pdf: i.pdf ? i.pdf.toString("base64") : null }) })),
+      itens: itens.map((i) => ({ token: i.token, tipo: i.tipo, dados: i.dados, ...(i.pdf === undefined ? {} : { pdf: i.pdf ? i.pdf.toString("base64") : null }),
+        ...(i.arquivos ? { arquivos: i.arquivos.map((a) => ({ chave: a.chave, nome: a.nome, mime: a.mime, base64: a.conteudo.toString("base64") })) } : {}) })),
     });
   }
   async remover(tokens: string[]) { if (tokens.length) await this.chamar("links-remover", { tokens }); }
@@ -168,6 +175,16 @@ export async function buscarRespostas(db: DB, canal: CanalLinks, hojeISO: string
       } else if (r.tipo === "nps") {
         const nota = Number(r.dados.nota);
         responderPorLink(db, r.token, nota, r.dados.comentario ? String(r.dados.comentario) : null);
+      } else if (r.tipo === "arquivo") {
+        // enviado pelo cliente no Portal: entra em Documentos › Arquivos recebidos, para conferir
+        const cli = clienteDoToken(db, r.token);
+        if (!cli) throw new Error("portal sem cliente (link trocado?)");
+        if (!r.arquivo) throw new Error("arquivo vazio");
+        const doc = (db.prepare(`SELECT documento FROM clientes WHERE id = ?`).get(cli) as { documento: string | null }).documento;
+        const res = receberArquivo(db, { origem: "portal", externo_id: `site-${r.id}`, nome: String(r.dados.nome ?? "arquivo"), mime: String(r.dados.mime ?? ""),
+          conteudo: r.arquivo, documento: doc, legenda: r.dados.item ? `para: ${String(r.dados.item).slice(0, 200)}` : null, recebido_em: r.criado }, hojeISO.slice(0, 7));
+        if (!res.ok) throw new Error(res.motivo ?? "arquivo recusado");
+        if (res.id) db.prepare(`UPDATE arquivos_recebidos SET cliente_id = ? WHERE id = ? AND cliente_id IS NULL`).run(cli, res.id);
       } else throw new Error(`tipo desconhecido (${r.tipo})`);
       out.aplicadas++;
       registrarEvento(db, null, "entrada", `link-${r.tipo}`, "ok", `resposta pelo site (${r.token.slice(0, 6)}…)`);
