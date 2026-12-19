@@ -9,7 +9,8 @@ import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
 import { guiasConfirmadas, guiasParaConferir, mensagemDaGuia, obrigacoesCandidatas, TIPOS_GUIA, type Guia } from "@/lib/guias";
 import { brl, dataBR, nomeMes } from "@/lib/util";
-import { excluirGuiaAcao, guiasLoteAcao } from "../acoes-obrigacoes";
+import { enviosDasGuias } from "@/lib/fechamento";
+import { envioGuiaAcao, excluirGuiaAcao, guiasLoteAcao } from "../acoes-obrigacoes";
 
 const reais = (c: number | null) => (c ? (c / 100).toFixed(2).replace(".", ",") : "");
 const nomeGuia = (g: Pick<Guia, "tipo" | "competencia">) =>
@@ -23,6 +24,7 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
   const db = getDb();
   const conferir = guiasParaConferir(db);
   const confirmadas = guiasConfirmadas(db, mes);
+  const enviadas = enviosDasGuias(db);
   const clientes = db.prepare(`SELECT id, nome FROM clientes WHERE ativo = 1 ORDER BY nome`).all() as { id: number; nome: string }[];
   const sel = aberta ? confirmadas.find((x) => String(x.id) === aberta) : undefined;
   const aqui = `/obrigacoes?mes=${mes}&aba=guias`;
@@ -70,7 +72,7 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
       <h2>Guias com vencimento em {nomeMes(mes)}</h2>
       {confirmadas.length === 0 ? <p className="muted">Nenhuma guia confirmada com vencimento neste mês.</p> : (
         <div className="tabela"><table>
-          <thead><tr><th>Vencimento</th><th>Cliente</th><th>Guia</th><th className="num">Valor</th><th>Obrigação</th><th></th></tr></thead>
+          <thead><tr><th>Vencimento</th><th>Cliente</th><th>Guia</th><th className="num">Valor</th><th>Obrigação</th><th>Envio</th><th></th></tr></thead>
           <tbody>
             {confirmadas.map((g) => (
               <tr key={g.id}>
@@ -79,6 +81,7 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
                 <td>{nomeGuia(g)}</td>
                 <td className="num">{g.valor_centavos ? brl(g.valor_centavos) : "—"}</td>
                 <td>{g.obrigacao ? <span className="tag info">Guia gerada · {g.obrigacao}</span> : <span className="muted">—</span>}</td>
+                <td>{enviadas.has(g.id) ? <span className="tag ok">Enviada {dataBR(enviadas.get(g.id)!.slice(0, 10)).slice(0, 5)}</span> : <span className="tag warn">A enviar</span>}</td>
                 <td>
                   <div className="acoes" style={{ justifyContent: "flex-end" }}>
                     <Link className="btn mini" href={`${aqui}&g=${g.id}`}>Enviar</Link>
@@ -86,6 +89,11 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
                       <a href={`/obrigacoes/guias/${g.id}`} target="_blank" rel="noopener noreferrer">Abrir PDF</a>
                       {g.linha_digitavel && <Copiar texto={g.linha_digitavel} rotulo="Copiar linha digitável" />}
                       {g.pix && <Copiar texto={g.pix} rotulo="Copiar Pix" />}
+                      {editar && <form action={envioGuiaAcao}>
+                        <input type="hidden" name="id" value={g.id} /><input type="hidden" name="voltar" value={aqui} />
+                        {enviadas.has(g.id) && <input type="hidden" name="desfazer" value="1" />}
+                        <button type="submit">{enviadas.has(g.id) ? "Desfazer “enviada”" : "Marcar como enviada"}</button>
+                      </form>}
                       {editar && <form action={excluirGuiaAcao}>
                         <input type="hidden" name="id" value={g.id} /><input type="hidden" name="voltar" value={aqui} />
                         <BotaoConfirmar rotulo="Excluir guia…" titulo="Excluir guia" texto={<>A guia {nomeGuia(g)} de <strong>{g.cliente}</strong> e o PDF serão apagados da Central. A obrigação continua como está.</>} confirmar="Excluir" />

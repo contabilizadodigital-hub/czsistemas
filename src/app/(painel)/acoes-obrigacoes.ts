@@ -281,3 +281,37 @@ export async function certidoesLoteAcao(f: FormData) {
   auditar(db, "certidoes_salvas", { usuarioId: u.id, email: u.email, detalhe: `${r.feitas} certidão(ões), ${r.renovadas} renovação(ões)` });
   voltar(volta, `${r.feitas} certidão(ões) salva(s) em Vencimentos${r.renovadas ? ` (${r.renovadas} como renovação)` : ""}.${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
 }
+
+/* ---------------- Fechamento ---------------- */
+
+/** Marca ou desmarca à mão "lançado" / "apurado" (quando o Cz não avisou). */
+export async function etapaFechamentoAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { marcarEtapa, desmarcarEtapa } = await import("@/lib/fechamento");
+  const { hoje } = await import("@/lib/util");
+  const etapa = txt(f, "etapa");
+  const comp = txt(f, "competencia");
+  const cli = num(f, "cliente_id");
+  const volta = destino(f);
+  if ((etapa !== "lancado" && etapa !== "apurado") || !/^\d{4}-\d{2}$/.test(comp) || !cli) voltar(volta, "Erro: dados inválidos.");
+  const db = getDb();
+  if (txt(f, "desfazer") === "1") desmarcarEtapa(db, cli!, comp, etapa as "lancado");
+  else marcarEtapa(db, cli!, comp, etapa as "lancado", hoje(), "manual", u.nome);
+  auditar(db, "fechamento_etapa", { usuarioId: u.id, email: u.email, detalhe: `${txt(f, "desfazer") === "1" ? "desmarcou" : "marcou"} ${etapa} · cliente ${cli} · ${comp}` });
+  voltar(volta, `${etapa === "lancado" ? "Lançado" : "Apurado"} ${txt(f, "desfazer") === "1" ? "desmarcado" : "marcado"}.`);
+}
+
+/** Guia mandada ao cliente fora do ZapFlow (ex.: WhatsApp no celular): registra o envio. Ou desfaz. */
+export async function envioGuiaAcao(f: FormData) {
+  const u = await exigirPermissao("obrigacoes.editar");
+  const { registrarEnvioGuia, desfazerEnvioGuia } = await import("@/lib/fechamento");
+  const db = getDb();
+  const id = num(f, "id")!;
+  let msg = "Guia marcada como enviada.";
+  try {
+    if (txt(f, "desfazer") === "1") { desfazerEnvioGuia(db, id); msg = "Envio desfeito: a guia volta para \"a enviar\"."; }
+    else registrarEnvioGuia(db, id, "manual", u.nome);
+    auditar(db, "guia_envio", { usuarioId: u.id, email: u.email, detalhe: `${txt(f, "desfazer") === "1" ? "desfez envio" : "marcou enviada"} · guia ${id}` });
+  } catch (e) { msg = `Erro: ${(e as Error).message}`; }
+  voltar(destino(f), msg);
+}

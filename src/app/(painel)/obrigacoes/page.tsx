@@ -14,15 +14,18 @@ import { excluirTarefa, gerarTarefas, salvarObrigacoesCliente, salvarTarefa, sal
 import { AbaVencimentos } from "./vencimentos";
 import { AbaGuias } from "./guias";
 import { AbaGoverno } from "./governo";
+import { AbaFechamento } from "./fechamento";
 
 type SP = Promise<{ mes?: string; aba?: string; t?: string; resp?: string; ver?: string; tipo?: string; g?: string; nova?: string; caixas?: string; msg?: string }>;
 
-const ABAS: [string, string][] = [["", "Quadro"], ["lista", "Lista"], ["guias", "Guias"], ["governo", "Governo"], ["clientes", "Obrigações por cliente"], ["tipos", "Tipos e prazos"], ["vencimentos", "Vencimentos"]];
+const ABAS: [string, string][] = [["", "Quadro"], ["lista", "Lista"], ["fechamento", "Fechamento"], ["guias", "Guias"], ["governo", "Governo"], ["clientes", "Obrigações por cliente"], ["tipos", "Tipos e prazos"], ["vencimentos", "Vencimentos"]];
 const CLASSE: Record<StatusTarefa, string> = { pendente: "warn", andamento: "info", concluida: "ok", dispensada: "" };
 
 function Situacao({ t }: { t: Tarefa }) {
   const cls = t.atrasada ? "bad" : CLASSE[t.status];
-  const rot = t.atrasada ? "Atrasada" : t.status === "andamento" && t.guia ? "Guia gerada" : STATUS_TAREFA[t.status];
+  const rot = t.status === "concluida" && t.entrega === "entregue" ? "Entregue"
+    : t.atrasada ? "Atrasada" : t.status === "andamento" && t.entrega === "pronta" ? "Pronta para transmitir"
+    : t.status === "andamento" && t.guia ? "Guia gerada" : STATUS_TAREFA[t.status];
   return <span className={`tag ${cls}`}>{rot}</span>;
 }
 
@@ -65,13 +68,13 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
       <div className="barra">
         <div>
           <h1>Obrigações</h1>
-          <p className="sub" style={{ margin: 0 }}>{aba === "vencimentos" ? "Certificados, procurações, alvarás, certidões e contratos por data." : aba === "guias" ? "Guias em PDF: a Central lê, você confere e manda." : aba === "governo" ? "Caixas postais do e-CAC, DTE e prefeitura: você confere no portal e registra aqui." : `Obrigações com prazo em ${nomeMes(mes)}.`}</p>
+          <p className="sub" style={{ margin: 0 }}>{aba === "vencimentos" ? "Certificados, procurações, alvarás, certidões e contratos por data." : aba === "guias" ? "Guias em PDF: a Central lê, você confere e manda." : aba === "governo" ? "Caixas postais do e-CAC, DTE e prefeitura: você confere no portal e registra aqui." : aba === "fechamento" ? `Fechamento da competência ${nomeMes(somarMeses(mes, -1))}: onde cada cliente está.` : `Obrigações com prazo em ${nomeMes(mes)}.`}</p>
         </div>
         {aba !== "vencimentos" && aba !== "governo" && <SeletorMes caminho="/obrigacoes" competencia={mes} nome="mes" rotulo="Mês do prazo" manter={{ aba, resp: resp ? String(resp) : undefined, ver: ver !== "abertas" ? ver : undefined }} />}
       </div>
       <Aviso msg={sp.msg} />
 
-      {aba !== "vencimentos" && aba !== "guias" && aba !== "governo" && <div className="grid kpis">
+      {aba !== "vencimentos" && aba !== "guias" && aba !== "governo" && aba !== "fechamento" && <div className="grid kpis">
         <Kpi rot="Tarefas no mês" val={String(todas.length)} det={`${concluidas} feita(s) ou dispensada(s)`} />
         <Kpi rot="Em aberto" val={String(todas.length - concluidas)} det={todas.length ? `${Math.round((concluidas / todas.length) * 100)}% concluído` : "—"} />
         <Kpi rot="Atrasadas" val={String(todas.filter((t) => t.atrasada).length)} tom={todas.some((t) => t.atrasada) ? "neg" : undefined} det="prazo passou e não foi concluída" />
@@ -122,6 +125,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
       {aba === "clientes" && <AbaClientes editar={editar} />}
       {aba === "tipos" && <AbaTipos editar={editar} mes={mes} />}
       {aba === "governo" && <AbaGoverno editar={editar} ver={sp.ver} nova={sp.nova === "1"} todasCaixas={sp.caixas === "todas"} />}
+      {aba === "fechamento" && <AbaFechamento editar={editar} mes={mes} ver={sp.ver} />}
       {aba === "guias" && <AbaGuias editar={editar} mes={mes} g={sp.g} />}
       {aba === "vencimentos" && <AbaVencimentos editar={editar} tipo={sp.tipo} ver={sp.ver} />}
     </>
@@ -203,6 +207,11 @@ function PainelTarefa({ t, editar, usuarios, voltar, fechar, equipe }: {
           <h2 style={{ marginBottom: 2 }}>{t.sigla} · {t.cliente}</h2>
           <p className="muted" style={{ margin: 0 }}>{t.tipo} · competência {nomeCompetencia(t.competencia)} · prazo {dataBR(t.prazo)} · <Situacao t={t} />
             {t.concluida_em && ` · concluída em ${dataBR(t.concluida_em)}${equipe && t.concluida_por ? ` por ${t.concluida_por}` : ""}`}</p>
+          {(t.recibo || t.arquivo) && <p className="muted" style={{ margin: "4px 0 0" }}>
+            {t.arquivo && <>Arquivo gerado no Cz: {t.arquivo}</>}{t.arquivo && t.recibo && " · "}
+            {t.recibo && <>Recibo {t.recibo}</>}
+            {t.recibo_pdf ? <> · <a href={`/obrigacoes/recibo/${t.id}`} target="_blank" rel="noopener noreferrer">abrir recibo ↗</a></> : null}
+          </p>}
         </div>
         <Link className="btn sec" href={fechar}>Fechar</Link>
       </div>
