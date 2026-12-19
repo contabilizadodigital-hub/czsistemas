@@ -297,3 +297,12 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] No Portal, Enviar documentos (um OFX ou PDF) → na Central, Documentos › Arquivos recebidos › **Buscar no Portal** → entra para conferir já com o cliente.
 - [ ] Guia vencendo em até 3 dias → Obrigações › Guias › Avisar vencimento → conferir a mensagem → **Enviar avisos marcados** (ZapFlow). Meu dia deixa de mostrar o item.
 - [ ] ⋯ › Trocar link → o link antigo mostra "Link não encontrado". ⋯ › Tirar do ar → o link novo também.
+
+## 22. Pedidos do WhatsApp (autoatendimento em modo sugestão)
+
+- [ ] Atualizar o ZapFlow (rota `/api/central/pedidos`).
+- [ ] Do celular de um cliente de teste, mandar "me manda a guia do DAS" e "quais documentos faltam?". Relacionamento › Pedidos do WhatsApp › **Buscar no WhatsApp** → os 2 aparecem com o cliente certo. O Meu dia mostra "Pedidos do WhatsApp".
+- [ ] Conferir a sugestão da guia: o valor, o vencimento e o Pix batem com Obrigações › Guias. Editar o texto › **Enviar resposta** › confirmar. A mensagem chega no WhatsApp do cliente.
+- [ ] Mandar de um número que não está cadastrado → aparece "cliente não identificado" e a sugestão não traz dado nenhum. ⋯ › escolher o cliente → a sugestão é refeita.
+- [ ] ⋯ › Descartar → sai da lista e nada é enviado. Buscar de novo não traz o pedido de volta.
+- [ ] Confirmar no ZapFlow que nenhuma resposta saiu sem o clique.

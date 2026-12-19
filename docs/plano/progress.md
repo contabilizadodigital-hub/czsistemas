@@ -58,3 +58,7 @@
   (+ certidões) e Resumo do mês (evento resumo.mes do Cz). Publicação só no clique (ficha ou Guias em lote), marcar paga, avisos de
   vencimento em lote pelo ZapFlow com confirmação, item no Meu dia. Migração 021 reversível. 173 testes, build, E2E com o site PHP
   real (servidor embutido + SQLite), capturas PC/celular.
+- Item 10 (C5 autoatendimento, modo sugestão) feito: o ZapFlow entrega as mensagens com pedido padrão (GET /api/central/pedidos,
+  só leitura); Relacionamento › Pedidos do WhatsApp mostra a resposta sugerida (faturas/Inter, guias, checklist, certidões válidas,
+  link do Portal), editável, enviada só depois da confirmação; Descartar; trocar cliente; item no Meu dia. Migração 022 reversível.
+  176 testes, build, E2E com ZapFlow falso, capturas PC/celular.

@@ -45,7 +45,7 @@ export async function responderPedidoAcao(f: FormData) {
     auditar(db, "pedido_whatsapp_descartado", { usuarioId: u.id, email: u.email, detalhe: `pedido ${id}` });
     voltar("Pedido descartado. Nada foi enviado.");
   }
-  const texto = String(f.get("texto") ?? "").trim();
+  const texto = String(f.get("texto") ?? "").replace(/\r\n/g, "\n").trim();
   if (!texto) voltar("Erro: a resposta está vazia.");
   const { enviarPeloZapflow, dadosDoEnvio } = await import("@/lib/zapflow-envio");
   const doc = p.cliente_id ? (db.prepare(`SELECT documento FROM clientes WHERE id = ?`).get(p.cliente_id) as { documento: string | null } | undefined)?.documento ?? null : p.documento;

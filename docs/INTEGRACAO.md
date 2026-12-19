@@ -250,3 +250,19 @@ Exemplo:
   - "Marcar como paga" é feito na Central (⋯ da guia) e atualiza o Portal.
   - Os avisos de vencimento (guias que vencem em até 3 dias) são preparados em Obrigações › Guias e enviados pelo ZapFlow só depois da confirmação.
 - **Arquivos do site para atualizar:** `api/central-links.php`, `api/central-links-api.php` e `api/link.php`. O `ping` responde `versao: 2`.
+
+## 9. Autoatendimento no WhatsApp (modo sugestão)
+
+- **O ZapFlow só entrega, não responde.** `GET /api/central/pedidos?desde=ISO` (token da Central) devolve até 50 mensagens recebidas de clientes que parecem um pedido padrão: 2ª via do boleto, guia, documentos que faltam, certidão, informe de rendimentos.
+  - Campos: `id`, `texto`, `recebido_em`, `contato`, `contato_nome`, `telefone`, `documento`.
+  - Sem `desde`: últimos 7 dias.
+- **A Central sugere.** Relacionamento › Pedidos do WhatsApp (só aparece com o ZapFlow conectado) › **Buscar no WhatsApp**.
+  - O cliente é identificado pelo CPF/CNPJ ou pelos 8 últimos dígitos do telefone. Sem identificação, dá para escolher no ⋯.
+  - A resposta é montada com o que a Central já tem, sempre atual:
+    - boleto: faturas em aberto, com o Pix e o código de barras do Inter quando houver;
+    - guia: guias confirmadas e não pagas, com o Pix ou o código de barras;
+    - documentos: o que falta no checklist do mês;
+    - certidão: as certidões válidas salvas em Vencimentos;
+    - informe: só confirma o recebimento.
+  - Com o Portal publicado, a resposta traz o link.
+- **Você envia.** O texto pode ser editado. Enviar resposta → janela de confirmação → `POST /central/enviar`, com a chave `pedido-{id}`. Também dá para Descartar. Nada é respondido sozinho, e nada é emitido nem gerado.
