@@ -71,7 +71,7 @@ function Item({ p, sugestao, clientes, editar }: { p: Pedido; sugestao: string; 
       </div>
       <form action={responderPedidoAcao}>
         <input type="hidden" name="id" value={p.id} />
-        <textarea name="texto" defaultValue={sugestao} rows={Math.min(12, sugestao.split("\n").length + 1)} style={{ width: "100%" }} readOnly={!editar} />
+        <textarea name="texto" defaultValue={sugestao} rows={Math.max(3, Math.min(12, sugestao.split("\n").length + 1))} style={{ width: "100%" }} readOnly={!editar} />
         {editar && <div className="acoes" style={{ marginTop: 6 }}>
           <BotaoConfirmar rotulo="Enviar resposta" classe="" perigo={false} name="acao" value="enviar" titulo="Enviar pelo WhatsApp"
             texto={<>A resposta vai para <strong>{quem}</strong>{p.telefone ? ` (${p.telefone})` : ""} pelo ZapFlow, com o texto que está na caixa.</>} confirmar="Enviar" />

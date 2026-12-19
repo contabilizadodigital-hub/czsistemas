@@ -21,4 +21,4 @@ Regras: as do pedido original (sem custo, nada sai sozinho, telas enxutas, fonte
 | 12 | Testes E2E dos fluxos principais (PC e celular) | webapp-testing | pendente |
 
 ## Next Step
-Item 10: C5 (autoatendimento no ZapFlow, modo sugestão). NFS-e ADN aguarda o texto do Swagger.
+Parte C concluída. Próximos: revisão NFS-e + IBS/CBS, LGPD/Política de Privacidade, revisão de padrões inseguros, E2E dos fluxos principais. NFS-e ADN aguarda o texto do Swagger; validação de IE aguarda você.

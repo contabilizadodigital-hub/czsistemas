@@ -59,3 +59,6 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 - C4: o Portal segue a solução A2 (página publicada no site por token), porque a Central não fica exposta na internet. O "Portal"
   com login do cliente (sistema externo) não está no repositório; a página por link funciona sem ele. Situação "paga" é marcada pelo
   escritório (não há retorno de pagamento da Receita/banco para guias).
+- C5: a classificação do pedido é por palavras-chave (sem IA, sem custo); mensagem sem pedido claro não entra. A resposta é
+  só informação: sem PDF anexo (boleto ou guia saem pelas telas próprias). "Informe de rendimentos" só confirma o recebimento, porque
+  a Central não guarda informes. Mensagens recebidas pela API da Meta entram, porque ficam na tabela messages do ZapFlow.
