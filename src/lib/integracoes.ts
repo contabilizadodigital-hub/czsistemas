@@ -4,6 +4,7 @@ import { transacao } from "./db.ts";
 import type { Sistema } from "./financeiro.ts";
 import { paraCentavos } from "./util.ts";
 import { normalizarDocumento } from "./formatos.ts";
+import { aplicarEventoCz, ehEventoCz, semArquivos } from "./fechamento.ts";
 
 /**
  * Integração Central <-> sistemas (Portal, Contábil, Minhas Finanças).
@@ -162,8 +163,15 @@ export function aplicarEvento(db: DB, sistemaId: number, evento: string, dados: 
       if (!r.changes) throw new Error(`Despesa externa ${dados.id} não encontrada`);
       return;
     }
-    default:
+    default: {
+      if (ehEventoCz(evento)) {
+        const slug = (db.prepare(`SELECT slug FROM sistemas WHERE id = ?`).get(sistemaId) as { slug: string } | undefined)?.slug;
+        if (slug !== "contabil") throw new Error(`Evento ${evento} só é aceito do sistema contábil (Cz)`);
+        aplicarEventoCz(db, sistemaId, evento, dados, new Date().toISOString().slice(0, 10));
+        return;
+      }
       throw new Error(`Evento desconhecido: ${evento}`);
+    }
   }
 }
 
@@ -209,11 +217,11 @@ export function processarWebhook(db: DB, sistema: Sistema, corpo: string, assina
   const resultados = lista.map((e) => {
     try {
       transacao(db, () => aplicarEvento(db, sistema.id, e.evento, e.dados ?? {}));
-      registrarEvento(db, sistema.id, "entrada", e.evento, "ok", null, e.dados);
+      registrarEvento(db, sistema.id, "entrada", e.evento, "ok", null, semArquivos(e.dados));
       return { evento: e.evento, ok: true };
     } catch (err) {
       const m = (err as Error).message;
-      registrarEvento(db, sistema.id, "entrada", e.evento, "erro", m, e.dados);
+      registrarEvento(db, sistema.id, "entrada", e.evento, "erro", m, semArquivos(e.dados));
       return { evento: e.evento, ok: false, erro: m };
     }
   });
@@ -254,6 +262,12 @@ export async function sincronizar(db: DB, sistema: Sistema, f: Fetcher = fetch) 
     ["faturas", (d) => upsertFatura(db, sistema.id, d), false],
     ["despesas", (d) => upsertDespesa(db, sistema.id, d), true],
   ];
+  // Cz: andamento do fechamento (obrigação pronta/entregue, guias, etapas). Opcional: 404 = ignorado
+  if (sistema.slug === "contabil") etapas.push(["andamento", (d) => {
+    if (typeof d.evento !== "string" || !ehEventoCz(d.evento)) throw new Error("item sem evento do Cz");
+    const ev = d.evento;
+    transacao(db, () => aplicarEvento(db, sistema.id, ev, (d.dados ?? {}) as Obj));
+  }, true]);
   try {
     for (const [recurso, aplicar, opcional] of etapas) {
       const itens = await buscarLista(sistema, recurso, f, opcional);
@@ -266,7 +280,7 @@ export async function sincronizar(db: DB, sistema: Sistema, f: Fetcher = fetch) 
             contagem[recurso].ok++;
           } catch (e) {
             contagem[recurso].erro++;
-            if (erros.length < 20) erros.push(`${recurso} ${item.id ?? "?"}: ${(e as Error).message}`);
+            if (erros.length < 20) erros.push(`${recurso} ${item.id ?? item.evento ?? "?"}: ${(e as Error).message}`);
           }
         }
       });
