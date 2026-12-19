@@ -103,16 +103,19 @@ export type ResultadoLogin = { ok: true; usuario: Usuario; duasEtapas: boolean }
 export async function autenticar(email: string, senha: string): Promise<ResultadoLogin> {
   const db = getDb();
   const ip = await ipDaRequisicao();
+  const max = lerConfig(db, "login_max_tentativas");
   const chave = `${ip}|${email.trim().toLowerCase()}`;
-  const min = bloqueado(chave, lerConfig(db, "login_max_tentativas"));
+  // o IP vem de cabeçalho (pode ser trocado por quem acessa pela rede): também conta por conta, com limite maior
+  const conta = `conta|${email.trim().toLowerCase()}`;
+  const min = Math.max(bloqueado(chave, max), bloqueado(conta, max * 3));
   if (min) return { ok: false, erro: `Muitas tentativas. Tente de novo em ${min} min.` };
   const u = buscarPorEmail(db, email);
   if (!u || !conferirSenha(senha, u.senha_hash) || !u.ativo) {
-    registrarFalha(chave);
+    registrarFalha(chave); registrarFalha(conta);
     auditar(db, "login_falhou", { email, ip, detalhe: u && !u.ativo ? "usuário desativado" : null });
     return { ok: false, erro: "E-mail ou senha incorretos." };
   }
-  limparFalhas(chave);
+  limparFalhas(chave); limparFalhas(conta);
   const duas = duasEtapasAtiva(db, u.id);
   auditar(db, duas ? "login_senha_ok" : "login", { usuarioId: u.id, email: u.email, ip });
   const { senha_hash: _, ...usuario } = u;

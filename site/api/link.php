@@ -11,6 +11,7 @@ ini_set('display_errors', 0);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/central-links.php';
 date_default_timezone_set('America/Sao_Paulo');
+header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');

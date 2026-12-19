@@ -65,3 +65,7 @@
 - Item 9 (revisão NFS-e + IBS/CBS) feito: produção restrita passou ao leiaute 1.02 (XSD oficial de 08/12/2026, NT 009 v1.02);
   versão da DPS/evento por ambiente; cNBS na ordem certa em cada leiaute (no 1.01 vinha fora de ordem: erro que já existia);
   conferência de cClassTrib começando pelo CST (E0959) e NBS obrigatório com IBS/CBS (E0322); chave nova com letras aceita.
+- Item 11 (configurações inseguras) feito: ZapFlow aceita login só da própria origem (antes: qualquer localhost/rede local);
+  limite de tentativas também por conta (o IP vem de cabeçalho que pode ser trocado) e mapa de tentativas limitado; cabeçalhos
+  X-Frame-Options/nosniff/Referrer-Policy na Central e X-Frame-Options no link.php. Conferido sem mudança: segredos gerados na 1ª
+  execução, Central/ZapFlow só em 127.0.0.1 por padrão, tokens comparados em tempo constante, PHP sem erros na tela.

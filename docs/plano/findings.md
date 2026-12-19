@@ -69,3 +69,7 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
   (calculadora oficial). Release 4 (Simples Nacional: opSimpNac 4, regApIBSCBSSN, cAtvSN) ainda não está no XSD.
 - Diferenças da skill nfse-nacional (nov/2026) com a fonte oficial: a skill põe finNFSe e indDest dentro do IBSCBS (no XSD estão em
   infDPS) e descreve a chave com "código numérico de 9"; pela NT 009 v1.02 item 2.17 agora é série da DPS (5) + 4 alfanuméricos.
+- Configurações inseguras (19/12/2026): SESSION_SECRET tem valor de desenvolvimento só fora de produção (o pacote gera um
+  aleatório). A 1ª conta (Central e ZapFlow) é criada por quem abrir primeiro: seguro porque escutam só em 127.0.0.1; se trocar
+  CENTRAL_HOST/ZAPFLOW_HOST para 0.0.0.0, crie a conta antes. O limite por conta permite que alguém na rede bloqueie o login por
+  15 min errando a senha de propósito (troca aceita para impedir tentativas ilimitadas).

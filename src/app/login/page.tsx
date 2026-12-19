@@ -59,14 +59,15 @@ async function recuperar(form: FormData) {
   const ip = await ipDaRequisicao();
   const email = String(form.get("email") ?? "");
   const chave = `recuperar|${ip}`;
+  const conta = `recuperar-conta|${email.trim().toLowerCase()}`; // o IP pode ser trocado; conta por e-mail também
   const volta = (erro: string) => redirect(`/login?esqueci=1&erro=${encodeURIComponent(erro)}`);
-  const min = bloqueado(chave, 5);
+  const min = Math.max(bloqueado(chave, 5), bloqueado(conta, 10));
   if (min) volta(`Muitas tentativas. Tente de novo em ${min} min.`);
   const nova = String(form.get("nova") ?? "");
   if (nova !== String(form.get("nova2") ?? "")) volta("As senhas novas não conferem.");
   const r = redefinirComCodigo(db, email, String(form.get("codigo") ?? ""), nova, ip);
-  if (!r.ok) { registrarFalha(chave); volta(r.erro); }
-  limparFalhas(chave);
+  if (!r.ok) { registrarFalha(chave); registrarFalha(conta); volta(r.erro); }
+  limparFalhas(chave); limparFalhas(conta);
   redirect(`/login?ok=${encodeURIComponent("Senha trocada. Entre com a senha nova.")}`);
 }
 
