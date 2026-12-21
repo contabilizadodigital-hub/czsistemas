@@ -14,6 +14,7 @@ import { diasAte } from "@/lib/vencimentos";
 import { lerConfig, todasConfig } from "@/lib/config";
 import { brl, dataBR, hoje, mesAtual, mesPorExtenso, nomeMes } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
+import { situacaoSync } from "@/lib/situacao-sync";
 import { linkAbrir } from "@/lib/sso";
 import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { exigirLogin } from "@/lib/auth";
@@ -31,15 +32,8 @@ import { resumoInter } from "@/lib/inter/servico";
 import { listaPropostas } from "@/lib/propostas";
 import { PainelAtrasos, PainelConcentracao, PainelEquilibrio, PainelRegime } from "@/components/analise";
 
-/** "há 4 min", "há 2 h", "em 01/12". */
-function desde(iso: string) {
-  const t = Date.parse(iso.includes("T") || iso.endsWith("Z") ? iso : iso.replace(" ", "T") + "Z");
-  if (Number.isNaN(t)) return "";
-  const min = Math.max(0, Math.round((Date.now() - t) / 60000));
-  if (min < 1) return "agora";
-  if (min < 60) return `há ${min} min`;
-  if (min < 24 * 60) return `há ${Math.round(min / 60)} h`;
-  return `em ${dataBR(new Date(t).toISOString().slice(0, 10))}`;
+function dataExtenso(iso: string) {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 }
 
 type ItemAtencao = {
@@ -139,6 +133,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     .all() as { status: string; q: number }[];
   const errosInteg = integ.find((i) => i.status === "erro")?.q ?? 0;
   const ultimaSync = (db.prepare(`SELECT MAX(ultima_sync) u FROM sistemas WHERE area = 'escritorio'`).get() as { u: string | null }).u;
+  const sync = situacaoSync(ultimaSync, Number(lerConfig(db, "sync_intervalo_min")) || 0);
   const atrasos = inadimplenciaPorIdade(db);
   const cfg = todasConfig(db);
   const cresc = lerCache(db, "30d");
@@ -220,21 +215,28 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       <div className="topo">
         <div>
           <h1>Painel do escritório</h1>
-          <p className="sub">{nomeMes(comp)} · Portal, Sistema Contábil e Minhas Finanças</p>
+          <p className="sub">{dataExtenso(d)} · competência {nomeMes(comp)}</p>
         </div>
-        <span className="pilula">{ultimaSync ? `sincronizado ${desde(ultimaSync)}` : "ainda não sincronizado"}</span>
+        <span className={`tag ${sync.tom}`} title={ultimaSync ? `Última sincronização: ${ultimaSync}` : undefined}>{sync.texto}</span>
       </div>
       <Aviso msg={msg} />
 
       <div className="grid kpis">
-        <Kpi rot="Receita recorrente (mês)" val={brl(r.mrr)} det={`${r.clientesAtivos} clientes ativos`} />
-        <Kpi rot="Faturado no mês" val={brl(r.faturado)} det={`Recebido ${brl(r.recebido)}`} />
-        <Kpi rot="Despesas do mês" val={brl(r.despesasTotal)} det={`A pagar ${brl(r.despesasAPagar)}`} />
-        <Kpi rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado >= 0 ? "pos" : "neg"} det="Faturado − despesas" />
-        <Kpi rot="Em atraso (total)" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined}
-             det={`${r.faturasAtrasadas} fatura(s)`} />
-        <Kpi rot="Saldo projetado em 12 meses" val={brl(proj.final)} tom={proj.final >= 0 ? "pos" : "neg"}
-             det={`retirada possível ${brl(proj.retiradaPossivel)}/mês`} />
+        <Kpi rot="Receita do mês" val={brl(r.mrr)} det={`${r.clientesAtivos} clientes ativos · faturado ${brl(r.faturado)}`}
+             ajuda="Receita recorrente das assinaturas ativas. O faturado é a soma das faturas da competência, sem as canceladas, estornadas e dispensadas." />
+        <Kpi rot="A receber" val={brl(r.aReceber)} det={`recebido ${brl(r.recebido)}`}
+             ajuda="Faturas pendentes da competência que ainda não venceram. Fatura sem informação de pagamento entra como pendente até você conferir." />
+        <Kpi rot="Em atraso" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined} det={`${r.faturasAtrasadas} fatura(s)`}
+             ajuda="Todas as faturas pendentes com vencimento passado, de qualquer mês." />
+        <Kpi rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado >= 0 ? "pos" : "neg"} det={`despesas ${brl(r.despesasTotal)} · a pagar ${brl(r.despesasAPagar)}`}
+             ajuda="Faturado menos despesas da competência. Despesa sem informação de pagamento conta como custo. O saldo projetado em 12 meses fica em Análises › Projeção." />
+      </div>
+
+      <div className="grid duas" style={{ marginBottom: 16 }}>
+        <BlocoAtencao titulo="Meu dia" sub="O que fazer hoje, do mais urgente para o menos."
+          vazio="Nada para hoje: sem atrasos, prazos, documentos, vencimentos, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
+        <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair, preço e oportunidades."
+          vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
       </div>
 
       {previa && !previa.nada && (() => {
@@ -262,27 +264,19 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       })()}
 
       {(cadastro.length > 0 || faltaFiscal.length > 0) && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="barra" style={{ marginBottom: 6 }}>
-            <h2 style={{ margin: 0 }}>Completar cadastro</h2>
+        <details className="card" style={{ marginBottom: 16 }}>
+          <summary className="barra" style={{ marginBottom: 0 }}>
+            <span><strong>Completar cadastro</strong> <span className="muted">· {cadastro.length + (faltaFiscal.length ? 1 : 0)} pendência(s): sem esses dados, Obrigações, Cobrança, Rentabilidade e a nota ficam incompletas</span></span>
             <Link className="btn mini sec" href="/clientes?falta=regime">Resolver em lote</Link>
-          </div>
-          <p className="muted" style={{ marginTop: 0 }}>Sem esses dados, Obrigações, Cobrança, Rentabilidade e a nota fiscal ficam vazias ou incompletas.</p>
-          <ul className="lista-cadastro">
+          </summary>
+          <ul className="lista-cadastro" style={{ marginTop: 10 }}>
             {cadastro.map((i) => (
               <li key={i.chave}><Link href={i.href}><strong>{i.qtd}</strong> {i.qtd === 1 ? "cliente" : "clientes"} {i.rotulo} →</Link></li>
             ))}
             {faltaFiscal.length > 0 && <li><Link href="/configuracoes#fiscal">Escritório: falta {faltaFiscal.join(", ")} para emitir nota →</Link></li>}
           </ul>
-        </div>
+        </details>
       )}
-
-      <div className="grid duas" style={{ marginBottom: 16 }}>
-        <BlocoAtencao titulo="Meu dia" sub="O que fazer hoje, do mais urgente para o menos."
-          vazio="Nada para hoje: sem atrasos, prazos, documentos, vencimentos, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
-        <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair, preço e oportunidades."
-          vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
-      </div>
 
       {(() => {
         const tel = telefoneWhatsApp(lerConfig(db, "meu_whatsapp"));
