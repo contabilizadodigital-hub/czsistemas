@@ -7,12 +7,15 @@ import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { brl, valorMensal } from "@/lib/util";
 import { FALTAS, faltasDoCliente, type ClienteCadastro, type Falta } from "@/lib/cadastro";
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
-import { Aviso } from "@/components/ui";
+import { avaliarRisco } from "@/lib/risco";
+import { situacaoCliente } from "@/lib/clientes-tela";
+import { hoje } from "@/lib/util";
+import { Ajuda, Aviso } from "@/components/ui";
 import { CampoDocumento, CampoTelefone, CamposEndereco, MarcarTodos } from "@/components/cadastro";
 import { clientesEmLote, novoCliente } from "../acoes";
 import { Ficha, formatarDoc } from "./ficha";
 
-type SP = Promise<{ id?: string; q?: string; msg?: string; falta?: string; novo?: string }>;
+type SP = Promise<{ id?: string; q?: string; msg?: string; falta?: string; novo?: string; ver?: string }>;
 
 const doc = formatarDoc;
 
@@ -32,22 +35,30 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
 
   const q = (sp.q ?? "").trim();
   const falta = (sp.falta && sp.falta in FALTAS ? sp.falta : "") as Falta | "";
-  const clientes = (db.prepare(`
+  const emRisco = new Set(avaliarRisco(db, hoje(), null).filter((r) => r.nivel !== "baixo" && !r.tudoCertoAte).map((r) => r.id));
+  const base = (db.prepare(`
     SELECT c.id, c.nome, c.documento, c.email, c.telefone, c.ativo, c.regime, c.horas_mes, c.cep, c.logradouro, c.numero, c.bairro, c.municipio_ibge,
       s.nome AS origem, s.cor,
       (SELECT COUNT(*) FROM obrigacoes_cliente o WHERE o.cliente_id = c.id) AS obrigacoes,
       (SELECT COUNT(*) FROM assinaturas a WHERE a.cliente_id = c.id AND a.status = 'ativa') AS ass_ativas,
-      (SELECT COALESCE(SUM(valor_centavos),0) FROM faturas f WHERE f.cliente_id = c.id AND f.status='pendente' AND f.vencimento < date('now')) AS atraso
+      (SELECT COALESCE(SUM(valor_centavos),0) FROM faturas f WHERE f.cliente_id = c.id AND f.status='pendente' AND f.vencimento < date('now')) AS atraso,
+      (SELECT f.id FROM faturas f WHERE f.cliente_id = c.id AND f.status='pendente' AND f.vencimento < date('now') ORDER BY f.vencimento LIMIT 1) AS fatura_atrasada
     FROM clientes c LEFT JOIN sistemas s ON s.id = c.sistema_origem_id
     WHERE ${naAreaOuGeral("escritorio", "c.sistema_origem_id")} AND (? = '' OR c.nome LIKE ? OR c.documento LIKE ? OR c.email LIKE ?)
     ORDER BY c.ativo DESC, c.nome LIMIT 500`).all(q, `%${q}%`, `%${q.replace(/\D/g, "") || q}%`, `%${q}%`) as Record<string, any>[])
-    .map((c): Record<string, any> & { faltas: Falta[] } => ({ ...c, faltas: c.ativo ? faltasDoCliente(c as unknown as ClienteCadastro, cfg.horas_padrao_regime) : [] as Falta[] }))
-    .filter((c) => !falta || c.faltas.includes(falta));
+    .map((c): Record<string, any> & { faltas: Falta[]; sit: ReturnType<typeof situacaoCliente> } => {
+      const faltas = c.ativo ? faltasDoCliente(c as unknown as ClienteCadastro, cfg.horas_padrao_regime) : [] as Falta[];
+      return { ...c, faltas, sit: situacaoCliente({ id: c.id, ativo: c.ativo, atraso: c.atraso, fatura_atrasada: c.fatura_atrasada, faltas, emRisco: emRisco.has(c.id) }) };
+    });
+  const nAtencao = base.filter((c) => c.sit.atencao).length;
+  const ver = falta ? "" : sp.ver === "atencao" || sp.ver === "todos" ? sp.ver : !q && nAtencao > 0 ? "atencao" : "todos";
+  const clientes = base.filter((c) => (!falta || c.faltas.includes(falta)) && (ver !== "atencao" || c.sit.atencao));
   const assAtivas = db.prepare(`SELECT cliente_id, ciclo, valor_centavos FROM assinaturas WHERE status='ativa' AND ${naArea("escritorio")}`).all() as { cliente_id: number; ciclo: string; valor_centavos: number }[];
   const mrrCliente = new Map<number, number>();
   for (const a of assAtivas) mrrCliente.set(a.cliente_id, (mrrCliente.get(a.cliente_id) ?? 0) + valorMensal(a));
-  const voltar = `/clientes${falta || q ? "?" + new URLSearchParams({ ...(falta ? { falta } : {}), ...(q ? { q } : {}) }).toString() : ""}`;
-  const cols = 6 + (verFin ? 2 : 0) + (editar ? 1 : 0);
+  const voltar = `/clientes?${new URLSearchParams({ ...(falta ? { falta } : { ver }), ...(q ? { q } : {}) }).toString()}`;
+  const comQ = q ? `&q=${encodeURIComponent(q)}` : "";
+  const cols = 5 + (verFin ? 2 : 0) + (editar ? 1 : 0);
 
   return (
     <>
@@ -61,9 +72,10 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
       <Aviso msg={sp.msg} />
 
       <div className="abas">
-        <Link className={!falta ? "ativa" : ""} href={q ? `/clientes?q=${encodeURIComponent(q)}` : "/clientes"}>Todos</Link>
+        <Link className={ver === "atencao" ? "ativa" : ""} href={`/clientes?ver=atencao${comQ}`}>Precisa de atenção ({nAtencao})</Link>
+        <Link className={ver === "todos" ? "ativa" : ""} href={`/clientes?ver=todos${comQ}`}>Todos ({base.length})</Link>
         {(Object.keys(FALTAS) as Falta[]).map((k) => (
-          <Link key={k} className={falta === k ? "ativa" : ""} href={`/clientes?falta=${k}${q ? `&q=${encodeURIComponent(q)}` : ""}`}>Sem {FALTAS[k].curto}</Link>
+          <Link key={k} className={falta === k ? "ativa" : ""} href={`/clientes?falta=${k}${comQ}`}>Sem {FALTAS[k].curto}</Link>
         ))}
       </div>
 
@@ -73,34 +85,32 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
           {editar && clientes.length > 0 && (
             <div className="linha" style={{ marginBottom: 10, alignItems: "flex-end", gap: 10 }}>
               <MarcarTodos form="lote" />
+              <span className="lote-acoes">
               <span className="muted" style={{ alignSelf: "center" }}>Com os marcados:</span>
               <label>Regime<select name="regime" defaultValue=""><option value="">—</option>{optsRegime}</select></label>
               <button type="submit" name="acao" value="regime" className="sec">Definir regime</button>
               <button type="submit" name="acao" value="obrigacoes" className="sec" title="Acrescenta as obrigações sugeridas para o regime de cada cliente, sem repetir as que ele já tem">Aplicar obrigações do regime</button>
               <label>Horas/mês<input name="horas_mes" inputMode="decimal" size={5} placeholder="h" /></label>
               <button type="submit" name="acao" value="horas" className="sec">Definir horas</button>
+              </span>
             </div>
           )}
           <div className="tabela"><table>
-            <thead><tr>{editar && <th style={{ width: 28 }}></th>}<th>Cliente</th><th>CPF/CNPJ</th><th>Regime</th><th>Origem</th><th className="num">Assinaturas</th>{verFin && <><th className="num">Receita mensal</th><th className="num">Em atraso</th></>}<th>Falta</th></tr></thead>
+            <thead><tr>{editar && <th style={{ width: 28 }}></th>}<th>Cliente</th><th>CPF/CNPJ</th><th>Regime</th>{verFin && <><th className="num">Receita mensal</th><th className="num">Em atraso</th></>}<th>Situação <Ajuda texto="Em atraso: tem fatura vencida. Em risco: sinais de que pode sair (veja Clientes em risco). Cadastro incompleto: falta regime, WhatsApp, obrigações, horas ou dados para nota." /></th><th>Próximo passo</th></tr></thead>
             <tbody>
-              {clientes.length === 0 && <tr><td colSpan={cols} className="muted">{falta ? "Nenhum cliente com essa pendência. 🎉" : "Nenhum cliente. Cadastre abaixo ou sincronize o Portal em Integrações."}</td></tr>}
+              {clientes.length === 0 && <tr><td colSpan={cols} className="muted">{falta || ver === "atencao" ? "Nenhum cliente precisa de atenção. 🎉" : "Nenhum cliente. Cadastre abaixo ou sincronize o Portal em Integrações."}</td></tr>}
               {clientes.map((c) => (
                 <tr key={c.id} style={{ opacity: c.ativo ? 1 : 0.55 }}>
                   {editar && <td><input type="checkbox" name="ids" value={c.id} aria-label={`Selecionar ${c.nome}`} /></td>}
-                  <td><Link href={`/clientes?id=${c.id}`}>{c.nome}</Link>{c.email && <div className="muted">{c.email}</div>}</td>
+                  <td><Link href={`/clientes?id=${c.id}`}>{c.nome}</Link><div className="muted">{c.origem ? <><span className="dot" style={{ background: c.cor }} />{c.origem.split(" (")[0]}</> : "Manual"}{c.email && <> · {c.email}</>}</div></td>
                   <td>{doc(c.documento)}</td>
-                  <td>{c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : <span className="muted">—</span>}</td>
-                  <td>{c.origem ? <><span className="dot" style={{ background: c.cor }} />{c.origem.split(" (")[0]}</> : <span className="muted">Manual</span>}</td>
-                  <td className="num">{c.ass_ativas}</td>
+                  <td>{c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : <span className="muted">—</span>}<div className="muted" style={{ whiteSpace: "nowrap" }}>{c.ass_ativas} assinatura(s)</div></td>
                   {verFin && <>
                     <td className="num">{brl(mrrCliente.get(c.id) ?? 0)}</td>
                     <td className={`num ${c.atraso ? "neg" : "muted"}`}>{c.atraso ? brl(c.atraso) : "—"}</td>
                   </>}
-                  <td>{c.faltas.length === 0 ? <span className="muted">—</span>
-                    : <Link href={`/clientes?id=${c.id}#cadastro`} style={{ display: "inline-flex", flexWrap: "wrap", gap: 4 }}>
-                        {c.faltas.map((x: Falta) => <span key={x} className="tag warn">{FALTAS[x].curto}</span>)}
-                      </Link>}</td>
+                  <td style={{ whiteSpace: "nowrap" }}><span className={`tag ${c.sit.tom}`} title={c.faltas.length ? c.faltas.map((x) => FALTAS[x].rotulo).join("; ") : undefined}>{c.sit.rot}</span></td>
+                  <td style={{ whiteSpace: "nowrap" }}>{c.sit.href ? <Link href={c.sit.href}>{c.sit.passo}</Link> : <span className="muted">—</span>}</td>
                 </tr>
               ))}
             </tbody>

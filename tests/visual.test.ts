@@ -67,3 +67,16 @@ test("faturamento: uma ação principal por linha e o filtro de atenção", () =
   assert.deepEqual(situacaoFatura({ status: "pendente", vencimento: "2026-12-05" }, h), { rotulo: "Atrasada 16 dias", tom: "bad" });
   assert.deepEqual(situacaoFatura({ status: "cancelada", vencimento: "2026-12-05", status_origem: "estornada" }, h), { rotulo: "Estornada", tom: "inativo" });
 });
+
+import { situacaoCliente } from "../src/lib/clientes-tela.ts";
+
+test("clientes: situação e próximo passo por prioridade", () => {
+  const base = { id: 7, ativo: 1, atraso: 0, fatura_atrasada: null, faltas: [] as ("regime" | "horas")[], emRisco: false };
+  assert.deepEqual(situacaoCliente(base), { rot: "Em dia", tom: "ok", passo: null, href: null, atencao: false });
+  assert.equal(situacaoCliente({ ...base, ativo: 0, atraso: 100 }).rot, "Inativo");
+  const at = situacaoCliente({ ...base, atraso: 100, fatura_atrasada: 3, emRisco: true, faltas: ["regime"] });
+  assert.equal(at.rot, "Em atraso"); assert.equal(at.href, "/cobranca?f=3"); assert.equal(at.tom, "bad");
+  assert.equal(situacaoCliente({ ...base, emRisco: true, faltas: ["regime"] }).rot, "Em risco");
+  const inc = situacaoCliente({ ...base, faltas: ["regime", "horas"] });
+  assert.equal(inc.rot, "Cadastro incompleto"); assert.equal(inc.passo, "Completar (2)"); assert.equal(inc.href, "/clientes?id=7#cadastro"); assert.ok(inc.atencao);
+});
