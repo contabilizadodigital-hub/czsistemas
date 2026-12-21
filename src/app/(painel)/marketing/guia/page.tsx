@@ -88,7 +88,7 @@ export default async function GuiaMarketing({ searchParams }: { searchParams: Pr
           <p className="muted">Assuntos que estão sendo buscados e onde o site quase aparece no Google. Escreva o artigo e publique no site.
             <Ajuda texto="Vem das pautas e das buscas do painel do site (Search Console). Confira prazos e valores na fonte oficial antes de publicar." /></p>
           {artigos.length === 0 && <div className="card muted">Sem pautas no momento.</div>}
-          <div className="card tabela"><table>
+          {artigos.length > 0 && <div className="card tabela"><table>
             <thead><tr><th>Assunto</th><th className="so-pc">Roteiro</th><th></th></tr></thead>
             <tbody>
               {artigos.map((a) => (
@@ -105,7 +105,7 @@ export default async function GuiaMarketing({ searchParams }: { searchParams: Pr
                 </tr>
               ))}
             </tbody>
-          </table></div>
+          </table></div>}
         </section>
       )}
 
