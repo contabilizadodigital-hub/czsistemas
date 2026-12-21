@@ -11,7 +11,8 @@ import { pode } from "@/lib/usuarios";
 import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
 import { MenuMais } from "@/components/acoes";
-import { AcaoStatus, Aviso, Kpi, SeletorMes, Tag, statusFatura } from "@/components/ui";
+import { AcaoStatus, Ajuda, Aviso, Kpi, SeletorMes } from "@/components/ui";
+import { acaoPrincipal, precisaAtencao, situacaoFatura, type LinhaFatura } from "@/lib/faturamento-tela";
 import { BotaoEmitir, EmitirLote, ListaErros, MarcarNotas, MenuNota } from "@/components/nfse";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import {
@@ -37,8 +38,6 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
   const filtros: string[] = ["f.competencia = ?", naArea("escritorio", "f.sistema_id")];
   const args: (string | number)[] = [comp];
   if (sp.sistema) { filtros.push("f.sistema_id = ?"); args.push(Number(sp.sistema)); }
-  if (sp.status === "atrasada") { filtros.push("f.status = 'pendente' AND f.vencimento < ?"); args.push(d); }
-  else if (sp.status) { filtros.push("f.status = ?"); args.push(sp.status); }
 
   const todas = db.prepare(`
     SELECT f.*, c.nome AS cliente, c.telefone, c.email, s.nome AS sistema, s.cor FROM faturas f
@@ -51,8 +50,21 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
   const notas = nfse ? notasPorFatura(db, todas.map((f) => f.id)) : new Map<number, Nota>();
   const notaViva = (id: number) => { const n = notas.get(id); return n && n.status !== "cancelada" ? n : null; };
   const comProblema = (id: number) => ["rejeitada", "erro"].includes(notas.get(id)?.status ?? "");
-  const faturas = sp.nota === "sem" ? todas.filter((f) => f.status !== "cancelada" && !notaViva(f.id))
-    : sp.nota === "problema" ? todas.filter((f) => comProblema(f.id)) : todas;
+  const estadoNota = (id: number) => ({ nfse, viva: Boolean(notaViva(id)), problema: comProblema(id) });
+  // filtro de situação: abre em "Precisa de atenção" quando há algo para fazer no mês
+  const FILTRO: Record<string, (f: Record<string, any>) => boolean> = {
+    atencao: (f) => precisaAtencao(f as LinhaFatura, estadoNota(f.id), d),
+    pendente: (f) => f.status === "pendente" && f.vencimento >= d,
+    atrasada: (f) => f.status === "pendente" && f.vencimento < d,
+    paga: (f) => f.status === "paga",
+    canceladas: (f) => f.status === "cancelada",
+    todas: () => true,
+  };
+  const contagem = Object.fromEntries(Object.entries(FILTRO).map(([k, fn]) => [k, todas.filter(fn).length])) as Record<string, number>;
+  const situacao = sp.status && FILTRO[sp.status] ? sp.status : contagem.atencao > 0 ? "atencao" : "todas";
+  const porSituacao = todas.filter(FILTRO[situacao]);
+  const faturas = sp.nota === "sem" ? porSituacao.filter((f) => f.status !== "cancelada" && !notaViva(f.id))
+    : sp.nota === "problema" ? porSituacao.filter((f) => comProblema(f.id)) : porSituacao;
   const problemasGerais = nfse ? db.prepare(`SELECT n.fatura_id, f.competencia, c.nome AS cliente, n.status FROM nfse_notas n
       JOIN faturas f ON f.id = n.fatura_id JOIN clientes c ON c.id = f.cliente_id
       WHERE n.ambiente = ? AND n.status IN ('rejeitada','erro') ORDER BY f.competencia`).all(fiscal.ambiente) as { fatura_id: number; competencia: string; cliente: string; status: string }[] : [];
@@ -64,7 +76,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
   const confirmados = inter ? confirmadosPeloBanco(db) : [];
   const abertosSemFatura = inter ? boletosAbertosSemFatura(db) : [];
 
-  const tot = (fn: (f: Record<string, any>) => boolean) => faturas.filter(fn).reduce((t, f) => t + f.valor_centavos, 0);
+  const tot = (fn: (f: Record<string, any>) => boolean) => todas.filter(fn).reduce((t, f) => t + f.valor_centavos, 0);
   const ativas = (f: Record<string, any>) => f.status !== "cancelada";
   const voltar = `/faturamento?competencia=${comp}${sp.sistema ? `&sistema=${sp.sistema}` : ""}${sp.status ? `&status=${sp.status}` : ""}`;
   const qs = (extra: Record<string, string | undefined>) => {
@@ -85,7 +97,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
       <Aviso msg={sp.msg} />
 
       <div className="grid kpis">
-        <Kpi rot="Faturado" val={brl(tot(ativas))} det={`${faturas.filter(ativas).length} fatura(s)`} />
+        <Kpi rot="Faturado" val={brl(tot(ativas))} det={`${todas.filter(ativas).length} fatura(s)`} />
         <Kpi rot="Recebido" val={brl(tot((f) => f.status === "paga"))} tom="pos" />
         <Kpi rot="A receber" val={brl(tot((f) => f.status === "pendente" && f.vencimento >= d))} />
         <Kpi rot="Em atraso" val={brl(tot((f) => f.status === "pendente" && f.vencimento < d))} tom="neg" />
@@ -196,8 +208,8 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
             ))}
           </div>
           <div className="abas" style={{ margin: 0 }}>
-            {[["", "Todas"], ["pendente", "Pendentes"], ["atrasada", "Atrasadas"], ["paga", "Pagas"]].map(([k, r]) => (
-              <Link key={k} className={(sp.status ?? "") === k ? "ativa" : ""} href={qs({ status: k || undefined })}>{r}</Link>
+            {[["atencao", "Precisa de atenção"], ["atrasada", "Atrasadas"], ["pendente", "No prazo"], ["paga", "Pagas"], ["canceladas", "Canceladas"], ["todas", "Todas"]].map(([k, r]) => (
+              <Link key={k} className={situacao === k ? "ativa" : ""} href={qs({ status: k })}>{r} <b>{contagem[k]}</b></Link>
             ))}
           </div>
           {nfse && (
@@ -213,28 +225,29 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
           <tbody>
             {faturas.length === 0 && <tr><td colSpan={nfse ? 8 : 7} className="muted">Nenhuma fatura. Use “Gerar faturas do mês” abaixo para criar as cobranças das assinaturas.</td></tr>}
             {faturas.map((f) => {
-              const st = statusFatura(f.status, f.vencimento, d);
+              const sit = situacaoFatura(f as LinhaFatura, d);
+              const principal = acaoPrincipal(f as LinhaFatura, estadoNota(f.id), d);
               return (
                 <tr key={f.id}>
                   <td><Link href={`/clientes?id=${f.cliente_id}`}>{f.cliente}</Link></td>
                   <td><span className="dot" style={{ background: f.cor }} />{f.sistema.split(" (")[0]}</td>
                   <td>{f.descricao}{f.externo_id && <div className="muted">ext. #{f.externo_id}</div>}</td>
                   <td>{dataBR(f.vencimento)}</td>
-                  <td><Tag s={st} />{f.pago_em && <div className="muted">{dataBR(f.pago_em)}{f.forma_pagamento ? ` · ${f.forma_pagamento}` : ""}</div>}
+                  <td><span className={`tag ${sit.tom}`}>{sit.rotulo}</span>
+                    {f.status_origem === "sem_informacao" && <> <span className="tag inativo">sem informação</span> <Ajuda rotulo="Sem informação" texto="O sistema de origem não informou a situação desta fatura. A Central não supõe que foi paga: confira e dê baixa se for o caso." /></>}
+                    {f.pago_em && <div className="muted">{dataBR(f.pago_em)}{f.forma_pagamento ? ` · ${f.forma_pagamento}` : ""}</div>}
                     {cobInter.get(f.id) && <div className="muted">Inter: {NOME_SITUACAO[cobInter.get(f.id)!.situacao as keyof typeof NOME_SITUACAO]}</div>}</td>
                   <td className="num">{brl(f.valor_centavos)}</td>
                   {nfse && <td><CelulaNota f={f} n={notas.get(f.id) ?? null} editar={editar} modelo={fiscal.modelo_envio} zapOn={zapOn} /></td>}
                   <td>
 {editar && (<>
-                    <div className="acoes">
-                      {f.status === "pendente" && <>
-                        <AcaoStatus action={acaoStatus} id={f.id} status="paga" rotulo="Dar baixa" voltar={voltar}>
-                          <select name="forma_pagamento" defaultValue="pix" aria-label="Forma de pagamento">
-                            <option value="pix">Pix</option><option value="boleto">Boleto</option><option value="cartao">Cartão</option><option value="transferencia">Transf.</option>
-                          </select>
-                        </AcaoStatus>
-                      </>}
+                    <div className="acoes" style={{ flexWrap: "nowrap", justifyContent: "flex-end" }}>
+                      {principal === "cobrar" && <Link className="btn mini" href={`/cobranca?f=${f.id}`}>Cobrar</Link>}
+                      {principal === "baixa" && <DarBaixa f={f} voltar={voltar} />}
+                      {principal === "emitir" && <BotaoEmitir faturaId={f.id} rotulo="Emitir nota" classe="mini" />}
                       <MenuMais rotulo={`Mais ações da fatura de ${f.cliente}`}>
+                        {principal === "cobrar" && <DarBaixa f={f} voltar={voltar} classe="mini sec" />}
+                        {nfse && f.status === "pendente" && !notaViva(f.id) && <BotaoEmitir faturaId={f.id} rotulo="Emitir nota antes do pagamento…" classe="mini sec" />}
                         {inter && f.status === "pendente" && <MenuInter f={f} c={cobInter.get(f.id) ?? null} voltar={voltar} />}
                         {f.status === "pendente" && (
                           <AcaoStatus action={acaoStatus} id={f.id} status="cancelada" rotulo="Cancelar fatura…" voltar={voltar} classe="mini perigo"
@@ -287,6 +300,22 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
   );
 }
 
+/** Dar baixa: a forma de pagamento é escolhida na janela de confirmação, não na linha. */
+function DarBaixa({ f, voltar, classe = "mini" }: { f: Record<string, any>; voltar: string; classe?: string }) {
+  return (
+    <AcaoStatus action={acaoStatus} id={f.id} status="paga" rotulo="Dar baixa" voltar={voltar} classe={classe}
+      confirmar={{ titulo: "Dar baixa", botao: "Dar baixa", perigo: false, texto: <>
+        <p style={{ marginTop: 0 }}>Fatura de <strong>{f.cliente}</strong> · {f.descricao} · <strong>{brl(f.valor_centavos)}</strong></p>
+        <label>Forma de pagamento
+          <select name="forma_pagamento" defaultValue="pix">
+            <option value="pix">Pix</option><option value="boleto">Boleto</option><option value="cartao">Cartão</option><option value="transferencia">Transferência</option>
+          </select>
+        </label>
+        <p className="muted" style={{ marginBottom: 0 }}>A data do pagamento fica como hoje. Para outra data, use a Conciliação bancária.</p>
+      </> }} />
+  );
+}
+
 /** Coluna "Nota": situação, número, ações e o motivo da rejeição em português. */
 function CelulaNota({ f, n, editar, modelo, zapOn = false }: { f: Record<string, any>; n: Nota | null; editar: boolean; modelo: string; zapOn?: boolean }) {
   const viva = n && n.status !== "cancelada" ? n : null;
@@ -306,7 +335,6 @@ function CelulaNota({ f, n, editar, modelo, zapOn = false }: { f: Record<string,
             zap={zapOn ? { origem: "nota", nome: f.cliente, clienteId: f.cliente_id } : null}
           />
         )}
-        {editar && f.status !== "cancelada" && !viva && <BotaoEmitir faturaId={f.id} classe={f.status === "paga" ? "mini" : "mini sec"} />}
         {editar && viva && ["rejeitada", "erro"].includes(viva.status) && <BotaoEmitir faturaId={f.id} rotulo="Tentar novamente" classe="mini sec" />}
       </div>
       {erros.length > 0 && <ListaErros erros={erros} clienteId={f.cliente_id} />}
