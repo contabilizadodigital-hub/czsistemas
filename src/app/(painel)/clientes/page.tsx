@@ -50,9 +50,18 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
       const faltas = c.ativo ? faltasDoCliente(c as unknown as ClienteCadastro, cfg.horas_padrao_regime) : [] as Falta[];
       return { ...c, faltas, sit: situacaoCliente({ id: c.id, ativo: c.ativo, atraso: c.atraso, fatura_atrasada: c.fatura_atrasada, faltas, emRisco: emRisco.has(c.id) }) };
     });
-  const nAtencao = base.filter((c) => c.sit.atencao).length;
-  const ver = falta ? "" : sp.ver === "atencao" || sp.ver === "todos" ? sp.ver : !q && nAtencao > 0 ? "atencao" : "todos";
-  const clientes = base.filter((c) => (!falta || c.faltas.includes(falta)) && (ver !== "atencao" || c.sit.atencao));
+  const ABAS = {
+    atencao: (c: (typeof base)[number]) => c.sit.atencao,
+    atraso: (c: (typeof base)[number]) => c.sit.rot === "Em atraso",
+    incompleto: (c: (typeof base)[number]) => c.faltas.length > 0,
+    risco: (c: (typeof base)[number]) => c.sit.rot === "Em risco",
+    todos: (c: (typeof base)[number]) => Boolean(c.ativo),
+    inativos: (c: (typeof base)[number]) => !c.ativo,
+  };
+  type Aba = keyof typeof ABAS;
+  const conta = Object.fromEntries(Object.entries(ABAS).map(([k, f]) => [k, base.filter(f).length])) as Record<Aba, number>;
+  const ver: Aba = falta ? "incompleto" : sp.ver && sp.ver in ABAS ? (sp.ver as Aba) : !q && conta.atencao > 0 ? "atencao" : "todos";
+  const clientes = base.filter((c) => ABAS[ver](c) && (!falta || c.faltas.includes(falta)));
   const assAtivas = db.prepare(`SELECT cliente_id, ciclo, valor_centavos FROM assinaturas WHERE status='ativa' AND ${naArea("escritorio")}`).all() as { cliente_id: number; ciclo: string; valor_centavos: number }[];
   const mrrCliente = new Map<number, number>();
   for (const a of assAtivas) mrrCliente.set(a.cliente_id, (mrrCliente.get(a.cliente_id) ?? 0) + valorMensal(a));
@@ -72,12 +81,17 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
       <Aviso msg={sp.msg} />
 
       <div className="abas">
-        <Link className={ver === "atencao" ? "ativa" : ""} href={`/clientes?ver=atencao${comQ}`}>Precisa de atenção ({nAtencao})</Link>
-        <Link className={ver === "todos" ? "ativa" : ""} href={`/clientes?ver=todos${comQ}`}>Todos ({base.length})</Link>
-        {(Object.keys(FALTAS) as Falta[]).map((k) => (
-          <Link key={k} className={falta === k ? "ativa" : ""} href={`/clientes?falta=${k}${comQ}`}>Sem {FALTAS[k].curto}</Link>
-        ))}
+        {([["atencao", "Precisa de atenção"], ["atraso", "Em atraso"], ["incompleto", "Cadastro incompleto"], ["risco", "Em risco"], ["todos", "Todos"], ["inativos", "Inativos"]] as [Aba, string][])
+          .map(([k, rot]) => <Link key={k} className={ver === k && !falta ? "ativa" : ""} href={`/clientes?ver=${k}${comQ}`}>{rot} ({conta[k]})</Link>)}
       </div>
+      {ver === "incompleto" && (
+        <div className="abas" style={{ marginTop: -6 }}>
+          <span className="muted" style={{ alignSelf: "center" }}>Falta:</span>
+          {(Object.keys(FALTAS) as Falta[]).map((k) => (
+            <Link key={k} className={falta === k ? "ativa" : ""} href={`/clientes?falta=${k}${comQ}`}>{FALTAS[k].curto}</Link>
+          ))}
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <form id="lote" action={clientesEmLote}>
@@ -98,7 +112,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
           <div className="tabela"><table>
             <thead><tr>{editar && <th style={{ width: 28 }}></th>}<th>Cliente</th><th>CPF/CNPJ</th><th>Regime</th>{verFin && <><th className="num">Receita mensal</th><th className="num">Em atraso</th></>}<th>Situação <Ajuda texto="Em atraso: tem fatura vencida. Em risco: sinais de que pode sair (veja Clientes em risco). Cadastro incompleto: falta regime, WhatsApp, obrigações, horas ou dados para nota." /></th><th>Próximo passo</th></tr></thead>
             <tbody>
-              {clientes.length === 0 && <tr><td colSpan={cols} className="muted">{falta || ver === "atencao" ? "Nenhum cliente precisa de atenção. 🎉" : "Nenhum cliente. Cadastre abaixo ou sincronize o Portal em Integrações."}</td></tr>}
+              {clientes.length === 0 && <tr><td colSpan={cols} className="muted">{ver !== "todos" ? "Nenhum cliente aqui. 🎉" : "Nenhum cliente. Cadastre abaixo ou sincronize o Portal em Integrações."}</td></tr>}
               {clientes.map((c) => (
                 <tr key={c.id} style={{ opacity: c.ativo ? 1 : 0.55 }}>
                   {editar && <td><input type="checkbox" name="ids" value={c.id} aria-label={`Selecionar ${c.nome}`} /></td>}
