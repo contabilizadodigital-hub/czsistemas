@@ -210,10 +210,12 @@ export const ETAPAS = [
 ] as const;
 export type Etapa = (typeof ETAPAS)[number]["k"];
 export type EstadoEtapa = { k: Etapa; estado: "feito" | "na" | "falta"; em: string | null; detalhe?: string; manual?: boolean };
-export type LinhaFechamento = { cliente_id: number; cliente: string; etapas: EstadoEtapa[]; atual: Etapa | null; dias: number; travado: boolean };
+export type LinhaFechamento = { cliente_id: number; cliente: string; etapas: EstadoEtapa[]; atual: Etapa | null; dias: number; travado: boolean; grave: boolean };
 
 /** Dias sem andar a partir dos quais o cliente aparece como travado. */
 export const DIAS_TRAVADO = 5;
+/** A partir daqui o travado fica vermelho (de 5 a 9 dias, amarelo). */
+export const DIAS_TRAVADO_GRAVE = 10;
 const DIA = 86_400_000;
 const dias = (de: string, ate: string) => Math.max(0, Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de.slice(0, 10)}T00:00:00Z`)) / DIA));
 const maior = (xs: (string | null | undefined)[]) => xs.filter(Boolean).sort().pop()?.slice(0, 10) ?? null;
@@ -227,18 +229,23 @@ export function fechamentoDoMes(db: DB, mes: string, hojeISO: string): LinhaFech
   const clientes = db.prepare(`SELECT id, nome FROM clientes c WHERE c.ativo = 1 AND (
       EXISTS (SELECT 1 FROM obrigacoes o WHERE o.cliente_id = c.id AND substr(o.prazo, 1, 7) = ?)
       OR EXISTS (SELECT 1 FROM documentos_itens i WHERE i.cliente_id = c.id AND i.mes = ?)) ORDER BY nome`).all(mes, mes) as { id: number; nome: string }[];
-  const docs = db.prepare(`SELECT status, recebido_em FROM documentos_itens WHERE cliente_id = ? AND mes = ?`);
+  const docs = db.prepare(`SELECT i.status, i.recebido_em, t.periodicidade FROM documentos_itens i JOIN documentos_tipos t ON t.id = i.tipo_id WHERE i.cliente_id = ? AND i.mes = ?`);
   const etapas = db.prepare(`SELECT etapa, em, origem FROM fechamento_etapas WHERE cliente_id = ? AND competencia = ?`);
-  const obrig = db.prepare(`SELECT o.id, o.status, o.concluida_em, t.sigla FROM obrigacoes o JOIN obrigacoes_tipos t ON t.id = o.tipo_id
+  const obrig = db.prepare(`SELECT o.id, o.status, o.concluida_em, t.sigla, t.periodicidade FROM obrigacoes o JOIN obrigacoes_tipos t ON t.id = o.tipo_id
     WHERE o.cliente_id = ? AND substr(o.prazo, 1, 7) = ?`);
   const guias = db.prepare(`SELECT g.id, g.obrigacao_id, g.confirmada_em, (SELECT MAX(em) FROM guias_envios e WHERE e.guia_id = g.id) AS enviada_em
     FROM guias g WHERE g.cliente_id = ? AND g.status = 'confirmada' AND (g.obrigacao_id IN (SELECT o.id FROM obrigacoes o WHERE o.cliente_id = ? AND substr(o.prazo, 1, 7) = ?)
       OR (g.obrigacao_id IS NULL AND substr(g.vencimento, 1, 7) = ?))`);
   const out: LinhaFechamento[] = [];
   for (const c of clientes) {
-    const d = docs.all(c.id, mes) as { status: string; recebido_em: string | null }[];
+    const d = docs.all(c.id, mes) as { status: string; recebido_em: string | null; periodicidade: string }[];
     const et = new Map((etapas.all(c.id, comp) as { etapa: string; em: string; origem: string }[]).map((r) => [r.etapa, r]));
-    const os = obrig.all(c.id, mes) as { id: number; status: string; concluida_em: string | null; sigla: string }[];
+    const os = obrig.all(c.id, mes) as { id: number; status: string; concluida_em: string | null; sigla: string; periodicidade: string }[];
+    // lançado e apurado só se aplicam a quem tem algo mensal ou trimestral no mês; só anual = "não se aplica" (salvo se já marcado)
+    const temRotina = os.some((o) => o.periodicidade !== "anual") || d.some((x) => x.periodicidade !== "anual");
+    const etapaCz = (k: "lancado" | "apurado"): EstadoEtapa => et.has(k)
+      ? { k, estado: "feito", em: et.get(k)!.em, manual: et.get(k)!.origem === "manual" }
+      : { k, estado: temRotina ? "falta" : "na", em: null };
     const gs = guias.all(c.id, c.id, mes, mes) as { id: number; obrigacao_id: number | null; confirmada_em: string; enviada_em: string | null }[];
     const comGuia = os.filter((o) => SIGLAS_COM_GUIA.has(o.sigla) && o.status !== "dispensada");
     const guiaDe = (o: { id: number }) => gs.find((g) => g.obrigacao_id === o.id);
@@ -249,8 +256,8 @@ export function fechamentoDoMes(db: DB, mes: string, hojeISO: string): LinhaFech
       d.length === 0 ? { k: "documentos", estado: "na", em: null }
         : { k: "documentos", estado: d.some((x) => x.status === "pendente") ? "falta" : "feito", em: maior(d.map((x) => x.recebido_em)),
           detalhe: `${d.filter((x) => x.status !== "pendente").length} de ${d.length}` },
-      { k: "lancado", estado: et.has("lancado") ? "feito" : "falta", em: et.get("lancado")?.em ?? null, manual: et.get("lancado")?.origem === "manual" },
-      { k: "apurado", estado: et.has("apurado") ? "feito" : "falta", em: et.get("apurado")?.em ?? null, manual: et.get("apurado")?.origem === "manual" },
+      etapaCz("lancado"),
+      etapaCz("apurado"),
       comGuia.length === 0 && gs.length === 0 ? { k: "guias", estado: "na", em: null }
         : { k: "guias", estado: faltaGuia.length ? "falta" : "feito", em: maior(gs.map((g) => g.confirmada_em)), detalhe: faltaGuia.length ? `falta ${faltaGuia.map((o) => o.sigla).join(", ")}` : undefined },
       gs.length === 0 && comGuia.length === 0 ? { k: "enviadas", estado: "na", em: null }
@@ -268,7 +275,7 @@ export function fechamentoDoMes(db: DB, mes: string, hojeISO: string): LinhaFech
     const atualIdx = concluido ? -1 : etapasOk.findIndex((e) => e.estado === "falta");
     const desde = maior(etapasOk.slice(0, atualIdx < 0 ? 6 : atualIdx).filter((e) => e.estado === "feito").map((e) => e.em)) ?? `${mes}-01`;
     const parado = atualIdx < 0 ? 0 : dias(desde, hojeISO);
-    out.push({ cliente_id: c.id, cliente: c.nome, etapas: etapasOk, atual: atualIdx < 0 ? null : etapasOk[atualIdx].k, dias: parado, travado: atualIdx >= 0 && parado >= DIAS_TRAVADO });
+    out.push({ cliente_id: c.id, cliente: c.nome, etapas: etapasOk, atual: atualIdx < 0 ? null : etapasOk[atualIdx].k, dias: parado, travado: atualIdx >= 0 && parado >= DIAS_TRAVADO, grave: atualIdx >= 0 && parado >= DIAS_TRAVADO_GRAVE });
   }
-  return out.sort((a, b) => Number(b.travado) - Number(a.travado) || b.dias - a.dias || a.cliente.localeCompare(b.cliente));
+  return out.sort((a, b) => Number(b.grave) - Number(a.grave) || Number(b.travado) - Number(a.travado) || b.dias - a.dias || a.cliente.localeCompare(b.cliente));
 }
