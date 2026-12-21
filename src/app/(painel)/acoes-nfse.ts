@@ -2,7 +2,8 @@
 
 import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { cancelarNota, destravarNotas, emitirNota, ondeCorrigir, previaNota, type Previa } from "@/lib/nfse/servico";
+import { cancelarNota, destravarNotas, emitirNota, lerFiscal, ondeCorrigir, previaNota, type Previa } from "@/lib/nfse/servico";
+import { confirmacaoValida, PALAVRA_PRODUCAO } from "@/lib/nfse/etapas";
 import type { ErroSefin } from "@/lib/nfse/tipos";
 import { auditar } from "@/lib/usuarios";
 
@@ -35,22 +36,26 @@ export async function previasLoteAcao(ids: number[]): Promise<(PreviaTela | { er
   return out;
 }
 
-export type ResultadoTela = { faturaId: number; ok: boolean; numero?: string | null; erros: ErroTela[]; aviso?: string };
+export type ResultadoTela = { faturaId: number; ok: boolean; numero?: string | null; erros: ErroTela[]; aviso?: string; semResposta?: boolean };
 
-export async function emitirNotaAcao(faturaId: number): Promise<ResultadoTela> {
+const SEM_PALAVRA: ErroTela[] = [{ texto: `Em Produção, digite ${PALAVRA_PRODUCAO} para confirmar a transmissão.`, link: null }];
+
+export async function emitirNotaAcao(faturaId: number, confirmacao?: string): Promise<ResultadoTela> {
   const u = await exigirPermissao("financeiro.editar");
   const db = getDb();
+  if (!confirmacaoValida(lerFiscal(db).ambiente, confirmacao)) return { faturaId, ok: false, erros: SEM_PALAVRA };
   const r = await emitirNota(db, Number(faturaId), u.email);
   auditar(db, "nfse_emitir", { usuarioId: u.id, email: u.email, detalhe: `fatura ${faturaId}: ${r.ok ? "emitida" : "não emitida"}` });
   if (r.ok) return { faturaId, ok: true, numero: r.numero, erros: [], aviso: r.recuperada ? "A nota já tinha sido gerada na Sefin; a Central buscou os dados sem reenviar." : undefined };
-  return { faturaId, ok: false, erros: tela(r.erros) };
+  return { faturaId, ok: false, erros: tela(r.erros), semResposta: r.tipo === "sem_resposta" };
 }
 
 /** Emissão em lote: uma por vez, na ordem, depois da confirmação da lista inteira. */
-export async function emitirLoteAcao(ids: number[]): Promise<ResultadoTela[]> {
+export async function emitirLoteAcao(ids: number[], confirmacao?: string): Promise<ResultadoTela[]> {
   await exigirPermissao("financeiro.editar");
+  if (!confirmacaoValida(lerFiscal(getDb()).ambiente, confirmacao)) return ids.slice(0, 100).map((faturaId) => ({ faturaId, ok: false, erros: SEM_PALAVRA }));
   const out: ResultadoTela[] = [];
-  for (const id of ids.slice(0, 100)) out.push(await emitirNotaAcao(id));
+  for (const id of ids.slice(0, 100)) out.push(await emitirNotaAcao(id, confirmacao));
   return out;
 }
 

@@ -80,3 +80,23 @@ test("clientes: situação e próximo passo por prioridade", () => {
   const inc = situacaoCliente({ ...base, faltas: ["regime", "horas"] });
   assert.equal(inc.rot, "Cadastro incompleto"); assert.equal(inc.passo, "Completar (2)"); assert.equal(inc.href, "/clientes?id=7#cadastro"); assert.ok(inc.atencao);
 });
+
+import { confirmacaoValida, estadoEmissao, etapaAtual } from "../src/lib/nfse/etapas.ts";
+
+test("emissão em etapas: estados e palavra EMITIR só em Produção", () => {
+  const b = { previa: false, pendencias: 0, conferido: false, enviando: false, resultado: null };
+  assert.equal(estadoEmissao(b), "rascunho");
+  assert.equal(estadoEmissao({ ...b, previa: true, pendencias: 2 }), "aguardando");
+  assert.equal(estadoEmissao({ ...b, previa: true, pendencias: 2, conferido: true }), "aguardando");
+  assert.equal(estadoEmissao({ ...b, previa: true }), "aguardando");
+  assert.equal(estadoEmissao({ ...b, previa: true, conferido: true }), "pronta");
+  assert.equal(estadoEmissao({ ...b, previa: true, conferido: true, enviando: true }), "processando");
+  assert.equal(estadoEmissao({ ...b, resultado: { ok: true } }), "autorizada");
+  assert.equal(estadoEmissao({ ...b, resultado: { ok: false } }), "rejeitada");
+  assert.equal(estadoEmissao({ ...b, resultado: { ok: false, semResposta: true } }), "sem_resposta");
+  assert.deepEqual([etapaAtual("rascunho", false), etapaAtual("aguardando", true), etapaAtual("aguardando", false), etapaAtual("pronta", false), etapaAtual("autorizada", false), etapaAtual("rejeitada", false)], [0, 1, 3, 4, 5, 4]);
+  assert.ok(confirmacaoValida("2", ""));
+  assert.ok(!confirmacaoValida("1", ""));
+  assert.ok(!confirmacaoValida("1", "emiti"));
+  assert.ok(confirmacaoValida("1", " emitir "));
+});
