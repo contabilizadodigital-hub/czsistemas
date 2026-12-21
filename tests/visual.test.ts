@@ -1,0 +1,41 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { abrirBanco } from "../src/lib/db.ts";
+import { contadoresMenu } from "../src/lib/menu-contadores.ts";
+import { contarNotas, ESTADO_NOTA, listarNotas, type StatusNota } from "../src/lib/nfse/servico.ts";
+
+function banco() {
+  const db = abrirBanco(":memory:");
+  const sis = (db.prepare("SELECT id FROM sistemas WHERE slug='portal'").get() as { id: number }).id;
+  const cli = Number(db.prepare("INSERT INTO clientes (nome) VALUES ('Padaria')").run().lastInsertRowid);
+  const fat = (venc: string, status = "pendente") => Number(db.prepare(`INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento, status)
+    VALUES (?, ?, 'Honorários', ?, 10000, ?, ?)`).run(cli, sis, venc.slice(0, 7), venc, status).lastInsertRowid);
+  return { db, cli, fat };
+}
+
+test("estados da nota: Autorizada só para nota emitida (com chave da Sefin)", () => {
+  const autorizadas = (Object.keys(ESTADO_NOTA) as StatusNota[]).filter((s) => ESTADO_NOTA[s].rotulo === "Autorizada");
+  assert.deepEqual(autorizadas, ["emitida"]);
+  assert.equal(ESTADO_NOTA.emitindo.rotulo, "Processando");
+  assert.equal(ESTADO_NOTA.rejeitada.tom, "bad");
+  assert.equal(ESTADO_NOTA.cancelada.tom, "inativo");
+});
+
+test("tela Notas fiscais: filtros e contagem só do ambiente atual", () => {
+  const { db, cli, fat } = banco();
+  const ins = db.prepare(`INSERT INTO nfse_notas (fatura_id, cliente_id, ambiente, serie, numero_dps, id_dps, valor_centavos, status) VALUES (?, ?, ?, '1', ?, ?, 10000, ?)`);
+  ins.run(fat("2026-11-10", "paga"), cli, "2", 1, "D1", "emitida");
+  ins.run(fat("2026-11-10"), cli, "2", 2, "D2", "rejeitada");
+  ins.run(fat("2026-11-10"), cli, "2", 3, "D3", "cancelada");
+  ins.run(fat("2026-11-10"), cli, "1", 1, "P1", "emitida"); // produção: não aparece com o ambiente em teste
+  assert.deepEqual(contarNotas(db), { atencao: 1, autorizadas: 1, canceladas: 1, todas: 3 });
+  assert.deepEqual(listarNotas(db, "atencao").map((n) => n.id_dps), ["D2"]);
+  assert.deepEqual(listarNotas(db, "todas").map((n) => n.id_dps), ["D3", "D2", "D1"]);
+  assert.equal(listarNotas(db, "todas")[0].cliente, "Padaria");
+});
+
+test("contadores do menu: só o que venceu", () => {
+  const { db, fat } = banco();
+  fat("2026-12-01"); fat("2026-12-30"); fat("2026-11-01", "paga");
+  assert.deepEqual(contadoresMenu(db, "2026-12-21"), { cobranca: 1, obrigacoes: 0 });
+});
