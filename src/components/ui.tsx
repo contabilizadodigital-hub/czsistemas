@@ -18,10 +18,10 @@ export function Ajuda({ texto, rotulo = "Ajuda" }: { texto: string; rotulo?: str
   );
 }
 
-export function Kpi({ rot, val, det, tom }: { rot: string; val: string; det?: string; tom?: "pos" | "neg" }) {
+export function Kpi({ rot, val, det, tom, ajuda }: { rot: string; val: string; det?: string; tom?: "pos" | "neg"; ajuda?: string }) {
   return (
     <div className="card kpi">
-      <div className="rot">{rot}</div>
+      <div className="rot">{rot}{ajuda && <> <Ajuda texto={ajuda} rotulo={rot} /></>}</div>
       <div className={`val ${tom ?? ""}`}>{val}</div>
       {det && <div className="det">{det}</div>}
     </div>

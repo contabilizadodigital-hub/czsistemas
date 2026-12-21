@@ -39,3 +39,13 @@ test("contadores do menu: só o que venceu", () => {
   fat("2026-12-01"); fat("2026-12-30"); fat("2026-11-01", "paga");
   assert.deepEqual(contadoresMenu(db, "2026-12-21"), { cobranca: 1, obrigacoes: 0 });
 });
+
+import { situacaoSync } from "../src/lib/situacao-sync.ts";
+test("situação da sincronização: verde em dia, amarelo atrasada, cinza nunca", () => {
+  const agora = Date.parse("2026-12-21T12:00:00Z");
+  assert.deepEqual(situacaoSync(null, 30, agora), { tom: "inativo", texto: "ainda não sincronizado" });
+  assert.deepEqual(situacaoSync("2026-12-21 11:48:00", 30, agora), { tom: "ok", texto: "sincronizado há 12 min" });
+  assert.equal(situacaoSync("2026-12-21 09:00:00", 30, agora).tom, "warn");    // passou 3× o intervalo
+  assert.equal(situacaoSync("2026-12-21 09:00:00", 0, agora).tom, "ok");      // automático desligado: 1 dia
+  assert.equal(situacaoSync("2026-12-19 09:00:00", 0, agora).texto, "sincronizado em 19/12");
+});
