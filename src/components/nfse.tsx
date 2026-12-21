@@ -9,6 +9,7 @@ import {
   type ErroTela, type PreviaTela, type ResultadoTela,
 } from "@/app/(painel)/acoes-nfse";
 import { MenuMais, Modal } from "./acoes";
+import { confirmacaoValida, ESTADO_EMISSAO, ETAPAS_EMISSAO, estadoEmissao, etapaAtual, PALAVRA_PRODUCAO, type EstadoEmissao } from "@/lib/nfse/etapas";
 import { Copiar } from "./cobranca";
 
 const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -69,50 +70,111 @@ function ResumoPrevia({ p }: { p: PreviaTela }) {
 
 const podeEmitir = (p: PreviaTela) => !p.problemas.length && !p.xsdErros.length;
 
-/** "Emitir NFS-e" / "Tentar novamente": abre a prévia; só o "Confirmar emissão" envia. */
+/** Régua das 5 etapas da emissão (só apresentação). */
+function ReguaEmissao({ atual, estado }: { atual: number; estado: EstadoEmissao }) {
+  const e = ESTADO_EMISSAO[estado];
+  return (
+    <div className="regua-emissao">
+      <ol>{ETAPAS_EMISSAO.map((nome, i) => (
+        <li key={nome} className={i < atual ? "feito" : i === atual ? "atual" : ""}><span>{i < atual ? "✓" : i + 1}</span>{nome}</li>
+      ))}</ol>
+      <span className={`tag ${e.tom}`} title={e.ajuda}>{e.rotulo}</span>
+    </div>
+  );
+}
+
+/** Conferência automática: o que a Central já verificou antes de liberar a transmissão. */
+function Checagens({ p }: { p: PreviaTela }) {
+  const tomador = p.problemas.filter((t) => linkDe(t) === "cliente");
+  const cert = p.problemas.some((t) => /certificado/i.test(t));
+  const itens: [boolean | null, string][] = [
+    [!cert, cert ? "Certificado A1 não encontrado" : "Certificado A1 guardado"],
+    [!tomador.length, tomador.length ? "Tomador com dados faltando" : "Tomador com CPF/CNPJ, endereço e e-mail"],
+    [p.problemas.length ? null : !p.xsdErros.length, p.problemas.length ? "XML ainda não conferido com o XSD oficial (resolva o que falta)" : p.xsdErros.length ? "XML não passou no XSD oficial" : "XML conforme o XSD oficial"],
+    [!p.notaExistente || ["rejeitada", "erro"].includes(p.notaExistente.status), p.notaExistente ? "Nova tentativa com o mesmo número (não duplica)" : "Sem nota anterior para esta fatura (não duplica)"],
+  ];
+  return (
+    <ul className="checagens">
+      {itens.map(([ok, t]) => <li key={t} className={ok === null ? "na" : ok ? "ok" : "bad"}>{ok === null ? "–" : ok ? "✓" : "!"} {t}</li>)}
+    </ul>
+  );
+}
+
+/** "Emitir NFS-e" / "Tentar novamente": prévia em etapas; só o "Transmitir" envia (em Produção, com EMITIR digitado). */
 export function BotaoEmitir({ faturaId, rotulo = "Emitir NFS-e", classe = "mini" }: { faturaId: number; rotulo?: string; classe?: string }) {
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
   const [previa, setPrevia] = useState<PreviaTela | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [conferido, setConferido] = useState(false);
+  const [palavra, setPalavra] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoTela | null>(null);
 
   async function abrir() {
-    setAberto(true); setPrevia(null); setErro(null); setResultado(null);
+    setAberto(true); setPrevia(null); setErro(null); setResultado(null); setConferido(false); setPalavra("");
     const p = await previaNotaAcao(faturaId).catch((e: Error) => ({ erro: e.message }));
     if ("erro" in p) setErro(p.erro); else setPrevia(p);
   }
-  async function confirmar() {
+  async function transmitir() {
+    if (enviando) return;
     setEnviando(true);
-    try { setResultado(await emitirNotaAcao(faturaId)); } catch (e) { setErro((e as Error).message); }
+    try { setResultado(await emitirNotaAcao(faturaId, palavra)); } catch (e) { setErro((e as Error).message); }
     setEnviando(false);
   }
   // a lista só é recarregada ao fechar, para o resultado continuar na tela
   const fechar = () => { setAberto(false); if (resultado) router.refresh(); };
 
+  const pendencias = previa ? previa.problemas.length + previa.xsdErros.length : 0;
+  const estado = estadoEmissao({ previa: !!previa, pendencias, conferido, enviando, resultado });
+  const atual = etapaAtual(estado, !!previa?.problemas.some((t) => linkDe(t) === "cliente"));
+  const producao = previa ? !previa.testes : false;
+  const liberado = previa ? confirmacaoValida(previa.ambiente, palavra) : false;
+
   return (
     <>
-      <button type="button" className={classe} onClick={abrir}>{rotulo}</button>
-      <Modal aberto={aberto} aoFechar={fechar} titulo="Conferir nota fiscal">
+      <button type="button" className={classe} onClick={abrir} style={{ whiteSpace: "nowrap" }}>{rotulo}</button>
+      <Modal aberto={aberto} aoFechar={fechar} titulo="Emitir nota fiscal" largura={640}>
         {previa && <FaixaTestes testes={previa.testes} />}
-        {!previa && !erro && <p className="muted">Montando a prévia…</p>}
+        <ReguaEmissao atual={atual} estado={estado} />
+        {!previa && !erro && <p className="muted">Montando os dados a partir da fatura…</p>}
         {erro && <div className="aviso erro">{erro}</div>}
-        {previa && !resultado && <ResumoPrevia p={previa} />}
+        {previa && !resultado && !conferido && (<><ResumoPrevia p={previa} /><Checagens p={previa} /></>)}
+        {previa && !resultado && conferido && (
+          <>
+            <dl className="previa-nota">
+              <dt>Cliente</dt><dd>{previa.cliente}</dd>
+              <dt>Valor</dt><dd><strong>{brl(previa.valorCentavos)}</strong></dd>
+              <dt>DPS</dt><dd>série {previa.serie}, nº {previa.numero}</dd>
+              <dt>Ambiente</dt><dd><span className={`tag ${producao ? "bad" : "info"}`}>{previa.nomeAmbiente}</span></dd>
+            </dl>
+            {producao && (
+              <label style={{ marginTop: 12 }}>Para transmitir em Produção, digite {PALAVRA_PRODUCAO}
+                <input value={palavra} onChange={(e) => setPalavra(e.target.value)} autoComplete="off" placeholder={PALAVRA_PRODUCAO} aria-label={`Digite ${PALAVRA_PRODUCAO}`} />
+              </label>
+            )}
+            <p className="muted" style={{ fontSize: 13, margin: "10px 0 0" }}>A nota só aparece como Autorizada depois da resposta da Sefin Nacional.</p>
+          </>
+        )}
         {resultado?.ok && (
-          <div className="aviso">Nota emitida{resultado.numero ? ` (nº ${resultado.numero})` : ""}.{resultado.aviso ? ` ${resultado.aviso}` : ""}</div>
+          <div className="aviso">Nota autorizada{resultado.numero ? ` (nº ${resultado.numero})` : ""}.{resultado.aviso ? ` ${resultado.aviso}` : ""}</div>
         )}
         {resultado && !resultado.ok && (
           <>
-            <div className="aviso erro" style={{ marginBottom: 6 }}>A nota não foi emitida.</div>
+            <div className="aviso erro" style={{ marginBottom: 6 }}>{resultado.semResposta ? "A Sefin não respondeu. Nada foi reenviado; tente de novo mais tarde (a Central consulta antes)." : "A nota não foi autorizada."}</div>
             <ListaErros erros={resultado.erros} clienteId={previa?.clienteId} />
           </>
         )}
         <div className="acoes" style={{ marginTop: 14, justifyContent: "flex-end" }}>
-          <button type="button" className="sec" onClick={fechar}>{resultado ? "Fechar" : "Voltar"}</button>
-          {previa && !resultado && (
-            <button type="button" onClick={confirmar} disabled={!podeEmitir(previa) || enviando}>
-              {enviando ? "Enviando…" : "Confirmar emissão"}
+          {resultado || !previa || !conferido
+            ? <button type="button" className="sec" onClick={fechar}>{resultado ? "Fechar" : "Voltar"}</button>
+            : <button type="button" className="sec" onClick={() => setConferido(false)} disabled={enviando}>Voltar</button>}
+          {previa && !resultado && !conferido && (
+            <button type="button" onClick={() => setConferido(true)} disabled={!podeEmitir(previa)}>Conferi, seguir</button>
+          )}
+          {previa && !resultado && conferido && (
+            <button type="button" className={producao ? "perigo" : ""} onClick={transmitir} disabled={!liberado || enviando}>
+              {enviando ? "Transmitindo…" : "Transmitir"}
             </button>
           )}
         </div>
@@ -128,8 +190,10 @@ export function EmitirLote({ form }: { form: string }) {
   const [previas, setPrevias] = useState<(PreviaTela | { erro: string })[] | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [resultados, setResultados] = useState<ResultadoTela[] | null>(null);
+  const [palavra, setPalavra] = useState("");
 
   async function abrir() {
+    setPalavra("");
     const ids = [...document.querySelectorAll<HTMLInputElement>(`input[name=nota_ids][form="${form}"]:checked`)].map((i) => Number(i.value));
     setAberto(true); setResultados(null); setPrevias(null);
     if (!ids.length) { setPrevias([]); return; }
@@ -137,10 +201,11 @@ export function EmitirLote({ form }: { form: string }) {
   }
   const prontas = (previas ?? []).filter((p): p is PreviaTela => !("erro" in p) && podeEmitir(p));
   const total = prontas.reduce((t, p) => t + p.valorCentavos, 0);
+  const producaoLote = prontas.some((p) => !p.testes);
 
   async function confirmar() {
     setEnviando(true);
-    setResultados(await emitirLoteAcao(prontas.map((p) => p.faturaId)));
+    setResultados(await emitirLoteAcao(prontas.map((p) => p.faturaId), palavra));
     setEnviando(false);
   }
   const fechar = () => { setAberto(false); if (resultados) router.refresh(); };
@@ -176,8 +241,11 @@ export function EmitirLote({ form }: { form: string }) {
         )}
         <div className="acoes" style={{ marginTop: 14, justifyContent: "flex-end" }}>
           <button type="button" className="sec" onClick={fechar}>{resultados ? "Fechar" : "Voltar"}</button>
+          {!resultados && prontas.length > 0 && producaoLote && (
+            <input value={palavra} onChange={(e) => setPalavra(e.target.value)} autoComplete="off" placeholder={`Digite ${PALAVRA_PRODUCAO}`} aria-label={`Digite ${PALAVRA_PRODUCAO} para transmitir em Produção`} size={14} />
+          )}
           {!resultados && prontas.length > 0 && (
-            <button type="button" onClick={confirmar} disabled={enviando}>
+            <button type="button" className={producaoLote ? "perigo" : ""} onClick={confirmar} disabled={enviando || !confirmacaoValida(producaoLote ? "1" : "2", palavra)}>
               {enviando ? "Enviando…" : `Confirmar emissão de ${prontas.length} nota(s) · ${brl(total)}`}
             </button>
           )}

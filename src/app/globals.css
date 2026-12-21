@@ -317,3 +317,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 /* Clientes: ações em lote só aparecem com algum cliente marcado */
 .lote-acoes { display: none; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 #lote:has(input[name=ids]:checked) .lote-acoes { display: flex; }
+
+/* Emissão de NFS-e em etapas */
+.regua-emissao { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.regua-emissao ol { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.regua-emissao li { display: inline-flex; align-items: center; gap: 5px; }
+.regua-emissao li span { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--borda, rgba(255,255,255,.15)); font-weight: 700; font-size: 11px; }
+.regua-emissao li.feito { color: var(--ok); }
+.regua-emissao li.feito span { background: rgba(34,197,94,.15); border-color: rgba(34,197,94,.5); }
+.regua-emissao li.atual { color: var(--texto, inherit); font-weight: 600; }
+.regua-emissao li.atual span { background: rgba(96,165,250,.15); border-color: rgba(96,165,250,.6); color: var(--info); }
+.checagens { list-style: none; padding: 0; margin: 12px 0 0; font-size: 13px; display: grid; gap: 4px; }
+.checagens .ok { color: var(--ok); }
+.checagens .bad { color: var(--bad); }
+.checagens .na { color: var(--muted); }
