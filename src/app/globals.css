@@ -339,3 +339,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .card.integ h2 { margin: 0; font-size: 15px; }
 .card.integ p.muted { margin: 6px 0 10px; flex: 1; }
 details.card > summary { cursor: pointer; }
+
+/* Celular: abas numa linha só, com rolagem lateral */
+@media (max-width: 900px) {
+  .abas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .abas::-webkit-scrollbar { display: none; }
+  .abas a, .abas > span { white-space: nowrap; flex-shrink: 0; }
+}
+.so-cel { display: none; }
+@media (max-width: 900px) { .so-pc { display: none; } .so-cel { display: block; margin-top: 4px; } }
