@@ -49,3 +49,21 @@ test("situação da sincronização: verde em dia, amarelo atrasada, cinza nunca
   assert.equal(situacaoSync("2026-12-21 09:00:00", 0, agora).tom, "ok");      // automático desligado: 1 dia
   assert.equal(situacaoSync("2026-12-19 09:00:00", 0, agora).texto, "sincronizado em 19/12");
 });
+
+import { acaoPrincipal, precisaAtencao, situacaoFatura } from "../src/lib/faturamento-tela.ts";
+test("faturamento: uma ação principal por linha e o filtro de atenção", () => {
+  const h = "2026-12-21";
+  const semNfse = { nfse: false, viva: false, problema: false };
+  const nfse = { nfse: true, viva: false, problema: false };
+  assert.equal(acaoPrincipal({ status: "pendente", vencimento: "2026-12-05" }, semNfse, h), "cobrar");
+  assert.equal(acaoPrincipal({ status: "pendente", vencimento: "2026-12-30" }, semNfse, h), "baixa");
+  assert.equal(acaoPrincipal({ status: "paga", vencimento: "2026-12-05" }, nfse, h), "emitir");
+  assert.equal(acaoPrincipal({ status: "paga", vencimento: "2026-12-05" }, { ...nfse, viva: true }, h), null);
+  assert.equal(acaoPrincipal({ status: "paga", vencimento: "2026-12-05" }, semNfse, h), null);
+  assert.equal(acaoPrincipal({ status: "cancelada", vencimento: "2026-12-05" }, nfse, h), null);
+  assert.equal(precisaAtencao({ status: "pendente", vencimento: "2026-12-30" }, semNfse, h), false);
+  assert.equal(precisaAtencao({ status: "pendente", vencimento: "2026-12-30", status_origem: "sem_informacao" }, semNfse, h), true);
+  assert.equal(precisaAtencao({ status: "paga", vencimento: "2026-12-05" }, { ...nfse, viva: true, problema: true }, h), true);
+  assert.deepEqual(situacaoFatura({ status: "pendente", vencimento: "2026-12-05" }, h), { rotulo: "Atrasada 16 dias", tom: "bad" });
+  assert.deepEqual(situacaoFatura({ status: "cancelada", vencimento: "2026-12-05", status_origem: "estornada" }, h), { rotulo: "Estornada", tom: "inativo" });
+});
