@@ -312,3 +312,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .etapa.bad { background: rgba(239,68,68,.15); border-color: rgba(239,68,68,.6); color: #f87171; }
 .etapa.na { border-style: dashed; opacity: .6; }
 @media (max-width: 640px) { .etapas { gap: 2px; } .etapa { width: 20px; height: 20px; font-size: 11px; } }
+
+/* Clientes: ações em lote só aparecem com algum cliente marcado */
+.lote-acoes { display: none; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+#lote:has(input[name=ids]:checked) .lote-acoes { display: flex; }
