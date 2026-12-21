@@ -580,6 +580,32 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS pedidos_whatsapp`],
   },
+  {
+    id: "023-status-de-origem",
+    descricao: "Status como veio do sistema de origem (pendente, paga, cancelada, estornada, dispensada, sem informação) e "
+      + "correção das despesas do Portal marcadas como pagas só porque o mês já tinha passado (valores antigos guardados para desfazer)",
+    sobe: [
+      coluna("faturas", "status_origem", "TEXT").sobe,
+      coluna("despesas", "status_origem", "TEXT").sobe,
+      `CREATE TABLE IF NOT EXISTS correcao_023_despesas (despesa_id INTEGER PRIMARY KEY, status TEXT NOT NULL, pago_em TEXT)`,
+      // O Portal (central.php antigo) mandava "paga" com pago_em = 1º dia da competência para toda despesa do mês atual ou passado.
+      // Só essas voltam para "a pagar": as que têm outra data de pagamento (baixa manual ou conciliação) ficam como estão.
+      `INSERT OR IGNORE INTO correcao_023_despesas (despesa_id, status, pago_em)
+        SELECT d.id, d.status, d.pago_em FROM despesas d JOIN sistemas s ON s.id = d.sistema_id
+        WHERE s.slug = 'portal' AND d.externo_id LIKE 'd%' AND d.status = 'paga' AND d.pago_em = d.competencia || '-01'
+          AND NOT EXISTS (SELECT 1 FROM extrato_lancamentos l WHERE l.despesa_id = d.id)`,
+      `UPDATE despesas SET status = 'a_pagar', pago_em = NULL, status_origem = 'sem_informacao'
+        WHERE id IN (SELECT despesa_id FROM correcao_023_despesas)`,
+    ],
+    desce: [
+      `UPDATE despesas SET status = (SELECT c.status FROM correcao_023_despesas c WHERE c.despesa_id = despesas.id),
+                           pago_em = (SELECT c.pago_em FROM correcao_023_despesas c WHERE c.despesa_id = despesas.id)
+        WHERE id IN (SELECT despesa_id FROM correcao_023_despesas)`,
+      `DROP TABLE IF EXISTS correcao_023_despesas`,
+      coluna("despesas", "status_origem", "TEXT").desce,
+      coluna("faturas", "status_origem", "TEXT").desce,
+    ],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

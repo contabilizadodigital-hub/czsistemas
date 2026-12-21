@@ -30,10 +30,16 @@ ou vários (aplicados em ordem):
 | `cliente.upsert` | **id**, **nome**, documento (CPF/CNPJ, com ou sem máscara), email, telefone, ativo |
 | `assinatura.upsert` | **id**, **cliente_id**, **plano**, **inicio** (AAAA-MM-DD), valor/valor_centavos, ciclo (`mensal`/`trimestral`/`anual`), dia_vencimento, fim, status (`ativa`/`suspensa`/`cancelada`) |
 | `assinatura.cancelada` | **id**, fim |
-| `fatura.upsert` | **id**, **cliente_id**, **vencimento**, valor/valor_centavos, assinatura_id, competencia (AAAA-MM), descricao, status (`pendente`/`paga`/`cancelada`), pago_em, forma_pagamento |
-| `fatura.paga` | **id**, pago_em, forma_pagamento |
-| `despesa.upsert` | **id**, **descricao**, **vencimento**, valor/valor_centavos, categoria, fornecedor, competencia, status (`a_pagar`/`paga`/`cancelada`), pago_em |
-| `despesa.paga` | **id**, pago_em |
+| `fatura.upsert` | **id**, **cliente_id**, **vencimento**, valor/valor_centavos, assinatura_id, competencia (AAAA-MM), descricao, status (`pendente`/`paga`/`cancelada`/`estornada`/`dispensada`), pago_em, forma_pagamento |
+| `fatura.paga` | **id**, **pago_em** (AAAA-MM-DD), forma_pagamento |
+| `despesa.upsert` | **id**, **descricao**, **vencimento**, valor/valor_centavos, categoria, fornecedor, competencia, status (`a_pagar`/`paga`/`cancelada`/`estornada`/`dispensada`), pago_em |
+| `despesa.paga` | **id**, **pago_em** (AAAA-MM-DD) |
+
+Regras de status, competência e datas (desde a migração 023):
+- **Status fora da lista ou ausente = "sem informação".** Registro novo entra como pendente (ou a pagar). O que já existe **fica como está na Central**: uma baixa manual ou da conciliação não é desfeita. O resumo da sincronização mostra quantos vieram sem informação.
+- `estornada` e `dispensada` saem da cobrança e da fila de notas, como `cancelada`. O status de origem fica guardado em `status_origem`.
+- **Pagamento nunca é deduzido.** Não vale "o mês já passou", nem o vencimento, nem a data de hoje. `pago_em` só vale com status `paga`. Paga sem data fica sem data. `fatura.paga` e `despesa.paga` sem `pago_em` são recusados.
+- `competencia` precisa ser `AAAA-MM` (aceita `AAAA-MM-DD`). Qualquer outro formato recusa o registro e entra no log; ausente, vale o mês do vencimento. Datas fora de `AAAA-MM-DD` também são recusadas.
 
 Resposta `200` com o resultado de cada evento; `401` assinatura inválida; `422` todos falharam.
 Reenviar o mesmo evento é seguro (upsert). Tudo fica no **log de eventos** da tela Integrações.
@@ -42,7 +48,7 @@ Se a Central já gerou a fatura da assinatura naquele mês e o Portal envia `fat
 
 ### Exemplo PHP
 ```php
-$corpo = json_encode(['evento' => 'fatura.paga', 'dados' => ['id' => $fatura->id, 'forma_pagamento' => 'pix']]);
+$corpo = json_encode(['evento' => 'fatura.paga', 'dados' => ['id' => $fatura->id, 'pago_em' => date('Y-m-d', strtotime($fatura->pago_em)), 'forma_pagamento' => 'pix']]);
 $assinatura = 'sha256=' . hash_hmac('sha256', $corpo, getenv('CENTRAL_WEBHOOK_SECRET'));
 $ch = curl_init('https://central.seudominio.com.br/api/webhooks/portal');
 curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $corpo, CURLOPT_RETURNTRANSFER => true,
