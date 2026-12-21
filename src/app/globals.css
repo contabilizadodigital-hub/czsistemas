@@ -331,3 +331,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .checagens .ok { color: var(--ok); }
 .checagens .bad { color: var(--bad); }
 .checagens .na { color: var(--muted); }
+
+/* Integrações em cartões */
+.cartoes-integ { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.card.integ { border-left: 4px solid var(--primary); display: flex; flex-direction: column; }
+.card.integ .integ-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.card.integ h2 { margin: 0; font-size: 15px; }
+.card.integ p.muted { margin: 6px 0 10px; flex: 1; }
+details.card > summary { cursor: pointer; }
