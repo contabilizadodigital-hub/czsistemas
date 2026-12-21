@@ -110,21 +110,21 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
             </div>
           )}
           <div className="tabela"><table>
-            <thead><tr>{editar && <th style={{ width: 28 }}></th>}<th>Cliente</th><th>CPF/CNPJ</th><th>Regime</th>{verFin && <><th className="num">Receita mensal</th><th className="num">Em atraso</th></>}<th>Situação <Ajuda texto="Em atraso: tem fatura vencida. Em risco: sinais de que pode sair (veja Clientes em risco). Cadastro incompleto: falta regime, WhatsApp, obrigações, horas ou dados para nota." /></th><th>Próximo passo</th></tr></thead>
+            <thead><tr>{editar && <th style={{ width: 28 }}></th>}<th>Cliente</th><th className="so-pc">CPF/CNPJ</th><th className="so-pc">Regime</th>{verFin && <><th className="num so-pc">Receita mensal</th><th className="num so-pc">Em atraso</th></>}<th>Situação <Ajuda texto="Em atraso: tem fatura vencida. Em risco: sinais de que pode sair (veja Clientes em risco). Cadastro incompleto: falta regime, WhatsApp, obrigações, horas ou dados para nota." /></th><th className="so-pc">Próximo passo</th></tr></thead>
             <tbody>
               {clientes.length === 0 && <tr><td colSpan={cols} className="muted">{ver !== "todos" ? "Nenhum cliente aqui. 🎉" : "Nenhum cliente. Cadastre abaixo ou sincronize o Portal em Integrações."}</td></tr>}
               {clientes.map((c) => (
                 <tr key={c.id} style={{ opacity: c.ativo ? 1 : 0.55 }}>
                   {editar && <td><input type="checkbox" name="ids" value={c.id} aria-label={`Selecionar ${c.nome}`} /></td>}
-                  <td><Link href={`/clientes?id=${c.id}`}>{c.nome}</Link><div className="muted">{c.origem ? <><span className="dot" style={{ background: c.cor }} />{c.origem.split(" (")[0]}</> : "Manual"}{c.email && <> · {c.email}</>}</div></td>
-                  <td>{doc(c.documento)}</td>
-                  <td>{c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : <span className="muted">—</span>}<div className="muted" style={{ whiteSpace: "nowrap" }}>{c.ass_ativas} assinatura(s)</div></td>
+                  <td><Link href={`/clientes?id=${c.id}`}>{c.nome}</Link><div className="muted so-pc">{c.origem ? <><span className="dot" style={{ background: c.cor }} />{c.origem.split(" (")[0]}</> : "Manual"}{c.email && <> · {c.email}</>}</div></td>
+                  <td className="so-pc">{doc(c.documento)}</td>
+                  <td className="so-pc">{c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : <span className="muted">—</span>}<div className="muted" style={{ whiteSpace: "nowrap" }}>{c.ass_ativas} assinatura(s)</div></td>
                   {verFin && <>
-                    <td className="num">{brl(mrrCliente.get(c.id) ?? 0)}</td>
-                    <td className={`num ${c.atraso ? "neg" : "muted"}`}>{c.atraso ? brl(c.atraso) : "—"}</td>
+                    <td className="num so-pc">{brl(mrrCliente.get(c.id) ?? 0)}</td>
+                    <td className={`num so-pc ${c.atraso ? "neg" : "muted"}`}>{c.atraso ? brl(c.atraso) : "—"}</td>
                   </>}
-                  <td style={{ whiteSpace: "nowrap" }}><span className={`tag ${c.sit.tom}`} title={c.faltas.length ? c.faltas.map((x) => FALTAS[x].rotulo).join("; ") : undefined}>{c.sit.rot}</span></td>
-                  <td style={{ whiteSpace: "nowrap" }}>{c.sit.href ? <Link href={c.sit.href}>{c.sit.passo}</Link> : <span className="muted">—</span>}</td>
+                  <td style={{ whiteSpace: "nowrap" }}><span className={`tag ${c.sit.tom}`} title={c.faltas.length ? c.faltas.map((x) => FALTAS[x].rotulo).join("; ") : undefined}>{c.sit.rot}</span>{c.sit.href && <div className="so-cel"><Link href={c.sit.href}>{c.sit.passo}</Link></div>}</td>
+                  <td className="so-pc" style={{ whiteSpace: "nowrap" }}>{c.sit.href ? <Link href={c.sit.href}>{c.sit.passo}</Link> : <span className="muted">—</span>}</td>
                 </tr>
               ))}
             </tbody>

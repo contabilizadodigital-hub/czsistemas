@@ -72,9 +72,9 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
               </tr>
               {g.lista.slice(0, POR_GRUPO).map((x) => (
                 <tr key={x.chave}>
-                  <td><Link href={x.href} style={{ color: "var(--text)" }}>{x.nome}</Link></td>
+                  <td style={{ minWidth: 150 }}><Link href={x.href} style={{ color: "var(--text)" }}>{x.nome}</Link></td>
                   <td className="muted">{x.motivo}</td>
-                  <td className={`num ${x.tom ?? ""}`}>{x.valor}</td>
+                  <td className={`num ${x.tom ?? ""}`} style={{ whiteSpace: "nowrap" }}>{x.valor}</td>
                   {comAcao && <td className="num">{x.acao && <Link className="btn mini sec" href={x.href}>{x.acao}</Link>}</td>}
                 </tr>
               ))}

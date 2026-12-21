@@ -200,25 +200,24 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
           <div className="abas" style={{ margin: 0 }}>
-            <Link className={!sp.sistema ? "ativa" : ""} href={qs({ sistema: undefined })}>Todos</Link>
-            {sistemas.map((s) => (
-              <Link key={s.id} className={sp.sistema === String(s.id) ? "ativa" : ""} href={qs({ sistema: String(s.id) })}>
-                {s.nome.split(" (")[0]}
-              </Link>
-            ))}
-          </div>
-          <div className="abas" style={{ margin: 0 }}>
             {[["atencao", "Precisa de atenção"], ["atrasada", "Atrasadas"], ["pendente", "No prazo"], ["paga", "Pagas"], ["canceladas", "Canceladas"], ["todas", "Todas"]].map(([k, r]) => (
               <Link key={k} className={situacao === k ? "ativa" : ""} href={qs({ status: k })}>{r} <b>{contagem[k]}</b></Link>
             ))}
           </div>
-          {nfse && (
-            <div className="abas" style={{ margin: 0 }}>
-              {[["", "Todas as notas"], ["sem", "Sem nota"], ["problema", "Com problema"]].map(([k, r]) => (
-                <Link key={k} className={(sp.nota ?? "") === k ? "ativa" : ""} href={qs({ nota: k || undefined })}>{r}</Link>
-              ))}
-            </div>
-          )}
+          <form className="linha" action="/faturamento" style={{ gap: 8, alignItems: "center" }}>
+            <input type="hidden" name="competencia" value={comp} />
+            {sp.status && <input type="hidden" name="status" value={sp.status} />}
+            <select name="sistema" defaultValue={sp.sistema ?? ""} aria-label="Sistema">
+              <option value="">Sistema: todos</option>
+              {sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome.split(" (")[0]}</option>)}
+            </select>
+            {nfse && (
+              <select name="nota" defaultValue={sp.nota ?? ""} aria-label="Nota">
+                <option value="">Nota: todas</option><option value="sem">Sem nota</option><option value="problema">Nota com problema</option>
+              </select>
+            )}
+            <button className="sec mini" type="submit">Filtrar</button>
+          </form>
         </div>
         <div className="tabela"><table>
           <thead><tr><th>Cliente</th><th>Sistema</th><th>Descrição</th><th>Vencimento</th><th>Situação</th><th className="num">Valor</th>{nfse && <th><span className="nota-cel">{editar && <MarcarNotas form="notas" />}Nota</span></th>}<th></th></tr></thead>
