@@ -6,13 +6,32 @@ import { useEffect, useState } from "react";
 import { Icone } from "./icones";
 
 /** Item do menu lateral, no mesmo estilo do admin do site (marca o item da página aberta). */
-export function ItemMenu({ href, icone, rotulo }: { href: string; icone: string; rotulo: string }) {
+export function ItemMenu({ href, icone, rotulo, cont, tom = "bad", extra }: {
+  href: string; icone: string; rotulo: string; cont?: number; tom?: "bad" | "warn"; extra?: string[];
+}) {
   const atual = usePathname() ?? "/";
-  const on = href === "/" ? atual === "/" : atual === href || atual.startsWith(href + "/");
+  const marca = (h: string) => (h === "/" ? atual === "/" : atual === h || atual.startsWith(h + "/"));
+  const on = marca(href) || (extra ?? []).some(marca);
   return (
-    <Link href={href} className={on ? "sb-item on" : "sb-item"} aria-current={on ? "page" : undefined}>
-      <Icone n={icone} /><span>{rotulo}</span>
+    <Link href={href} className={on ? "sb-item on" : "sb-item"} aria-current={on ? "page" : undefined} title={rotulo}>
+      <Icone n={icone} /><span className="sb-rot">{rotulo}</span>
+      {cont ? <span className={`sb-cont ${tom}`} aria-label={`${cont} precisam de atenção`}>{cont > 99 ? "99+" : cont}</span> : null}
     </Link>
+  );
+}
+
+/** Recolhe o menu para só os ícones. Lembra a escolha no navegador. */
+export function RecolherMenu() {
+  const [curto, setCurto] = useState(false);
+  useEffect(() => {
+    try { if (window.localStorage.getItem("menu:curto") === "1") setCurto(true); } catch { /* sem armazenamento */ }
+  }, []);
+  useEffect(() => { document.querySelector(".app")?.classList.toggle("menu-curto", curto); }, [curto]);
+  return (
+    <button type="button" className="sb-recolher" aria-pressed={curto} title={curto ? "Mostrar o menu inteiro" : "Recolher o menu (só ícones)"}
+      onClick={() => { const n = !curto; setCurto(n); try { window.localStorage.setItem("menu:curto", n ? "1" : "0"); } catch { /* ignora */ } }}>
+      <span aria-hidden="true">{curto ? "⇥" : "⇤"}</span><span className="sb-rot">Recolher menu</span>
+    </button>
   );
 }
 
@@ -39,7 +58,7 @@ export function GrupoMenu({ id, titulo, rotas, children }: { id: string; titulo:
           setAberto(novo);
           try { window.localStorage.setItem(`menu:${id}`, novo ? "1" : "0"); } catch { /* ignora */ }
         }}>
-        <span>{titulo}</span><span className="sb-seta" aria-hidden="true">{mostrar ? "▾" : "▸"}</span>
+        <span className="sb-rot">{titulo}</span><span className="sb-seta" aria-hidden="true">{mostrar ? "▾" : "▸"}</span>
       </button>
       <div id={`grupo-${id}`} hidden={!mostrar}>{children}</div>
     </div>

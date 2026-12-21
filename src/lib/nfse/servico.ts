@@ -520,3 +520,41 @@ export function ondeCorrigir(e: ErroSefin): { texto: string; link: string | null
   if (/certificado|assinatura/.test(t)) return { texto: d, link: "/configuracoes?aba=fiscal" };
   return { texto: d, link: null };
 }
+
+/* ------------------------------ tela Notas fiscais ------------------------------ */
+
+/**
+ * Estados visíveis da nota (§5.3). "Autorizada" só para status "emitida", que a Central só grava
+ * com a chave de acesso devolvida pela Sefin (ou confirmada na consulta). Nada aparece como autorizado antes disso.
+ */
+export type TomEstado = "ok" | "warn" | "bad" | "info" | "inativo";
+export const ESTADO_NOTA: Record<StatusNota, { rotulo: string; tom: TomEstado }> = {
+  preparada: { rotulo: "Pronta", tom: "info" },
+  emitindo: { rotulo: "Processando", tom: "info" },
+  emitida: { rotulo: "Autorizada", tom: "ok" },
+  rejeitada: { rotulo: "Rejeitada", tom: "bad" },
+  erro: { rotulo: "Sem resposta", tom: "warn" },
+  cancelando: { rotulo: "Cancelando", tom: "info" },
+  cancelada: { rotulo: "Cancelada", tom: "inativo" },
+};
+
+export type FiltroNotas = "atencao" | "autorizadas" | "canceladas" | "todas";
+const ATENCAO: StatusNota[] = ["preparada", "emitindo", "rejeitada", "erro", "cancelando"];
+export type LinhaNota = Nota & { cliente: string; competencia: string; fatura: string };
+
+/** Notas do ambiente atual (o da Configuração Fiscal), mais novas primeiro. */
+export function listarNotas(db: DB, filtro: FiltroNotas, limite = 200): LinhaNota[] {
+  const amb = lerFiscal(db).ambiente;
+  const st = filtro === "atencao" ? ATENCAO : filtro === "autorizadas" ? ["emitida"] : filtro === "canceladas" ? ["cancelada"] : null;
+  return db.prepare(`SELECT ${COLS}, c.nome AS cliente, f.competencia, f.descricao AS fatura FROM nfse_notas n
+      JOIN faturas f ON f.id = n.fatura_id JOIN clientes c ON c.id = f.cliente_id
+      WHERE n.ambiente = ? ${st ? `AND n.status IN (${st.map(() => "?").join(",")})` : ""} ORDER BY n.id DESC LIMIT ?`)
+    .all(amb, ...(st ?? []), limite) as unknown as LinhaNota[];
+}
+
+export function contarNotas(db: DB): Record<FiltroNotas, number> {
+  const amb = lerFiscal(db).ambiente;
+  const rs = db.prepare(`SELECT status, COUNT(*) AS n FROM nfse_notas WHERE ambiente = ? GROUP BY status`).all(amb) as { status: StatusNota; n: number }[];
+  const soma = (f: (s: StatusNota) => boolean) => rs.filter((r) => f(r.status)).reduce((t, r) => t + r.n, 0);
+  return { atencao: soma((s) => ATENCAO.includes(s)), autorizadas: soma((s) => s === "emitida"), canceladas: soma((s) => s === "cancelada"), todas: soma(() => true) };
+}
