@@ -76,11 +76,13 @@ export async function salvarConfigInterAcao(f: FormData) {
   await config("Opções do Inter salvas.");
 }
 
-export async function testarConexaoInter() {
+/** Só pede um token ao Inter: não gera cobrança nem envia nada. */
+export async function testarConexaoInter(f?: FormData) {
   await exigirPermissao("integracoes");
+  const volta = f instanceof FormData && f.get("voltar") === "integracoes" ? (m: string) => irPara("/integracoes", m) : config;
   const db = getDb();
   const api = apiInter(db);
-  if (!api) await config("Envie as credenciais do Inter antes de testar.");
+  if (!api) await volta("Envie as credenciais do Inter antes de testar.");
   let msg: string;
   try {
     await api!.obterToken();
@@ -90,7 +92,7 @@ export async function testarConexaoInter() {
     msg = `Não foi possível conectar ao Inter: ${(e as Error).message}`;
     registrarEvento(db, null, "saida", "inter.testar", "erro", msg);
   }
-  await config(msg);
+  await volta(msg);
 }
 
 /** Só a pessoa troca o ambiente, marcando a confirmação. */

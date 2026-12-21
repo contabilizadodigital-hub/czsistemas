@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { infoCredenciaisInter, resumoInter } from "@/lib/inter/servico";
-import { BotaoConfirmar } from "@/components/acoes";
+import { BotaoConfirmar, MenuMais } from "@/components/acoes";
 import { headers } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { chaveApiPortal } from "@/lib/config";
+import { chaveApiPortal, lerConfig } from "@/lib/config";
 import { sistemaZapflow } from "@/lib/fechados";
 import { naAreaOuGeral, type Sistema } from "@/lib/financeiro";
-import { Aviso, Tag } from "@/components/ui";
+import { Ajuda, Aviso, Tag } from "@/components/ui";
+import { desde, situacaoSync } from "@/lib/situacao-sync";
+import { testarConexaoNfse } from "../acoes-fiscal";
+import { testarConexaoInter } from "../acoes-inter";
 import { infoCertificado } from "@/lib/nfse/certificado";
 import { faltasFiscais, lerFiscal, resumoNotas } from "@/lib/nfse/servico";
 import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
@@ -33,90 +36,131 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
   const apiKey = Boolean(chaveApiPortal(db));
   const zapConectado = Boolean(sistemaZapflow(db));
 
+  const portal = sistemas.find((s) => s.slug === "portal");
+  const siteConectado = Boolean(portal?.sso_endpoint && portal.api_token);
+  const site = portal?.sso_endpoint?.replace(/\/api\/central\.php.*$/, "") ?? "https://contabilizadodigital.com";
+  const intervalo = Number(lerConfig(db, "sync_intervalo_min")) || 0;
+  const ri = resumoInter(db);
+  const cred = infoCredenciaisInter(db);
+  const nfseLigada = !faltaNfse.length || notas.configurada;
+  const ligado = (s: Sistema) => (s.slug === "portal" && siteConectado) || Boolean(s.api_url || s.webhook_secret || s.ultima_sync);
+  const sistemasLigados = sistemas.filter(ligado);
+  const outros = sistemas.filter((s) => !ligado(s) && s.slug !== "portal" && s.slug !== "minhas-financas");
+  const disponiveis = [!siteConectado && "Site do escritório (Portal + Minhas Finanças)", !zapConectado && "ZapFlow", !nfseLigada && "NFS-e Nacional",
+    !ri.configurado && "Banco Inter", ...outros.map((s) => s.nome.split(" (")[0])].filter(Boolean) as string[];
+  const amb = (producao: boolean, teste: string) => <span className={`tag ${producao ? "bad" : "info"}`}>{producao ? "Produção" : teste}</span>;
+
   return (
     <>
-      <p style={{ margin: "0 0 6px" }}><Link href="/configuracoes">← Configurações</Link></p>
-      <h1>Integrações</h1>
-      <p className="sub">Como a Central conversa com o Portal (área do cliente + admin), o Contábil e o Minhas Finanças. Contrato completo em <code>docs/INTEGRACAO.md</code>.</p>
+      <div className="barra">
+        <div><h1>Integrações</h1>
+          <p className="sub" style={{ margin: 0 }}>Só as ligadas aparecem. <Ajuda texto="Testar conexão só consulta: não emite, não cobra e não envia nada. Nenhum segredo aparece na tela; o segredo do webhook sai só por arquivo baixado. A troca para Produção é sempre sua, em Configurações." /></p></div>
+        <Link className="btn sec" href="/configuracoes">Configurações</Link>
+      </div>
       <Aviso msg={sp.msg} />
 
-      {(() => {
-        const portal = sistemas.find((s) => s.slug === "portal");
-        const conectado = Boolean(portal?.sso_endpoint && portal.api_token);
-        const site = portal?.sso_endpoint?.replace(/\/api\/central\.php.*$/, "") ?? "https://contabilizadodigital.com";
-        return (
-          <div className="card" id="conectar" style={{ marginBottom: 16, borderLeft: "4px solid var(--primary)", scrollMarginTop: 70 }}>
-            <div className="barra"><h2 style={{ margin: 0 }}>Site do escritório (Portal + Minhas Finanças)</h2>
-              {conectado ? <span className="tag ok">Configurado</span> : <span className="tag warn">Não conectado</span>}</div>
-            <p className="muted" style={{ marginTop: 0 }}>
-              Liga o site em PHP: honorários (mensalidades), clientes e despesas do escritório entram como <strong>Portal</strong>;
-              assinantes e cobranças entram como <strong>Minhas Finanças</strong> (os dados pessoais criptografados nunca saem do site).
-              E quem tem o Portal liberado entra no painel administrativo do site já logado.
+      <div className="cartoes-integ">
+        {sistemasLigados.map((s) => {
+          const sy = situacaoSync(s.ultima_sync, intervalo);
+          return (
+            <div className="card integ" key={s.id} style={{ borderLeftColor: s.cor }}>
+              <div className="integ-topo"><h2>{s.slug === "portal" ? "Portal e site" : s.nome.split(" (")[0]}</h2>
+                <span className={`tag ${sy.tom}`}>{sy.tom === "ok" ? "Em dia" : sy.tom === "warn" ? "Atrasada" : "Nunca sincronizou"}</span></div>
+              <p className="muted">{s.ultima_sync ? `Última sincronização ${desde(s.ultima_sync)}` : "Ainda não sincronizou"}{s.status === "homologacao" ? " · em homologação" : ""}</p>
+              <div className="acoes">
+                <form action={sincronizarSistema}><input type="hidden" name="id" value={s.id} /><button type="submit" disabled={!s.api_url}>Sincronizar agora</button></form>
+                <MenuMais>
+                  {s.slug === "portal" && <a href="/integracoes/site-config">Baixar central-config.php</a>}
+                  <Link href={`/integracoes?sistema=${s.id}#registro`}>Ver registro</Link>
+                  <a href={`#sistema-${s.id}`}>Endereço, token e webhook</a>
+                </MenuMais>
+              </div>
+            </div>
+          );
+        })}
+
+        {nfseLigada && (
+          <div className="card integ">
+            <div className="integ-topo"><h2>NFS-e Nacional</h2>{amb(fiscal.ambiente === "1", "Teste")}</div>
+            <p className="muted">
+              {cert ? `Certificado A1 válido até ${new Date(cert.validoAte).toLocaleDateString("pt-BR")}` : "Sem certificado A1"}
+              {faltaNfse.length > 0 && ` · falta: ${faltaNfse.join(", ")}`}
             </p>
-            <form action={conectarSite} className="linha">
-              <label style={{ flex: 1, minWidth: 240 }}>Endereço do site<input name="site" defaultValue={site} required /></label>
-              <button type="submit">{conectado ? "Atualizar" : "Conectar site"}</button>
-              {conectado && <a className="btn sec" href="/integracoes/site-config">Baixar central-config.php</a>}
-            </form>
-            {conectado && (
-              <ol className="muted" style={{ margin: "12px 0 0", paddingLeft: 18 }}>
-                <li>Envie o <code>central-config.php</code> baixado para a pasta <code>api/</code> do site. Não edite: um espaço a mais no token dá 401.</li>
-                <li>Envie os arquivos do <code>subir-no-site.zip</code> (só arquivos novos; não troca <code>central.php</code>, <code>admin.html</code> nem <code>.htaccess</code>).</li>
-                <li>Clique em <strong>Sincronizar agora</strong> no Portal e no Minhas Finanças abaixo.</li>
-              </ol>
-            )}
-          </div>
-        );
-      })()}
-
-      {!zapConectado && (
-        <div className="card" style={{ marginBottom: 16, borderLeft: "4px solid #25D366" }}>
-          <div className="barra"><h2 style={{ margin: 0 }}>ZapFlow (atendimento no WhatsApp)</h2><span className="tag warn">Não conectado</span></div>
-          <p className="muted" style={{ marginTop: 0 }}>Conectado, libera no menu: Fechados no ZapFlow, Origem dos clientes, Painel do ZapFlow e os sinais de conversa em Clientes em risco.</p>
-          <Link className="btn" href="/zapflow">Conectar ZapFlow</Link>
-        </div>
-      )}
-
-      <div className="card" style={{ marginBottom: 16, borderLeft: "4px solid var(--primary)" }}>
-        <div className="barra"><h2 style={{ margin: 0 }}>NFS-e Nacional</h2>
-          {faltaNfse.length ? <span className="tag warn">Não configurada</span> : <span className="tag ok">Pronta</span>}</div>
-        <p className="muted" style={{ marginTop: 0 }}>
-          Emissão da nota dos honorários pelo Emissor Nacional (Sefin Nacional), com o certificado A1 do escritório.
-          Ambiente: <strong>{NOME_AMBIENTE[fiscal.ambiente]}</strong>.
-          {cert && <> Certificado válido até {new Date(cert.validoAte).toLocaleDateString("pt-BR")}.</>}
-        </p>
-        {faltaNfse.length > 0 && <p style={{ margin: "0 0 8px" }}>Falta: {faltaNfse.join(", ")}.</p>}
-        {notas.configurada && (notas.rejeitadas + notas.semResposta > 0) && (
-          <p style={{ margin: "0 0 8px" }}><span className="tag bad">{notas.rejeitadas + notas.semResposta} nota(s) com problema</span> <Link href="/faturamento?nota=problema">ver no Faturamento</Link></p>
-        )}
-        <div className="acoes">
-          <Link className="btn" href="/configuracoes#fiscal">{faltaNfse.length ? "Configurar" : "Configurações fiscais"}</Link>
-          <Link className="btn sec" href="/integracoes?sistema=nfse">Ver registro da NFS-e</Link>
-        </div>
-      </div>
-
-      {(() => {
-        const ri = resumoInter(db);
-        const cred = infoCredenciaisInter(db);
-        return (
-          <div className="card" style={{ marginBottom: 16, borderLeft: "4px solid var(--primary)" }}>
-            <div className="barra"><h2 style={{ margin: 0 }}>Banco Inter — boleto com Pix</h2>
-              {ri.configurado ? <span className="tag ok">Conectado</span> : <span className="tag warn">Não configurado</span>}</div>
-            <p className="muted" style={{ marginTop: 0 }}>
-              Gera o boleto com Pix da fatura no Inter e mostra os pagamentos que o banco confirmou; a baixa é um clique seu.
-              Ambiente: <strong>{ri.ambiente === "producao" ? "Produção" : "Sandbox (testes)"}</strong>.
-              {cred?.validoAte && <> Certificado válido até {cred.validoAte.split("-").reverse().join("/")}.</>}
-            </p>
-            {ri.confirmados.length > 0 && <p style={{ margin: "0 0 8px" }}><span className="tag warn">{ri.confirmados.length} pagamento(s) para dar baixa</span> <Link href="/faturamento#inter">ver no Faturamento</Link></p>}
+            {notas.rejeitadas + notas.semResposta > 0 && <p style={{ margin: "0 0 8px" }}><Link className="tag bad" href="/nfse">{notas.rejeitadas + notas.semResposta} nota(s) com problema</Link></p>}
             <div className="acoes">
-              <Link className="btn" href="/configuracoes#inter">{ri.configurado ? "Configurações do Inter" : "Configurar"}</Link>
+              <form action={testarConexaoNfse}><input type="hidden" name="voltar" value="integracoes" /><button type="submit" className="sec">Testar conexão</button></form>
+              <MenuMais>
+                <Link href="/nfse">Notas fiscais</Link>
+                <Link href="/configuracoes#fiscal">Configurações fiscais</Link>
+                <Link href="/integracoes?sistema=nfse#registro">Ver registro</Link>
+              </MenuMais>
             </div>
           </div>
-        );
-      })()}
+        )}
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h2>API da Central (para a área do cliente e o admin do Portal)</h2>
+        {ri.configurado && (
+          <div className="card integ">
+            <div className="integ-topo"><h2>Banco Inter</h2>{amb(ri.ambiente === "producao", "Sandbox")}</div>
+            <p className="muted">{cred?.validoAte ? `Certificado válido até ${cred.validoAte.split("-").reverse().join("/")}` : "Boleto com Pix"}
+              {ri.ambiente !== "producao" && " · nenhuma cobrança real"}</p>
+            {ri.confirmados.length > 0 && <p style={{ margin: "0 0 8px" }}><Link className="tag warn" href="/faturamento#inter">{ri.confirmados.length} pagamento(s) para dar baixa</Link></p>}
+            <div className="acoes">
+              <form action={testarConexaoInter}><input type="hidden" name="voltar" value="integracoes" /><button type="submit" className="sec">Testar conexão</button></form>
+              <MenuMais><Link href="/configuracoes#inter">Configurações do Inter</Link><Link href="/inter">Boletos no Inter</Link></MenuMais>
+            </div>
+          </div>
+        )}
+
+        {zapConectado && (
+          <div className="card integ" style={{ borderLeftColor: "#25D366" }}>
+            <div className="integ-topo"><h2>ZapFlow</h2><span className="tag ok">Conectado</span></div>
+            <p className="muted">Atendimento no WhatsApp: pedidos, fechados e origem dos clientes.</p>
+            <div className="acoes"><Link className="btn sec" href="/zapflow">Abrir</Link></div>
+          </div>
+        )}
+      </div>
+
+      {disponiveis.length > 0 && (
+        <details className="card" id="conectar" open={!siteConectado && !zapConectado} style={{ marginBottom: 16, scrollMarginTop: 70 }}>
+          <summary><strong>Ligar outra integração</strong> <span className="muted">· {disponiveis.length} disponível(is): {disponiveis.join(", ")}</span></summary>
+          <div className="grid" style={{ gap: 14, marginTop: 12 }}>
+            {!siteConectado && (
+              <div>
+                <h3 style={{ fontSize: 14, margin: "0 0 6px" }}>Site do escritório (Portal + Minhas Finanças)</h3>
+                <p className="muted" style={{ marginTop: 0 }}>Honorários, clientes e despesas entram como Portal; assinantes e cobranças, como Minhas Finanças.</p>
+                <form action={conectarSite} className="linha">
+                  <label style={{ flex: 1, minWidth: 240 }}>Endereço do site<input name="site" defaultValue={site} required /></label>
+                  <button type="submit">Conectar site</button>
+                </form>
+              </div>
+            )}
+            {!zapConectado && <div><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>ZapFlow</h3><Link className="btn sec" href="/zapflow">Conectar ZapFlow</Link></div>}
+            {!nfseLigada && <div><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>NFS-e Nacional</h3><p className="muted" style={{ marginTop: 0 }}>Falta: {faltaNfse.join(", ")}.</p><Link className="btn sec" href="/configuracoes#fiscal">Configurar</Link></div>}
+            {!ri.configurado && <div><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>Banco Inter</h3><Link className="btn sec" href="/configuracoes#inter">Configurar</Link></div>}
+            {outros.map((s) => <div key={s.id}><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>{s.nome.split(" (")[0]}</h3><p className="muted" style={{ marginTop: 0 }}>Informe o endereço e o token em Detalhes técnicos, ou gere o segredo do webhook.</p></div>)}
+          </div>
+        </details>
+      )}
+
+      {siteConectado && (
+        <details className="card" style={{ marginBottom: 16 }}>
+          <summary><strong>Atualizar o site</strong> <span className="muted">· {site}</span></summary>
+          <form action={conectarSite} className="linha" style={{ marginTop: 12 }}>
+            <label style={{ flex: 1, minWidth: 240 }}>Endereço do site<input name="site" defaultValue={site} required /></label>
+            <button type="submit" className="sec">Atualizar</button>
+            <a className="btn sec" href="/integracoes/site-config">Baixar central-config.php</a>
+          </form>
+          <ol className="muted" style={{ margin: "12px 0 0", paddingLeft: 18 }}>
+            <li>Envie o <code>central-config.php</code> baixado para a pasta <code>api/</code> do site. Não edite: um espaço a mais no token dá 401.</li>
+            <li>Envie os arquivos do <code>subir-no-site.zip</code> (só arquivos novos; não troca <code>central.php</code>, <code>admin.html</code> nem <code>.htaccess</code>).</li>
+            <li>Clique em <strong>Sincronizar agora</strong> no cartão do Portal.</li>
+          </ol>
+        </details>
+      )}
+
+      <details className="card" style={{ marginBottom: 16 }} id="tecnico">
+        <summary><strong>Detalhes técnicos</strong> <span className="muted">· API da Central, endereços, tokens e webhooks</span></summary>
+        <h3 style={{ fontSize: 14, margin: "14px 0 6px" }}>API da Central (área do cliente e admin do Portal)</h3>
         <p className="muted" style={{ marginTop: 0 }}>
           Autenticação: <code>Authorization: Bearer &lt;chave&gt;</code> — {apiKey ? <Tag s="ok" /> : <span className="tag bad">Gere a chave em Configurações &gt; API do Portal</span>}
         </p>
@@ -130,51 +174,40 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
             <tr><td>Monitoramento</td><td><code>GET {base}/api/v1/saude</code></td></tr>
           </tbody>
         </table></div>
-      </div>
-
-      {sistemas.map((s) => (
-        <div className="card" key={s.id} style={{ marginBottom: 16, borderLeft: `4px solid ${s.cor}` }}>
-          <div className="barra">
-            <h2 style={{ margin: 0 }}>{s.nome}</h2>
-            <div className="acoes"><Tag s={s.status} />
-              <span className="muted">Última sync: {s.ultima_sync ? new Date(s.ultima_sync + "Z").toLocaleString("pt-BR") : "nunca"}</span></div>
-          </div>
-          <div className="grid duas">
-            <div>
-              <h3 style={{ fontSize: 13, margin: "0 0 8px" }}>Entrada por PULL (Central busca no sistema)</h3>
-              <form action={salvarSistema} className="linha">
-                <input type="hidden" name="id" value={s.id} /><input type="hidden" name="voltar" value="/integracoes" />
-                <label style={{ flex: 1, minWidth: 220 }}>URL base da API<input name="api_url" defaultValue={s.api_url ?? ""}
-                  placeholder={s.slug === "zapflow" ? "http://localhost:4180/api" : "https://portal.czsistemas.com.br/api"} /></label>
-                <label>Token {s.api_token ? "(definido)" : ""}<input name="api_token" type="password" placeholder={s.api_token ? "•••••• manter" : "Bearer token"} /></label>
-                <button className="sec" type="submit">Salvar</button>
-              </form>
-              {s.slug === "zapflow" && (
-                <p className="muted" style={{ margin: "8px 0 0" }}>
-                  O ZapFlow já tem a ponte pronta (<code>zapflow/server/central-bridge.mjs</code>). Defina <code>CENTRAL_TOKEN</code> no
-                  ZapFlow e use o mesmo valor aqui. Traz contatos, contratos, contas a receber e contas a pagar.
-                </p>
-              )}
-              <form action={sincronizarSistema} style={{ marginTop: 10 }}>
-                <input type="hidden" name="id" value={s.id} />
-                <button type="submit" disabled={!s.api_url}>Sincronizar agora</button>
-              </form>
-            </div>
-            <div>
-              <h3 style={{ fontSize: 13, margin: "0 0 8px" }}>Entrada por PUSH (webhook do sistema para a Central)</h3>
-              <div className="campo">URL do webhook<pre style={{ margin: 0 }}>{base}/api/webhooks/{s.slug}</pre></div>
-              <div className="campo" style={{ marginTop: 8 }}>Segredo HMAC (header <code>X-Central-Assinatura</code>)
-                <pre style={{ margin: 0 }}>{s.webhook_secret ?? "— não gerado —"}</pre></div>
-              <form action={gerarSegredoWebhook} style={{ marginTop: 10 }}>
-                <input type="hidden" name="id" value={s.id} />
-                <button className="sec" type="submit">{s.webhook_secret ? "Gerar novo segredo" : "Gerar segredo"}</button>
-              </form>
+        {sistemas.map((s) => (
+          <div key={s.id} id={`sistema-${s.id}`} style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--linha)", scrollMarginTop: 70 }}>
+            <div className="barra"><h3 style={{ fontSize: 14, margin: 0 }}><span className="dot" style={{ background: s.cor }} />{s.nome}</h3><Tag s={s.status} /></div>
+            <div className="grid duas">
+              <div>
+                <h4 style={{ fontSize: 13, margin: "0 0 8px" }}>A Central busca no sistema</h4>
+                <form action={salvarSistema} className="linha">
+                  <input type="hidden" name="id" value={s.id} /><input type="hidden" name="voltar" value="/integracoes" />
+                  <label style={{ flex: 1, minWidth: 220 }}>URL base da API<input name="api_url" defaultValue={s.api_url ?? ""}
+                    placeholder={s.slug === "zapflow" ? "http://localhost:4180/api" : "https://portal.czsistemas.com.br/api"} /></label>
+                  <label>Token {s.api_token ? "(definido)" : ""}<input name="api_token" type="password" autoComplete="off" placeholder={s.api_token ? "•••••• manter" : "Bearer token"} /></label>
+                  <button className="sec" type="submit">Salvar</button>
+                </form>
+              </div>
+              <div>
+                <h4 style={{ fontSize: 13, margin: "0 0 8px" }}>O sistema avisa a Central (webhook)</h4>
+                <div className="campo">URL do webhook<pre style={{ margin: 0 }}>{base}/api/webhooks/{s.slug}</pre></div>
+                <p style={{ margin: "8px 0 0" }}>Segredo HMAC (header <code>X-Central-Assinatura</code>): {s.webhook_secret ? <span className="tag ok">definido</span> : <span className="tag inativo">não gerado</span>}</p>
+                <div className="acoes" style={{ marginTop: 10 }}>
+                  {s.webhook_secret && <a className="btn sec mini" href={`/integracoes/segredo?id=${s.id}`}>Baixar segredo</a>}
+                  <form action={gerarSegredoWebhook}><input type="hidden" name="id" value={s.id} />
+                    {s.webhook_secret
+                      ? <BotaoConfirmar rotulo="Gerar novo segredo" classe="sec mini" titulo="Gerar novo segredo" confirmar="Gerar"
+                          texto="O segredo atual deixa de valer. O sistema de origem precisa receber o novo (baixe o arquivo depois) ou os avisos dele serão recusados." />
+                      : <button className="sec mini" type="submit">Gerar segredo</button>}
+                  </form>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </details>
 
-      <div className="card">
+      <div className="card" id="registro" style={{ scrollMarginTop: 70 }}>
         <div className="barra">
           <h2 style={{ margin: 0 }}>Registro de eventos</h2>
           <div className="acoes">

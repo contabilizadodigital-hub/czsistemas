@@ -105,8 +105,10 @@ export async function apagarCertificado() {
   await voltar("Certificado removido da Central.");
 }
 
-export async function testarConexaoNfse() {
+/** Só consulta a Sefin: não emite nem envia nada. Chamado de Configurações › Fiscal ou do cartão em Integrações. */
+export async function testarConexaoNfse(f?: FormData) {
   await exigirPermissao("integracoes");
+  const deIntegracoes = f instanceof FormData && f.get("voltar") === "integracoes";
   const db = getDb();
   const cfg = lerFiscal(db);
   let msg: string;
@@ -119,6 +121,7 @@ export async function testarConexaoNfse() {
     msg = `Não foi possível conectar: ${(e as Error).message}`;
     registrarEvento(db, null, "saida", "nfse.testar", "erro", msg);
   }
+  if (deIntegracoes) { revalidatePath("/", "layout"); redirect(`/integracoes?msg=${encodeURIComponent(msg)}`); }
   await voltar(msg);
 }
 
