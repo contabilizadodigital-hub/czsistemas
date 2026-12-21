@@ -67,6 +67,14 @@ if (isset($_GET['recurso'])) {
     $sistema = $_GET['sistema'] ?? 'portal';
     $recurso = $_GET['recurso'];
     $dia = function ($v) { return $v ? substr((string)$v, 0, 10) : null; };
+    // Competência AAAA-MM validada; fora do formato vai vazia e a Central recusa o registro (aparece no log da sincronização).
+    $comp7 = function ($v) { $c = substr(trim((string)$v), 0, 7); return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $c) ? $c : (string)$v; };
+    // Status do site → contrato da Central. Nome que não estiver aqui vai como "sem_informacao" (nunca vira "paga").
+    $statusFat = function ($v) {
+        $m = ['pago' => 'paga', 'paga' => 'paga', 'pendente' => 'pendente', 'cancelado' => 'cancelada', 'cancelada' => 'cancelada',
+              'estornado' => 'estornada', 'estornada' => 'estornada', 'dispensado' => 'dispensada', 'dispensada' => 'dispensada'];
+        return $m[strtolower(trim((string)$v))] ?? 'sem_informacao';
+    };
     $centavos = function ($v) { return (int)round(((float)$v) * 100); };
 
     if ($sistema === 'portal') {
@@ -113,30 +121,32 @@ if (isset($_GET['recurso'])) {
                     $pagoEm[(int)$e['mensalidade_id']] = $e['em']; } catch (Exception $e) {}
             $out = [];
             foreach ($db->query("SELECT * FROM mensalidades")->fetchAll() as $m) {
-                $comp = substr($m['competencia'], 0, 7);
+                $comp = $comp7($m['competencia']);
                 $venc = $m['vencimento'] ?: $comp . '-10';
-                $pago = $m['status'] === 'pago';
+                $st = $statusFat($m['status'] ?? null);
+                // data real: coluna pago_em (se o site tiver) ou a baixa do cobrancas.php. Sem registro, vai sem data (não usa o vencimento).
+                $quando = !empty($m['pago_em']) ? $m['pago_em'] : ($pagoEm[(int)$m['id']] ?? null);
                 $out[] = ['id' => 'm' . $m['id'], 'cliente_id' => (string)$m['usuario_id'], 'assinatura_id' => 'h' . $m['usuario_id'],
                           'descricao' => 'Honorários ' . substr($comp, 5, 2) . '/' . substr($comp, 0, 4), 'competencia' => $comp,
                           'valor_centavos' => $centavos($m['valor']), 'vencimento' => $dia($venc),
-                          'status' => $pago ? 'paga' : 'pendente',
-                          // data real quando a baixa foi feita pelo cobrancas.php; senão o vencimento (o site não guarda a data)
-                          'pago_em' => $pago ? $dia($pagoEm[(int)$m['id']] ?? $venc) : null];
+                          'status' => $st, 'pago_em' => $st === 'paga' ? $dia($quando) : null];
             }
             cc_json(['data' => $out]);
         }
         if ($recurso === 'despesas') {
             $cat = ['software' => 'Licenças e software', 'infraestrutura' => 'Infraestrutura', 'pessoal' => 'Pessoal',
                     'marketing' => 'Marketing', 'impostos' => 'Impostos', 'outros' => 'Outros'];
-            $mesAtual = date('Y-m');
             $out = [];
             foreach ($db->query("SELECT * FROM despesas_escritorio")->fetchAll() as $d) {
-                $comp = substr($d['competencia'], 0, 7);
+                $comp = $comp7($d['competencia']);
+                // Mês passado não quer dizer paga. Só vai "paga" com registro de pagamento (coluna pago_em ou status, se o site tiver);
+                // sem registro vai "sem_informacao" e a Central deixa como está (nova entra "a pagar").
+                $st = !empty($d['pago_em']) ? 'paga' : (isset($d['status']) ? $statusFat($d['status']) : 'sem_informacao');
+                if ($st === 'pendente') $st = 'a_pagar';
                 $out[] = ['id' => 'd' . $d['id'], 'descricao' => $d['nome'], 'categoria' => $cat[$d['categoria']] ?? 'Outros',
                           'fornecedor' => null, 'competencia' => $comp, 'valor_centavos' => $centavos($d['valor']),
-                          'vencimento' => $comp . '-01',
-                          // o admin registra a despesa do mês já feita; meses futuros ficam "a pagar"
-                          'status' => $comp <= $mesAtual ? 'paga' : 'a_pagar', 'pago_em' => $comp <= $mesAtual ? $comp . '-01' : null];
+                          'vencimento' => !empty($d['vencimento']) ? $dia($d['vencimento']) : $comp . '-01',
+                          'status' => $st, 'pago_em' => $st === 'paga' && !empty($d['pago_em']) ? $dia($d['pago_em']) : null];
             }
             cc_json(['data' => $out]);
         }
@@ -180,9 +190,9 @@ if (isset($_GET['recurso'])) {
                 $out[] = ['id' => 'c' . $c['id'], 'cliente_id' => (string)$c['usuario_id'],
                           'assinatura_id' => isset($mensal[(int)$c['usuario_id']]) ? 'a' . $c['usuario_id'] : null,
                           'descricao' => 'Minhas Finanças ' . substr($c['competencia'], 5, 2) . '/' . substr($c['competencia'], 0, 4),
-                          'competencia' => substr($c['competencia'], 0, 7), 'valor_centavos' => $centavos($c['valor']),
-                          'vencimento' => $dia($c['vencimento']), 'status' => $c['status'] === 'pago' ? 'paga' : 'pendente',
-                          'pago_em' => $c['status'] === 'pago' ? $dia($c['pago_em']) : null];
+                          'competencia' => $comp7($c['competencia']), 'valor_centavos' => $centavos($c['valor']),
+                          'vencimento' => $dia($c['vencimento']), 'status' => $statusFat($c['status']),
+                          'pago_em' => $statusFat($c['status']) === 'paga' ? $dia($c['pago_em']) : null];
             cc_json(['data' => $out]);
         }
     }

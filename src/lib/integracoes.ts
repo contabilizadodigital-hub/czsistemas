@@ -27,6 +27,42 @@ function valorCentavos(d: Obj): number {
   return paraCentavos(d.valor as string | number);
 }
 
+/* ------------------------------ status, competência e datas ------------------------------ */
+
+/** Status aceitos do sistema de origem. Qualquer outro (ou ausente) vira "sem_informacao": nunca é tratado como pago. */
+export const STATUS_ORIGEM_FATURA = ["pendente", "paga", "cancelada", "estornada", "dispensada"] as const;
+export const STATUS_ORIGEM_DESPESA = ["a_pagar", "paga", "cancelada", "estornada", "dispensada"] as const;
+export const SEM_INFORMACAO = "sem_informacao";
+/** Estornada e dispensada saem da cobrança e da fila de notas como a cancelada; o status de origem fica guardado. */
+const LOCAL: Record<string, string> = { estornada: "cancelada", dispensada: "cancelada" };
+
+export function statusDeOrigem(v: unknown, aceitos: readonly string[]): string {
+  const s = String(v ?? "").trim().toLowerCase();
+  return aceitos.includes(s) ? s : SEM_INFORMACAO;
+}
+
+const COMPETENCIA = /^(\d{4})-(0[1-9]|1[0-2])(-\d{2})?$/;
+const DATA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/** Data AAAA-MM-DD válida (aceita data e hora ISO, usa só a data). Ausente: null. Inválida: erro. */
+export function dataValida(v: unknown, campo: string): string | null {
+  const s = str(v)?.trim();
+  if (!s) return null;
+  const d = s.slice(0, 10);
+  if (!DATA.test(d) || (s.length > 10 && !/^[T ]/.test(s.slice(10))) || Number.isNaN(Date.parse(`${d}T00:00:00Z`))
+      || new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) !== d) throw new Error(`${campo} inválido: ${s} (use AAAA-MM-DD)`);
+  return d;
+}
+
+/** Competência AAAA-MM (aceita AAAA-MM-DD). Ausente: o mês do vencimento. Inválida: erro (não grava). */
+export function competenciaValida(v: unknown, venc: string): string {
+  const s = str(v)?.trim();
+  if (!s) return venc.slice(0, 7);
+  if (!COMPETENCIA.test(s)) throw new Error(`competencia inválida: ${s} (use AAAA-MM)`);
+  if (s.length > 7) dataValida(s, "competencia");
+  return s.slice(0, 7);
+}
+
 function exigir(d: Obj, ...campos: string[]) {
   for (const c of campos) {
     if (d[c] === undefined || d[c] === null || d[c] === "") throw new Error(`Campo obrigatório ausente: ${c}`);
@@ -74,8 +110,13 @@ export function upsertAssinatura(db: DB, sistemaId: number, d: Obj) {
   );
 }
 
-export function upsertFatura(db: DB, sistemaId: number, d: Obj) {
+export function upsertFatura(db: DB, sistemaId: number, d: Obj): string {
   exigir(d, "id", "cliente_id", "vencimento");
+  const venc = dataValida(d.vencimento, "vencimento")!;
+  const competencia = competenciaValida(d.competencia, venc);
+  const origem = statusDeOrigem(d.status, STATUS_ORIGEM_FATURA);
+  // Pagamento só com status "paga" do sistema de origem. A data é a que ele mandou; sem data, fica sem data (nunca inventada).
+  const pagoEm = origem === "paga" ? dataValida(d.pago_em, "pago_em") : null;
   const clienteId = idClienteLocal(db, sistemaId, d.cliente_id);
   let assinaturaId: number | null = null;
   if (d.assinatura_id !== undefined && d.assinatura_id !== null) {
@@ -83,9 +124,6 @@ export function upsertFatura(db: DB, sistemaId: number, d: Obj) {
       .get(sistemaId, String(d.assinatura_id)) as { id: number } | undefined;
     assinaturaId = a?.id ?? null;
   }
-  const venc = String(d.vencimento).slice(0, 10);
-  const status = ["pendente", "paga", "cancelada"].includes(String(d.status)) ? String(d.status) : "pendente";
-  const competencia = str(d.competencia)?.slice(0, 7) ?? venc.slice(0, 7);
   // Se a Central já gerou a fatura dessa assinatura/competência, vincula em vez de duplicar.
   if (assinaturaId) {
     db.prepare(`UPDATE faturas SET externo_id = ? WHERE assinatura_id = ? AND competencia = ? AND externo_id IS NULL`)
@@ -95,35 +133,47 @@ export function upsertFatura(db: DB, sistemaId: number, d: Obj) {
       .get(assinaturaId, competencia, String(d.id));
     if (outra) assinaturaId = null;
   }
+  // Sem informação: fatura nova entra como pendente; a que já existe mantém o que está na Central (baixa manual, conciliação).
+  const status = origem === SEM_INFORMACAO ? "pendente" : (LOCAL[origem] ?? origem);
   db.prepare(`
     INSERT INTO faturas (cliente_id, sistema_id, assinatura_id, descricao, competencia, valor_centavos, vencimento,
-                         status, pago_em, forma_pagamento, externo_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         status, pago_em, forma_pagamento, externo_id, status_origem)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (sistema_id, externo_id) DO UPDATE SET
       descricao = excluded.descricao, valor_centavos = excluded.valor_centavos, vencimento = excluded.vencimento,
-      status = excluded.status, pago_em = excluded.pago_em, forma_pagamento = excluded.forma_pagamento
+      status = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN faturas.status ELSE excluded.status END,
+      pago_em = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN faturas.pago_em ELSE excluded.pago_em END,
+      forma_pagamento = COALESCE(excluded.forma_pagamento, faturas.forma_pagamento),
+      status_origem = excluded.status_origem
   `).run(
     clienteId, sistemaId, assinaturaId, String(d.descricao ?? "Fatura"), competencia, valorCentavos(d), venc,
-    status, str(d.pago_em)?.slice(0, 10) ?? null, str(d.forma_pagamento), String(d.id)
+    status, pagoEm, str(d.forma_pagamento), String(d.id), origem
   );
+  return origem;
 }
 
-export function upsertDespesa(db: DB, sistemaId: number, d: Obj) {
+export function upsertDespesa(db: DB, sistemaId: number, d: Obj): string {
   exigir(d, "id", "descricao", "vencimento");
-  const venc = String(d.vencimento).slice(0, 10);
-  const status = ["a_pagar", "paga", "cancelada"].includes(String(d.status)) ? String(d.status) : "a_pagar";
+  const venc = dataValida(d.vencimento, "vencimento")!;
+  const competencia = competenciaValida(d.competencia, venc);
+  const origem = statusDeOrigem(d.status, STATUS_ORIGEM_DESPESA);
+  const pagoEm = origem === "paga" ? dataValida(d.pago_em, "pago_em") : null;
+  // Mês passado não quer dizer paga: sem informação, despesa nova entra "a pagar" e a que já existe mantém o que está na Central.
+  const status = origem === SEM_INFORMACAO ? "a_pagar" : (LOCAL[origem] ?? origem);
   db.prepare(`
-    INSERT INTO despesas (sistema_id, categoria, descricao, fornecedor, competencia, valor_centavos, vencimento, status, pago_em, externo_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO despesas (sistema_id, categoria, descricao, fornecedor, competencia, valor_centavos, vencimento, status, pago_em, externo_id, status_origem)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (sistema_id, externo_id) DO UPDATE SET
       categoria = excluded.categoria, descricao = excluded.descricao, fornecedor = excluded.fornecedor,
       competencia = excluded.competencia, valor_centavos = excluded.valor_centavos, vencimento = excluded.vencimento,
-      status = excluded.status, pago_em = excluded.pago_em
+      status = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN despesas.status ELSE excluded.status END,
+      pago_em = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN despesas.pago_em ELSE excluded.pago_em END,
+      status_origem = excluded.status_origem
   `).run(
     sistemaId, String(d.categoria ?? "Outros"), String(d.descricao), str(d.fornecedor),
-    str(d.competencia)?.slice(0, 7) ?? venc.slice(0, 7), valorCentavos(d), venc, status,
-    str(d.pago_em)?.slice(0, 10) ?? null, String(d.id)
+    competencia, valorCentavos(d), venc, status, pagoEm, String(d.id), origem
   );
+  return origem;
 }
 
 export const EVENTOS = [
@@ -148,19 +198,19 @@ export function aplicarEvento(db: DB, sistemaId: number, evento: string, dados: 
     case "fatura.upsert":
       upsertFatura(db, sistemaId, dados); return;
     case "fatura.paga": {
-      exigir(dados, "id");
-      const r = db.prepare(`UPDATE faturas SET status='paga', pago_em = COALESCE(?, date('now')), forma_pagamento = COALESCE(?, forma_pagamento)
+      exigir(dados, "id", "pago_em");   // a data do pagamento vem do sistema; a Central não supõe "hoje"
+      const r = db.prepare(`UPDATE faturas SET status='paga', status_origem='paga', pago_em = ?, forma_pagamento = COALESCE(?, forma_pagamento)
                             WHERE sistema_id=? AND externo_id=?`)
-        .run(str(dados.pago_em)?.slice(0, 10) ?? null, str(dados.forma_pagamento), sistemaId, String(dados.id));
+        .run(dataValida(dados.pago_em, "pago_em"), str(dados.forma_pagamento), sistemaId, String(dados.id));
       if (!r.changes) throw new Error(`Fatura externa ${dados.id} não encontrada`);
       return;
     }
     case "despesa.upsert":
       upsertDespesa(db, sistemaId, dados); return;
     case "despesa.paga": {
-      exigir(dados, "id");
-      const r = db.prepare(`UPDATE despesas SET status='paga', pago_em = COALESCE(?, date('now')) WHERE sistema_id=? AND externo_id=?`)
-        .run(str(dados.pago_em)?.slice(0, 10) ?? null, sistemaId, String(dados.id));
+      exigir(dados, "id", "pago_em");
+      const r = db.prepare(`UPDATE despesas SET status='paga', status_origem='paga', pago_em = ? WHERE sistema_id=? AND externo_id=?`)
+        .run(dataValida(dados.pago_em, "pago_em"), sistemaId, String(dados.id));
       if (!r.changes) throw new Error(`Despesa externa ${dados.id} não encontrada`);
       return;
     }
@@ -265,10 +315,10 @@ export async function buscarLista(sistema: Sistema, recurso: string, f: Fetcher,
 /** Puxa clientes, assinaturas, faturas e despesas do sistema e grava na Central. */
 export async function sincronizar(db: DB, sistema: Sistema, f: Fetcher = fetch) {
   if (!sistema.api_url) throw new Error("Configure a URL da API do sistema antes de sincronizar");
-  const contagem: Record<string, { ok: number; erro: number }> = {};
+  const contagem: Record<string, { ok: number; erro: number; sem_informacao?: number }> = {};
   const erros: string[] = [];
   // despesas é opcional: sistemas que não têm contas a pagar podem responder 404
-  const etapas: [string, (d: Obj) => void, boolean][] = [
+  const etapas: [string, (d: Obj) => unknown, boolean][] = [
     ["clientes", (d) => upsertCliente(db, sistema.id, d), false],
     ["assinaturas", (d) => upsertAssinatura(db, sistema.id, d), false],
     ["faturas", (d) => upsertFatura(db, sistema.id, d), false],
@@ -288,7 +338,7 @@ export async function sincronizar(db: DB, sistema: Sistema, f: Fetcher = fetch) 
       transacao(db, () => {
         for (const item of itens) {
           try {
-            aplicar(item);
+            if (aplicar(item) === SEM_INFORMACAO) contagem[recurso].sem_informacao = (contagem[recurso].sem_informacao ?? 0) + 1;
             contagem[recurso].ok++;
           } catch (e) {
             contagem[recurso].erro++;
@@ -302,7 +352,8 @@ export async function sincronizar(db: DB, sistema: Sistema, f: Fetcher = fetch) 
     throw e;
   }
   db.prepare(`UPDATE sistemas SET ultima_sync = datetime('now') WHERE id = ?`).run(sistema.id);
-  const resumo = Object.entries(contagem).map(([k, v]) => `${k}: ${v.ok}${v.erro ? ` (${v.erro} erro)` : ""}`).join(", ");
+  const resumo = Object.entries(contagem)
+    .map(([k, v]) => `${k}: ${v.ok}${v.erro ? ` (${v.erro} erro)` : ""}${v.sem_informacao ? ` (${v.sem_informacao} sem informação de pagamento)` : ""}`).join(", ");
   registrarEvento(db, sistema.id, "sync", "sincronizacao", erros.length ? "erro" : "ok", resumo, erros.length ? erros : undefined);
   return { contagem, erros };
 }

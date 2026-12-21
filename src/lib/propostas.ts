@@ -512,8 +512,7 @@ export function converterProposta(db: DB, id: number, o: { inicio: string; marca
 }
 
 /** Propostas em andamento por lead do ZapFlow (para a lista de Fechados). */
-export function propostasPorLead(db: DB): Map<string, { id: number; etapa: string }> {
-  const hj = new Date().toISOString().slice(0, 10);
+export function propostasPorLead(db: DB, hj = new Date().toISOString().slice(0, 10)): Map<string, { id: number; etapa: string }> {
   const rs = db.prepare(`SELECT ${COLS} FROM propostas WHERE lead_zapflow IS NOT NULL AND status IN ('aberta','aceita') ORDER BY id`).all() as Proposta[];
   return new Map(rs.map((p) => [p.lead_zapflow!, { id: p.id, etapa: etapaProposta(p, hj) }]));
 }
