@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icone } from "./icones";
+import { abaAtual, type Grupo } from "@/lib/menu-grupos";
 
 /** Item do menu lateral, no mesmo estilo do admin do site (marca o item da página aberta). */
 export function ItemMenu({ href, icone, rotulo, cont, tom = "bad", extra }: {
@@ -62,5 +63,29 @@ export function GrupoMenu({ id, titulo, rotas, children }: { id: string; titulo:
       </button>
       <div id={`grupo-${id}`} hidden={!mostrar}>{children}</div>
     </div>
+  );
+}
+
+/**
+ * Abas da seção no topo da página: as telas que antes eram itens do menu.
+ * Mostra o título quando a página não tem o seu próprio.
+ */
+export function AbasGrupo({ grupos }: { grupos: Grupo[] }) {
+  const atual = usePathname() ?? "/";
+  const a = abaAtual(grupos, atual);
+  if (!a) return null;
+  const titulo = a.aba.h1 ? (typeof a.aba.h1 === "string" ? a.aba.h1 : a.aba.rot) : null;
+  return (
+    <>
+      {a.grupo.abas.length > 1 && (
+        <nav className="abas abas-grupo" aria-label={a.grupo.rot}>
+          {a.grupo.abas.map((x) => {
+            const on = x.href === a.aba.href;
+            return <Link key={x.href} href={x.href} className={on ? "ativa" : ""} aria-current={on ? "page" : undefined}>{x.rot}</Link>;
+          })}
+        </nav>
+      )}
+      {titulo && <h1>{titulo}</h1>}
+    </>
   );
 }

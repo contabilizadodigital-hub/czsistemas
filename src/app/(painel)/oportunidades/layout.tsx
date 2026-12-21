@@ -1,14 +1,4 @@
-import { AbasRota } from "@/components/abas-rota";
-import { getDb } from "@/lib/db";
-import { abasVendas } from "@/lib/menu-vendas";
-
-export default function LayoutOportunidades({ children }: { children: React.ReactNode }) {
-  const abas = abasVendas(getDb()).oportunidades;
-  return (
-    <>
-      <h1>Oportunidades</h1>
-      {abas.length > 1 && <AbasRota abas={abas} />}
-      {children}
-    </>
-  );
+/** Título e abas desta seção vêm do menu (AbasGrupo no layout do painel). */
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return <>{children}</>;
 }

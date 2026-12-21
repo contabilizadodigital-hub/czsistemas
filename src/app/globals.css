@@ -348,3 +348,15 @@ details.card > summary { cursor: pointer; }
 }
 .so-cel { display: none; }
 @media (max-width: 900px) { .so-pc { display: none; } .so-cel { display: block; margin-top: 4px; } }
+
+/* Guia de marketing */
+.posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.card.post { display: flex; flex-direction: column; gap: 8px; }
+.card.post.feito { opacity: .6; }
+.post-topo { display: flex; gap: 6px; flex-wrap: wrap; }
+.post-arte svg { width: 100%; height: auto; border-radius: 8px; display: block; }
+.legenda { white-space: pre-wrap; font: inherit; font-size: 13px; color: var(--muted, #94a3b8); margin: 0; max-height: 160px; overflow: auto; }
+.acoes-linha { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.abas-grupo { margin-bottom: 4px; }
+.lista-limpa { padding-left: 18px; margin: 6px 0; }
+.lista-limpa li { margin: 4px 0; }
