@@ -606,6 +606,13 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       coluna("faturas", "status_origem", "TEXT").desce,
     ],
   },
+  {
+    id: "024-marketing-postagens",
+    descricao: "Guia de marketing: marca as postagens e artigos que você já publicou (só a marca; nada é publicado pela Central)",
+    sobe: [`CREATE TABLE IF NOT EXISTS marketing_postagens (
+  chave TEXT PRIMARY KEY, canal TEXT NOT NULL, titulo TEXT NOT NULL, postado_em TEXT NOT NULL DEFAULT (datetime('now')))`],
+    desce: [`DROP TABLE IF EXISTS marketing_postagens`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
