@@ -108,3 +108,22 @@ test("fechamento: migração 018 desfaz e refaz", () => {
   aplicarMigracoes(db, MIGRACOES_REVERSIVEIS);
   assert.ok(db.prepare(`SELECT name FROM sqlite_master WHERE name = 'guias_envios'`).get());
 });
+
+test("Fechamento: só itens anuais não cobram lançado/apurado; travado amarelo de 5 a 9 dias e vermelho a partir de 10", () => {
+  const db = abrirBanco(":memory:");
+  const cli = Number(db.prepare(`INSERT INTO clientes (nome) VALUES ('Só Anual')`).run().lastInsertRowid);
+  const anual = Number(db.prepare(`INSERT INTO obrigacoes_tipos (sigla, nome, periodicidade) VALUES ('DEFIS-T', 'Declaração anual', 'anual')`).run().lastInsertRowid);
+  db.prepare(`INSERT INTO obrigacoes (cliente_id, tipo_id, competencia, prazo) VALUES (?, ?, '2026-11', '2026-12-28')`).run(cli, anual);
+  let [l] = fechamentoDoMes(db, "2026-12", "2026-12-07");
+  assert.deepEqual(l.etapas.map((e) => e.estado), ["na", "na", "na", "na", "na", "falta"]);
+  assert.equal(l.atual, "concluido");
+  assert.deepEqual([l.dias, l.travado, l.grave], [6, true, false]);
+  [l] = fechamentoDoMes(db, "2026-12", "2026-12-11");
+  assert.deepEqual([l.dias, l.travado, l.grave], [10, true, true]);
+  [l] = fechamentoDoMes(db, "2026-12", "2026-12-04");
+  assert.deepEqual([l.travado, l.grave], [false, false]);
+  // marcado à mão continua valendo mesmo sem rotina mensal
+  marcarEtapa(db, cli, "2026-11", "lancado", "2026-12-03", "manual", null);
+  [l] = fechamentoDoMes(db, "2026-12", "2026-12-04");
+  assert.equal(l.etapas[1].estado, "feito");
+});

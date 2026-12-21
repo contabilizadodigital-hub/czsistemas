@@ -2,7 +2,7 @@ import Link from "next/link";
 import { MenuMais } from "@/components/acoes";
 import { Ajuda } from "@/components/ui";
 import { getDb } from "@/lib/db";
-import { DIAS_TRAVADO, ETAPAS, fechamentoDoMes, type EstadoEtapa, type LinhaFechamento } from "@/lib/fechamento";
+import { DIAS_TRAVADO, DIAS_TRAVADO_GRAVE, ETAPAS, fechamentoDoMes, type EstadoEtapa, type LinhaFechamento } from "@/lib/fechamento";
 import { dataBR, hoje, nomeMes, somarMeses } from "@/lib/util";
 import { etapaFechamentoAcao } from "../acoes-obrigacoes";
 
@@ -25,7 +25,7 @@ export function AbaFechamento({ editar, mes, ver }: { editar: boolean; mes: stri
   return (
     <div className="card">
       <div className="barra" style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0 }}>Competência {nomeMes(comp)} <Ajuda texto={`Etapas: documentos recebidos → lançado → apurado → guias geradas → guias enviadas → concluído. Lançado e apurado vêm do Cz (ou marque no ⋯). Guias e obrigações vêm das abas Guias e Lista. Travado = parado há ${DIAS_TRAVADO} dias ou mais. Etapa feita mais à frente conta as de trás como feitas.`} /></h2>
+        <h2 style={{ margin: 0 }}>Competência {nomeMes(comp)} <Ajuda texto={`Etapas: documentos recebidos → lançado → apurado → guias geradas → guias enviadas → concluído. Lançado e apurado vêm do Cz (ou marque no ⋯). Guias e obrigações vêm das abas Guias e Lista. Travado = parado há ${DIAS_TRAVADO} dias ou mais (amarelo); vermelho a partir de ${DIAS_TRAVADO_GRAVE}. Cinza tracejado = não se aplica (ex.: cliente só com itens anuais não tem lançado/apurado no mês). Etapa feita mais à frente conta as de trás como feitas.`} /></h2>
         <div className="abas" style={{ margin: 0 }}>
           <Link className={!todos ? "ativa" : ""} href={`/obrigacoes?mes=${mes}&aba=fechamento`}>Travados ({travados.length})</Link>
           <Link className={todos ? "ativa" : ""} href={`/obrigacoes?mes=${mes}&aba=fechamento&ver=todos`}>Todos ({todas.length}) · {feitos} concluído(s)</Link>
@@ -60,14 +60,14 @@ function Linha({ l, editar, comp, aqui, mes }: { l: LinhaFechamento; editar: boo
     <tr>
       <td><Link href={`/clientes?id=${l.cliente_id}`}>{l.cliente}</Link></td>
       <td><div className="etapas">{l.etapas.map((e) => (
-        <span key={e.k} className={`etapa ${e.estado === "feito" ? "ok" : e.k === l.atual ? (l.travado ? "bad" : "warn") : e.estado}`}
+        <span key={e.k} className={`etapa ${e.estado === "feito" ? "ok" : e.k === l.atual ? (l.grave ? "bad" : l.travado ? "warn" : "info") : e.estado}`}
           title={`${nomeEtapa(e.k)}: ${e.estado === "feito" ? `feito${e.em ? ` em ${dataBR(e.em)}` : ""}${e.manual ? " (marcado à mão)" : ""}` : e.estado === "na" ? "não se aplica" : "falta"}${e.detalhe ? ` · ${e.detalhe}` : ""}`}>
           {e.estado === "feito" ? "✓" : e.estado === "na" ? "–" : "•"}<span className="so-leitor"> {nomeEtapa(e.k)}</span>
         </span>))}
       </div></td>
       <td>{atual ? <><strong>{nomeEtapa(atual.k)}</strong>{atual.detalhe && <div className="muted" style={{ fontSize: 13 }}>{atual.detalhe}</div>}</>
         : <span className="tag ok">Concluído</span>}</td>
-      <td className="num">{l.atual ? <span className={`tag ${l.travado ? "bad" : ""}`}>{l.dias} dia(s)</span> : "—"}</td>
+      <td className="num">{l.atual ? <span className={`tag ${l.grave ? "bad" : l.travado ? "warn" : "info"}`}>{l.dias} dia(s)</span> : "—"}</td>
       {editar && <td><MenuMais>
         {manuais.map(marcar)}
         {manuais.length > 0 && <hr />}
