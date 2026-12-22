@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
 import { buscarOrigens, leituras, montarRelatorio, nomeCanal, type LinhaOrigem } from "@/lib/origem";
 import { brl, hoje, somarMeses } from "@/lib/util";
-import { Kpi } from "@/components/ui";
+import { Ajuda, Kpi } from "@/components/ui";
 
 const PERIODOS: [string, string, number | null][] = [["3m", "Últimos 3 meses", 3], ["6m", "Últimos 6 meses", 6], ["12m", "Últimos 12 meses", 12], ["tudo", "Desde o início", null]];
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
@@ -47,10 +47,7 @@ export default async function Origem({ searchParams }: { searchParams: Promise<{
 
   return (
     <>
-      <p className="sub">
-        De qual canal vêm os contatos que viram cliente e quanto de receita mensal cada canal trouxe. A origem é o primeiro toque registrado
-        no ZapFlow (link rastreado, UTM, anúncio ou indicação); a receita é a das assinaturas ativas dos clientes cadastrados em “Fechados no ZapFlow”.
-      </p>
+      <p className="sub">De qual canal vêm os contatos que viram cliente e quanto cada um trouxe. <Ajuda texto="A origem é o primeiro toque registrado no ZapFlow (link rastreado, UTM, anúncio ou indicação). “Viraram cliente” conta quem está em Fechado no ZapFlow e quem já foi cadastrado aqui. A receita soma as assinaturas ativas; sem cadastro, o valor do negócio aparece como estimativa. O gasto vem do Rastreamento do ZapFlow. Quem foi cadastrado direto na Central não entra aqui." /></p>
 
       <div className="abas">
         {PERIODOS.map(([k, rot]) => <Link key={k} className={periodo[0] === k ? "ativa" : ""} href={`/marketing/origem?p=${k}`}>{rot}</Link>)}
@@ -102,12 +99,6 @@ export default async function Origem({ searchParams }: { searchParams: Promise<{
           </div>
         )}
 
-        <p className="muted">
-          Como ler: “Viraram cliente” conta os contatos na etapa Fechado do ZapFlow e os já cadastrados aqui. “Receita mensal” soma as assinaturas
-          ativas desses clientes (anual e trimestral divididas por mês); quando o fechado ainda não foi cadastrado, o valor do negócio no ZapFlow aparece
-          como estimativa. O gasto vem das métricas de campanha lançadas ou importadas no Rastreamento do ZapFlow. Clientes cadastrados direto na Central,
-          sem passar pelo ZapFlow, não entram neste relatório.
-        </p>
       </>)}
     </>
   );

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BotaoConfirmar, MenuMais } from "@/components/acoes";
+import { BotaoConfirmar, BotaoJanela, MenuMais } from "@/components/acoes";
 import { CampoArquivo } from "@/components/campos";
 import { Ajuda } from "@/components/ui";
 import { getDb } from "@/lib/db";
@@ -40,13 +40,17 @@ export function AbaGoverno({ editar, ver, nova, todasCaixas }: { editar: boolean
   const primeiraVez = lista.length === 0;
 
   return (<>
-    {editar && (nova ? (
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="barra" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>Registrar mensagem <Ajuda texto="Mensagem que você viu na Caixa Postal do e-CAC, no DTE da SEFAZ-ES ou no domicílio eletrônico da prefeitura. Com prazo, ela aparece no Meu dia 7 dias antes. Registrar também conta como conferência dessa caixa." /></h2>
-          <Link className="btn sec" href={base}>Fechar</Link>
+    <div className="card" style={{ marginBottom: 16 }}>
+      <div className="barra" style={{ marginBottom: 8 }}>
+        <h2 style={{ margin: 0 }}>Mensagens <Ajuda texto="O que você viu na Caixa Postal do e-CAC, no DTE da SEFAZ-ES ou no domicílio eletrônico da prefeitura. Com prazo, aparece no Meu dia 7 dias antes. Registrar também conta como conferência dessa caixa." /></h2>
+        <div className="acoes">
+        <div className="alternar">
+          <Link className={ver !== "todas" ? "ativa" : ""} href={base}>Em aberto</Link>
+          <Link className={ver === "todas" ? "ativa" : ""} href={`${base}&ver=todas`}>Todas</Link>
         </div>
-        <form action={registrarMensagemAcao} className="linha" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
+        {editar && <BotaoJanela key={nova ? "n" : "f"} aberta={Boolean(nova)} rotulo="+ Registrar mensagem" titulo="Registrar mensagem" classe="" largura={760}>
+        <form action={registrarMensagemAcao} >
+         <div className="linha campos">
           <label>Cliente<select name="cliente_id" required defaultValue=""><option value="" disabled>— escolha —</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
           <label>Órgão<select name="orgao" required>{LISTA_ORGAOS.map((o) => <option key={o} value={o}>{ORGAOS[o]}</option>)}</select></label>
           <label style={{ flex: 1, minWidth: 240 }}>Assunto<input name="assunto" required maxLength={200} placeholder="Ex.: Intimação, termo de exclusão, aviso de pendência" /></label>
@@ -54,21 +58,10 @@ export function AbaGoverno({ editar, ver, nova, todasCaixas }: { editar: boolean
           <label>Prazo (se houver)<input type="date" name="prazo" /></label>
           <label style={{ flexBasis: "100%" }}>Observação<input name="observacao" maxLength={1000} placeholder="O que precisa ser feito" /></label>
           <CampoArquivo name="anexo" accept="application/pdf,image/png,image/jpeg" rotulo="Anexo (PDF ou print, até 3 MB)" />
-          <button type="submit">Registrar</button>
+         </div>
+          <div className="acoes janela-pe"><button type="submit">Registrar</button></div>
         </form>
-      </div>
-    ) : (
-      <div className="acoes" style={{ marginBottom: 12 }}>
-        <Link className="btn" href={`${base}&nova=1`}>Registrar mensagem</Link>
-      </div>
-    ))}
-
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="barra" style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0 }}>Mensagens</h2>
-        <div className="abas" style={{ margin: 0 }}>
-          <Link className={ver !== "todas" ? "ativa" : ""} href={base}>Em aberto</Link>
-          <Link className={ver === "todas" ? "ativa" : ""} href={`${base}&ver=todas`}>Todas</Link>
+        </BotaoJanela>}
         </div>
       </div>
       {msgs.length === 0 ? <p className="muted" style={{ margin: 0 }}>{ver === "todas" ? "Nenhuma mensagem registrada." : "Nenhuma mensagem em aberto."}</p> : (

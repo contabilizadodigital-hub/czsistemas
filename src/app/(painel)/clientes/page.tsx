@@ -8,7 +8,7 @@ import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { brl, valorMensal, plural } from "@/lib/util";
 import { FALTAS, faltasDoCliente, type ClienteCadastro, type Falta } from "@/lib/cadastro";
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
-import { avaliarRisco } from "@/lib/risco";
+import { atividadeRapida, avaliarRisco } from "@/lib/risco";
 import { situacaoCliente } from "@/lib/clientes-tela";
 import { hoje } from "@/lib/util";
 import { Ajuda, Aviso } from "@/components/ui";
@@ -36,7 +36,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
 
   const q = (sp.q ?? "").trim();
   const falta = (sp.falta && sp.falta in FALTAS ? sp.falta : "") as Falta | "";
-  const emRisco = new Set(avaliarRisco(db, hoje(), null).filter((r) => r.nivel !== "baixo" && !r.tudoCertoAte).map((r) => r.id));
+  const emRisco = new Set(avaliarRisco(db, hoje(), await atividadeRapida(db)).filter((r) => r.nivel !== "baixo" && !r.tudoCertoAte).map((r) => r.id));
   const base = (db.prepare(`
     SELECT c.id, c.nome, c.documento, c.email, c.telefone, c.ativo, c.regime, c.horas_mes, c.cep, c.logradouro, c.numero, c.bairro, c.municipio_ibge,
       s.nome AS origem, s.cor,
@@ -143,7 +143,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
               {clientes.map((c) => (
                 <tr key={c.id} style={{ opacity: c.ativo ? 1 : 0.55 }}>
                   {editar && <td><input type="checkbox" name="ids" value={c.id} aria-label={`Selecionar ${c.nome}`} /></td>}
-                  <td><Link href={`/clientes?id=${c.id}`}>{c.nome}</Link><div className="muted so-pc">{c.origem ? <><span className="dot" style={{ background: c.cor }} />{c.origem.split(" (")[0]}</> : "Manual"}{c.email && <> · {c.email}</>}</div></td>
+                  <td><Link href={`/clientes?id=${c.id}`}>{c.nome}</Link><div className="muted so-pc uma-linha">{c.origem ? <><span className="dot" style={{ background: c.cor }} />{c.origem.split(" (")[0]}</> : "Manual"}{c.email && <> · {c.email}</>}</div></td>
                   <td className="so-pc nq">{doc(c.documento)}</td>
                   <td className="so-pc">{c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : <span className="muted">—</span>}<div className="muted" style={{ whiteSpace: "nowrap" }}>{plural(c.ass_ativas, "assinatura")}</div></td>
                   {verFin && <>

@@ -81,7 +81,7 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
                     {c.tudoCertoAte && <div className="muted">tudo certo até {dataBR(c.tudoCertoAte)}</div>}</td>
                   <td>{c.sinais.length ? c.sinais.map((s) => (
                     <div key={s.texto} style={{ padding: "2px 0" }}><span className="muted" style={{ display: "inline-block", width: 16 }}>{TIPO[s.tipo]}</span>
-                      <Link href={LINK[s.tipo](c.id)} style={{ color: "inherit" }}>{s.texto}</Link> <span className="pontos">+{s.pontos}</span></div>
+                      <Link href={LINK[s.tipo](c.id)} style={{ color: "inherit" }}>{s.texto}</Link>{"\u00a0"}<span className="pontos">+{s.pontos}</span></div>
                   )) : <span className="muted">nenhum sinal</span>}
                     {!atv.dados && <div className="muted" style={{ padding: "2px 0" }}><span style={{ display: "inline-block", width: 16 }}>{TIPO.conversa}</span>conversa: indisponível — ZapFlow {atv.erro ? "não respondeu" : "não conectado"}</div>}</td>
                   <td className="muted">{c.ultimaConversa ? <>{dataBR(c.ultimaConversa.em)}{c.ultimaConversa.observacao && <div>{c.ultimaConversa.observacao}</div>}</> : "—"}</td>

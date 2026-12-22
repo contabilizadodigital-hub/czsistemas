@@ -444,6 +444,7 @@ dialog.modal { max-height: 88vh; overflow: auto; border-radius: 14px; }
   .abas-grupo { position: static; margin: -14px -12px 16px; padding: 0 12px; }
   .seletor-mes { width: 100%; }
   .seletor-mes form.linha { flex: 1; }
+  .seletor-mes form.linha > label { flex: 1; }
   .seletor-mes .campo-mes { width: 100%; }
   .seletor-mes .campo-mes select { flex: 1; min-width: 0 !important; padding-left: 8px; padding-right: 4px; }
   .seletor-mes .btn .so-pc-in { display: none; }
@@ -460,3 +461,62 @@ button.link:hover { text-decoration: underline; background: none; }
 .janela-form > form > div.linha.campos > label { flex: 1 1 150px; }
 .janela-form input, .janela-form select { width: 100%; }
 .janela-form input[type=checkbox], .janela-form input[type=radio] { width: auto; }
+/* pente fino: encaixes */
+.aviso-inicio + .abas-grupo { margin-top: 0; }
+.card.tabela { margin-left: 0; margin-right: 0; }
+.uma-linha { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pontos { white-space: nowrap; }
+.funil-etapa { align-items: stretch; }
+.funil-taxa { align-self: center; min-width: 26px; text-align: center; }
+.funil-caixa { display: flex; flex-direction: column; justify-content: space-between; }
+th .nota-cel { flex-wrap: nowrap; white-space: nowrap; }
+.kpis.de-quatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+form.linha select, .campos select { max-width: 100%; }
+@media (min-width: 901px) {
+  .ficha-cab { flex-wrap: nowrap; align-items: flex-start; }
+  .ficha-cab .acoes { flex-shrink: 0; }
+}
+@media (max-width: 900px) {
+  .kpis.de-quatro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .uma-linha { max-width: 60vw; }
+  form.linha label, .campos > label { min-width: 0; max-width: 100%; }
+}
+.funil.compacto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.funil.compacto .funil-taxa { display: none; }
+.funil.compacto .funil-etapa { min-width: 0; }
+.funil.compacto .val { font-size: 18px; }
+.at-nome { min-width: 150px; }
+pre.legenda { word-break: normal; overflow-wrap: anywhere; }
+@media (min-width: 901px) { td.acoes-linha { flex-wrap: nowrap; } }
+/* celular: tabela larga vira cartões (ver components/ajuste-celular.tsx) */
+@media (max-width: 900px) {
+  table[data-cartoes], table[data-cartoes] > tbody { display: block; }
+  table[data-cartoes] > thead { display: none; }
+  table[data-cartoes] > tbody > tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; align-items: start; padding: 14px 6px; border-bottom: 1px solid var(--border-2); }
+  table[data-cartoes] > tbody > tr:last-child { border-bottom: 0; }
+  table[data-cartoes] > tbody > tr > td { padding: 0; border: 0; text-align: left; min-width: 0; max-width: none !important; white-space: normal; width: auto; overflow-wrap: anywhere; }
+  table[data-cartoes] > tbody > tr > td:empty { display: none; }
+  table[data-cartoes] > tbody > tr > td[data-rot]::before { content: attr(data-rot); display: block; font-size: 12px; font-weight: 500; color: var(--muted-2); }
+  table[data-cartoes] > tbody > tr > td:first-child, table[data-cartoes] > tbody > tr > td[colspan], table[data-cartoes] > tbody > tr > td:not([data-rot]) { grid-column: 1 / -1; }
+  table[data-cartoes] > tbody > tr > td:first-child::before { display: none; }
+  table[data-cartoes] > tbody > tr > td:not([data-rot]) .acoes { justify-content: flex-start; flex-wrap: wrap; }
+  /* linha com caixa de marcar: a caixa vai para o canto */
+  table[data-cartoes] > tbody > tr > td:first-child:has(> input[type=checkbox]) { position: absolute; top: 14px; right: 8px; }
+  table[data-cartoes] > tbody > tr > td:first-child:has(> input[type=checkbox]) + td { grid-column: 1 / -1; padding-right: 34px; }
+  table[data-cartoes] select, table[data-cartoes] input:not([type=checkbox]) { max-width: 100%; }
+
+  .grupo-atencao > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; border-bottom: 1px solid var(--border); padding: 8px 0; }
+  .grupo-atencao > tr > td, .grupo-atencao > tr > th { border: 0; padding: 0 4px; }
+  .grupo-atencao > tr > th:empty { display: none; }
+  .grupo-atencao > tr > td.at-nome { min-width: 0; grid-row: span 2; }
+  .grupo-atencao > tr > td.col-acao { width: auto; justify-self: end; margin-top: 4px; }
+  .grupo-atencao > tr > td.col-acao:empty { display: none; }
+  .painel-dia table, .painel-dia tbody { display: block; }
+
+  .alternar { max-width: 100%; overflow-x: auto; }
+  .alternar a { white-space: nowrap; }
+  .chart { overflow-x: auto; }
+  .chart > svg { min-width: 520px; }
+}
+dialog.modal { white-space: normal; }
+@media (max-width: 900px) { table[data-cartoes] td .acoes { justify-content: flex-start !important; flex-wrap: wrap !important; } }

@@ -4,7 +4,7 @@ import { sistemaZapflow } from "@/lib/fechados";
 import { indicacoesDoCliente } from "@/lib/indicacoes";
 import { getDb } from "@/lib/db";
 import { lerConfig, todasConfig } from "@/lib/config";
-import { avaliarRisco } from "@/lib/risco";
+import { atividadeRapida, avaliarRisco } from "@/lib/risco";
 import { rentabilidade } from "@/lib/analise";
 import { contatoNoZapflow, linhaDoTempo, obrigacoesDoCliente, resumoFinanceiro, type Evento } from "@/lib/ficha";
 import { telefoneWhatsApp } from "@/lib/cobranca";
@@ -20,6 +20,7 @@ import { novaAssinatura, salvarCliente, salvarContrato, salvarDescricaoAssinatur
 import { situacaoContrato, type BaseContrato } from "@/lib/contratos";
 import { MenuNota } from "@/components/nfse";
 import { MenuMais } from "@/components/acoes";
+import { CampoArquivo } from "@/components/campos";
 import { onboardingDoCliente } from "@/lib/vendas";
 import { marcarOnboardingAcao } from "../acoes-vendas";
 import { lerFiscal, mensagemEnvio, NOME_STATUS, notasDoCliente, TEXTO_PRAZO_CANCELAMENTO } from "@/lib/nfse/servico";
@@ -80,9 +81,10 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   const fiscal = lerFiscal(db);
   const notas = verFin && fiscal.cnpj ? notasDoCliente(db, c.id) : [];
   // cards do topo: risco, valor da hora, último reajuste e notas fiscais (só para quem vê o financeiro)
+  const atividade = await atividadeRapida(db);
   const topo = verFin ? (() => {
     const cfg = todasConfig(db);
-    const risco = avaliarRisco(db, d, null).find((x) => x.id === c.id) ?? null; // sem a conversa do ZapFlow (só leitura local)
+    const risco = avaliarRisco(db, d, atividade).find((x) => x.id === c.id) ?? null;
     const rent = rentabilidade(db, { valorHoraMeta: cfg.valor_hora_meta, indicePct: cfg.indice_reajuste_pct, horasPadrao: cfg.horas_padrao_regime })
       .linhas.find((l) => l.id === c.id) ?? null;
     const reaj = db.prepare(`SELECT r.aplicar_em, r.valor_anterior, r.valor_novo FROM reajustes r JOIN assinaturas a ON a.id = r.assinatura_id
@@ -97,7 +99,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   return (
     <>
       <p className="voltar"><Link href="/clientes">← Clientes</Link></p>
-      <div className="barra">
+      <div className="topo ficha-cab">
         <div>
           <h1 style={{ marginBottom: 4 }}>{c.nome} {!c.ativo && <span className="tag">Inativo</span>}</h1>
           <p className="sub" style={{ margin: 0 }}>
@@ -233,9 +235,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                 </>}
               </>); })()}
           </div>
-        </div>
 
-        <div className="grid" style={{ gap: 12 }}>
           <div className="card">
             <h2>Linha do tempo</h2>
             {eventos.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nada registrado ainda.</p> : (
@@ -249,7 +249,9 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
               </ul>
             )}
           </div>
+        </div>
 
+        <div className="grid" style={{ gap: 12 }}>
           <details className="card" id="cadastro" open={c.anotacoes || faltas.length ? true : undefined} style={{ scrollMarginTop: 16 }}>
             <summary><h2 style={{ display: "inline" }}>Cadastro e anotações</h2>
               {faltas.length > 0 && <span style={{ marginLeft: 8 }}>{faltas.map((x) => <span key={x} className="tag warn" style={{ marginRight: 4 }}>sem {FALTAS[x].curto}</span>)}</span>}</summary>
@@ -417,7 +419,7 @@ function CertificadoCliente({ id }: { id: number }) {
   const formulario = (
     <form action={enviarCertificadoCliente} className="linha" style={{ marginTop: 10 }}>
       <input type="hidden" name="cliente_id" value={id} />
-      <label>Arquivo .pfx<input type="file" name="arquivo" accept=".pfx,.p12" required /></label>
+      <CampoArquivo name="arquivo" accept=".pfx,.p12" required rotulo="Arquivo .pfx" />
       <label>Senha<input type="password" name="senha" autoComplete="off" required /></label>
       <button type="submit" className={cert ? "sec" : ""}>Guardar certificado</button>
     </form>
@@ -495,7 +497,7 @@ function PortalCliente({ id }: { id: number }) {
         <form action={docEmpresaAcao} className="linha" style={{ marginTop: 8 }}>
           <input type="hidden" name="cliente_id" value={id} />
           <label>Tipo<select name="tipo" required>{Object.entries(TIPOS_DOC_EMPRESA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label>Arquivo (PDF, JPG, PNG)<input type="file" name="arquivo" accept=".pdf,.jpg,.jpeg,.png" required /></label>
+          <CampoArquivo name="arquivo" accept=".pdf,.jpg,.jpeg,.png" required rotulo="Arquivo (PDF, JPG, PNG)" />
           <label>Válido até (opcional)<input type="date" name="validade" /></label>
           <button type="submit" className="sec">Guardar</button>
         </form>

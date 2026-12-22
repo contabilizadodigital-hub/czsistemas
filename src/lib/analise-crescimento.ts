@@ -85,11 +85,12 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
     { rot: "Cliques no WhatsApp", valor: A ? A.wa : null, anterior: B ? B.wa : null },
     { rot: "Contatos no WhatsApp", valor: leads, anterior: null },
     { rot: "Propostas enviadas", valor: local.propostasCriadas, anterior: null },
-    { rot: "Clientes fechados", valor: fechados, anterior: null },
+    { rot: origem ? "Fechados no ZapFlow" : "Propostas aceitas", valor: fechados, anterior: null },
   ];
   for (let i = 0; i < funil.length - 1; i++) {
     const a = funil[i].valor, b = funil[i + 1].valor;
-    funil[i + 1].taxa = a && b !== null ? b / a : null;
+    // as fontes são diferentes (site, ZapFlow, Central): passar de 100% não é conversão, então não mostra
+    funil[i + 1].taxa = a && b !== null && b <= a ? b / a : null;
   }
 
   // ---- marketing (site e redes)
@@ -147,6 +148,8 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
   const saldo = local.novos.mrr - local.perdidos.mrr;
   if (local.perdidos.mrr > 0 && saldo < 0)
     add({ nivel: "bad", area: "Carteira", titulo: "O escritório encolheu no período", conta: `Entrou ${reais(local.novos.mrr)}/mês, saiu ${reais(local.perdidos.mrr)}/mês: saldo ${reais(saldo)}/mês.`, acao: "Veja os clientes em risco antes que saiam.", href: "/relacionamento/risco" });
+  else if (local.novos.clientes === 0 && origem && origem.total.fechados > 0) add({ nivel: "warn", area: "Carteira", titulo: "Fechou no ZapFlow, mas sem contrato aqui",
+    conta: `${plural(origem.total.fechados, "contato")} em “Fechado” no ZapFlow e 0 contratos iniciados aqui no período.`, acao: "Cadastre os fechados: eles entram no faturamento.", href: "/oportunidades/fechados" });
   else if (local.novos.clientes === 0) add({ nivel: "warn", area: "Carteira", titulo: "Nenhum cliente novo no período", conta: "0 contratos iniciados.", acao: "Cobre as propostas abertas e reforce o canal que mais fecha.", href: "/oportunidades/propostas" });
 
   const ordem: Record<Nivel, number> = { bad: 0, warn: 1, ok: 2 };

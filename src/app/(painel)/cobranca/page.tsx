@@ -21,7 +21,7 @@ const FILTROS: [string, string][] = [["", "Todas"], ["atraso", "Em atraso"], ["h
 const CANAIS: [string, string][] = [["whatsapp", "WhatsApp"], ["telefone", "Ligação"], ["email", "E-mail"], ["pessoalmente", "Pessoalmente"]];
 
 function quando(i: ItemCobranca) {
-  if (i.dias > 0) return <span className="neg">{plural(i.dias, "dia")} de atraso</span>;
+  if (i.dias > 0) return <span className="neg nq">{plural(i.dias, "dia")} de atraso</span>;
   if (i.dias === 0) return <span>vence hoje</span>;
   return <span className="muted">em {plural(-i.dias, "dia")}</span>;
 }
@@ -187,14 +187,14 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
                   {i.telefone && telefoneWhatsApp(i.telefone)
                     ? <div className="muted">{mascaraTelefone(i.telefone)}</div>
                     : editar
-                      ? <BotaoJanela rotulo="+ WhatsApp" titulo={`WhatsApp de ${i.cliente}`} classe="link">
+                      ? <div><BotaoJanela rotulo="+ WhatsApp" titulo={`WhatsApp de ${i.cliente}`} classe="link">
                           <form action={salvarTelefone}>
                             <input type="hidden" name="cliente_id" value={i.cliente_id} />
                             <input type="hidden" name="voltar" value={voltar} />
                             <CampoTelefone defaultValue={i.telefone} autoFocus />
                             <div className="acoes janela-pe"><button type="submit">Salvar</button></div>
                           </form>
-                        </BotaoJanela>
+                        </BotaoJanela></div>
                       : <div className="muted">sem WhatsApp</div>}
                 </td>
                 <td>{i.descricao}<div className="muted"><span className="dot" style={{ background: i.cor }} />{i.sistema.split(" (")[0]} · {nomeMes(i.competencia)}</div></td>

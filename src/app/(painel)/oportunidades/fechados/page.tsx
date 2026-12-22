@@ -7,6 +7,7 @@ import { REGIMES_OBRIG } from "@/lib/obrigacoes";
 import { propostasPorLead } from "@/lib/propostas";
 import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje, plural } from "@/lib/util";
+import { BotaoJanela, MenuMais } from "@/components/acoes";
 import { Aviso } from "@/components/ui";
 import { cadastrarLeadFechado, ignorarLeadFechado, mostrarIgnorados } from "../../acoes";
 import { CampoDocumento } from "@/components/cadastro";
@@ -36,10 +37,7 @@ export default async function Fechados({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <p className="sub">
-        Contatos na etapa “Fechado” do funil do ZapFlow que ainda não viraram cliente aqui. Confira os dados, escolha o plano e o valor
-        e clique em cadastrar: a Central cria o cliente e a assinatura (que entra no faturamento do mês).
-      </p>
+      <p className="sub">Quem fechou no ZapFlow e ainda não é cliente aqui. Cadastrar cria o cliente e a assinatura. Nada é enviado.</p>
       <Aviso msg={msg} />
 
       {!conectado && (
@@ -59,7 +57,7 @@ export default async function Fechados({ searchParams }: { searchParams: Promise
       <div className="grid" style={{ gap: 12 }}>
         {leads.map((l) => (
           <div key={l.id} className="card">
-            <div className="barra" style={{ marginBottom: 8 }}>
+            <div className="barra" style={{ margin: 0 }}>
               <div>
                 <h2 style={{ marginBottom: 2 }}>{l.nome}</h2>
                 <p className="muted" style={{ margin: 0 }}>
@@ -77,21 +75,15 @@ export default async function Fechados({ searchParams }: { searchParams: Promise
               {editar && (
                 <div className="acoes">
                 {propLead.get(l.id) ? (
-                  <Link className="btn mini" href={`/oportunidades/propostas?p=${propLead.get(l.id)!.id}`}>Proposta: {propLead.get(l.id)!.etapa}</Link>
+                  <Link className="btn mini sec" href={`/oportunidades/propostas?p=${propLead.get(l.id)!.id}`}>Proposta: {propLead.get(l.id)!.etapa}</Link>
                 ) : (
-                  <Link className="btn mini" title="Manda a proposta com aceite e contrato; o cliente é criado no fim, sem redigitar"
+                  <Link className="btn mini sec" title="Manda a proposta com aceite e contrato; o cliente é criado no fim, sem redigitar"
                     href={`/oportunidades/propostas?${new URLSearchParams({ lead: l.id, nome: l.nome, documento: l.documento ?? "", telefone: l.telefone ?? "", email: l.email ?? "",
                       plano: l.proposta ?? "", valor: l.valor_centavos ? (l.valor_centavos / 100).toFixed(2).replace(".", ",") : "" }).toString()}#nova`}>Fazer proposta</Link>
                 )}
-                <form action={ignorarLeadFechado}>
-                  <input type="hidden" name="contato_id" value={l.id} />
-                  <button className="mini sec" type="submit" title="Some desta lista (não muda nada no ZapFlow)">Não cadastrar</button>
-                </form>
-                </div>
-              )}
-            </div>
-            {editar && (
-              <form action={cadastrarLeadFechado} className="linha">
+                <BotaoJanela rotulo="Cadastrar" classe="mini" titulo={`Cadastrar ${l.nome}`} largura={860}>
+              <form action={cadastrarLeadFechado} >
+               <div className="linha campos">
                 <input type="hidden" name="contato_id" value={l.id} />
                 <label>Nome<input name="nome" defaultValue={l.existente?.nome ?? l.nome} required size={24} /></label>
                 <CampoDocumento defaultValue={l.documento} size={16} />
@@ -109,9 +101,17 @@ export default async function Fechados({ searchParams }: { searchParams: Promise
                 <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <input type="checkbox" name="marcar_obrigacoes" value="1" /> Marcar as obrigações do regime
                 </label>
-                <button type="submit">Cadastrar cliente e assinatura</button>
+               </div>
+                <div className="acoes janela-pe"><button type="submit">Cadastrar cliente e assinatura</button></div>
               </form>
-            )}
+                </BotaoJanela>
+                <MenuMais><form action={ignorarLeadFechado}>
+                  <input type="hidden" name="contato_id" value={l.id} />
+                  <button className="mini sec" type="submit" title="Some desta lista (não muda nada no ZapFlow)">Não cadastrar</button>
+                </form></MenuMais>
+                </div>
+              )}
+            </div>
           </div>
         ))}
       </div>

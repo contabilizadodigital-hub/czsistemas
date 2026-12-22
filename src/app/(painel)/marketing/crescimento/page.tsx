@@ -46,7 +46,7 @@ function Visao({ d }: { d: Snapshot }) {
   const corIns: Record<string, string> = { bom: "ok", ruim: "bad", info: "info" };
   return (
     <>
-      <div className="grid kpis">
+      <div className="grid kpis de-quatro">
         <Num rot="Seguidores novos" a={a.seg_ig + a.seg_tt} b={b.seg_ig + b.seg_tt} det={`IG ${n0(a.seg_ig)} · TT ${n0(a.seg_tt)}`} />
         <Num rot="Alcance no Instagram" a={a.alcance_ig} b={b.alcance_ig} />
         <Num rot="Views no TikTok" a={a.views_tt} b={b.views_tt} />

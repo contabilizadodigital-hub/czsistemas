@@ -54,10 +54,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
   return (
     <>
       <h1>Conciliação bancária</h1>
-      <p className="sub">
-        Importe o extrato do banco (OFX ou CSV) e a Central sugere qual fatura de cliente ou despesa cada lançamento paga, pelo valor,
-        pela data e pelo nome ou CPF/CNPJ que aparece no extrato.
-      </p>
+      <p className="sub">Importe o extrato e confira qual fatura ou despesa cada lançamento paga.</p>
       <Aviso msg={sp.msg} />
       {inter.confirmados.length > 0 && (
         <div className="aviso" role="status" style={{ marginBottom: 16 }}>
@@ -69,7 +66,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
 
       <div className="grid kpis">
         <Kpi rot="A conciliar" val={String(cont.pendente.n)} det={`${brl(cont.pendente.entradas)} em entradas · ${brl(cont.pendente.saidas)} em saídas`} />
-        <Kpi rot="Com sugestão de alta confiança" val={String(altas)} det="nome ou documento batem com a fatura" tom="pos" />
+        <Kpi rot="Alta confiança" val={String(altas)} det="nome ou documento batem com a fatura" tom={altas ? "pos" : undefined} />
         <Kpi rot="Conciliados" val={String(cont.conciliado.n)} det={`${brl(cont.conciliado.entradas)} recebidos`} />
         <Kpi rot="Ignorados" val={String(cont.ignorado.n)} det="tarifas, transferências entre contas…" />
       </div>
@@ -170,7 +167,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
                 ))}
               </tbody>
             </table></div>
-            {editar && <div className="barra" style={{ marginTop: 12, marginBottom: 0 }}><span className="muted">A baixa usa a data do extrato como data de pagamento. Pode ser desfeita na aba Conciliados.</span><button>Dar baixa nas marcadas</button></div>}
+            {editar && <div className="barra" style={{ marginTop: 12, marginBottom: 0 }}><span className="muted">A baixa usa a data do extrato como data de pagamento. Pode ser desfeita na aba Conciliados.</span></div>}
           </>) : (
             <div className="tabela"><table>
               <thead><tr><th>Data</th><th>No extrato</th><th className="num">Valor</th><th>{aba === "conciliado" ? "Pagou" : ""}</th><th>{equipe ? "Quem" : "Quando"}</th>{editar && <th></th>}</tr></thead>

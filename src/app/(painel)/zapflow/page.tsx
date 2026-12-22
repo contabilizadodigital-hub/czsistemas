@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { historico, resumoDoMes, type Sistema } from "@/lib/financeiro";
+import { nomeEvento } from "@/lib/eventos";
 import { linkAbrir } from "@/lib/sso";
 import { pode, podeAbrir } from "@/lib/usuarios";
 import { brl, dataBR, hoje, mesAtual, nomeMes, plural } from "@/lib/util";
@@ -98,13 +99,13 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
       ) : (
         <>
           <div className="grid kpis">
-            <Kpi rot="Contatos" val={String(resumo.r.contatos.total)} det={`+${resumo.r.contatos.novos_30d} nos últimos 30 dias`} />
-            <Kpi rot="Conversas ativas (7 dias)" val={String(resumo.r.contatos.ativos_7d)} />
-            <Kpi rot="Mensagens recebidas (30 dias)" val={String(resumo.r.mensagens_30d.recebidas)} />
-            <Kpi rot="Respostas enviadas (30 dias)" val={String(resumo.r.mensagens_30d.enviadas)}
+            <Kpi rot="Contatos" val={(resumo.r.contatos.total).toLocaleString("pt-BR")} det={`+${resumo.r.contatos.novos_30d} nos últimos 30 dias`} />
+            <Kpi rot="Conversas em 7 dias" val={(resumo.r.contatos.ativos_7d).toLocaleString("pt-BR")} />
+            <Kpi rot="Recebidas em 30 dias" val={(resumo.r.mensagens_30d.recebidas).toLocaleString("pt-BR")} />
+            <Kpi rot="Enviadas em 30 dias" val={(resumo.r.mensagens_30d.enviadas).toLocaleString("pt-BR")}
                  det={resumo.r.mensagens_30d.enviadas ? `${Math.round((resumo.r.mensagens_30d.pela_ia / resumo.r.mensagens_30d.enviadas) * 100)}% pela IA` : undefined} />
-            <Kpi rot="Pedidos em aberto" val={String(resumo.r.pedidos.abertos)} det={`${resumo.r.pedidos.ultimos_30d} nos últimos 30 dias`} />
-            <Kpi rot="Vendas em pedidos (30 dias)" val={brl(resumo.r.pedidos.valor_30d_centavos)} />
+            <Kpi rot="Pedidos em aberto" val={(resumo.r.pedidos.abertos).toLocaleString("pt-BR")} det={`${resumo.r.pedidos.ultimos_30d} nos últimos 30 dias`} />
+            <Kpi rot="Vendas em 30 dias" val={brl(resumo.r.pedidos.valor_30d_centavos)} />
           </div>
           <div className="grid duas" style={{ marginBottom: 16 }}>
             <div className="card">
@@ -120,7 +121,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
                   <div key={f.id} style={{ marginBottom: 10 }}>
                     <div className="barra" style={{ margin: "0 0 4px" }}>
                       <span>{f.nome}</span>
-                      <span className="num">{f.quantidade}{f.valor_centavos ? <span className="muted"> · {brl(f.valor_centavos)}</span> : null}</span>
+                      <span className="num">{f.quantidade.toLocaleString("pt-BR")}{f.valor_centavos ? <span className="muted"> · {brl(f.valor_centavos)}</span> : null}</span>
                     </div>
                     <div className="bar-h"><span style={{ width: `${(f.quantidade / max) * 100}%`, background: "#ea580c" }} /></div>
                   </div>
@@ -140,7 +141,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
                 ))}
               </tbody></table></div>
             )}
-            <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Atualizado em {new Date(resumo.r.atualizado_em).toLocaleString("pt-BR")}.</p>
+            <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Atualizado em {new Date(resumo.r.atualizado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.</p>
           </div>
         </>
       )}
@@ -161,7 +162,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
               <Kpi rot="A receber no mês" val={brl(r.aReceber)} />
               <Kpi rot="Em atraso (total)" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined} det={`${plural(r.faturasAtrasadas, "conta")}`} />
               <Kpi rot="Despesas do mês" val={brl(r.despesasTotal)} />
-              <Kpi rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado >= 0 ? "pos" : "neg"} />
+              <Kpi rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado > 0 ? "pos" : r.resultado < 0 ? "neg" : undefined} />
               <Kpi rot="Receita recorrente" val={brl(r.mrr)} det="Contratos ativos" />
             </div>
             <div className="grid duas" style={{ marginBottom: 16 }}>
@@ -197,7 +198,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
           <details className="card" style={{ marginTop: 8 }}>
             <summary>Conexão com o ZapFlow</summary>
             <p className="muted" style={{ marginTop: 0 }}>
-              Última sincronização: {s.ultima_sync ? new Date(s.ultima_sync + "Z").toLocaleString("pt-BR") : "nunca"}.
+              Última sincronização: {s.ultima_sync ? new Date(s.ultima_sync + "Z").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "nunca"}.
               O programa do escritório (Central do Escritorio.exe) já configura isto sozinho.
             </p>
             <form action={sincronizarSistema} style={{ marginBottom: 12 }}>
@@ -218,7 +219,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
               <tbody>
                 {log.length === 0 && <tr><td colSpan={4} className="muted">Nenhum evento ainda.</td></tr>}
                 {log.map((e, i) => (
-                  <tr key={i}><td>{new Date(e.criado_em + "Z").toLocaleString("pt-BR")}</td><td><code>{e.tipo}</code></td><td><Tag s={e.status} /></td><td>{e.mensagem}</td></tr>
+                  <tr key={i}><td>{new Date(e.criado_em + "Z").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</td><td>{nomeEvento(e.tipo)}</td><td><Tag s={e.status} /></td><td>{e.mensagem}</td></tr>
                 ))}
               </tbody>
             </table></div>

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { naArea, naAreaOuGeral } from "./financeiro.ts";
-import { avaliarRisco } from "./risco.ts";
+import { avaliarRisco, type Atividade } from "./risco.ts";
 import { diferencaMeses, valorMensal } from "./util.ts";
 import { normalizarDocumento } from "./formatos.ts";
 
@@ -151,8 +151,8 @@ export type Candidato = { id: number; nome: string; documento: string | null; te
  * A quem pedir indicação: clientes ativos há 6+ meses, sem sinal de risco (pagamento, documentos, plano)
  * e sem pedido nos últimos 6 meses. Os que já indicaram vêm primeiro.
  */
-export function candidatosAPedir(db: DB, hojeISO: string): Candidato[] {
-  const risco = new Map(avaliarRisco(db, hojeISO, null).map((r) => [r.id, r]));
+export function candidatosAPedir(db: DB, hojeISO: string, atividade: Atividade[] | null = null): Candidato[] {
+  const risco = new Map(avaliarRisco(db, hojeISO, atividade).map((r) => [r.id, r]));
   const rows = db.prepare(`
     SELECT c.id, c.nome, c.documento, c.telefone,
       (SELECT MIN(a.inicio) FROM assinaturas a WHERE a.cliente_id = c.id) AS inicio,

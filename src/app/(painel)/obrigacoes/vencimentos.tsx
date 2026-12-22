@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BotaoConfirmar } from "@/components/acoes";
+import { BotaoConfirmar, BotaoJanela, MenuMais } from "@/components/acoes";
 import { EnviarGuias } from "@/components/guias";
 import { Ajuda } from "@/components/ui";
 import { certidoesParaConferir, pdfsDosVencimentos, TIPOS_CERTIDAO, type Certidao } from "@/lib/certidoes";
@@ -52,7 +52,7 @@ export function AbaVencimentos({ editar, tipo, ver }: { editar: boolean; tipo?: 
               <Link key={k} className={t === k ? "ativa" : ""} href={link({ tipo: k })}>{TIPOS_VENCIMENTO[k]}</Link>
             ))}
           </div>
-          <div className="abas" style={{ margin: 0 }}>
+          <div className="alternar">
             <Link className={!todos ? "ativa" : ""} href={link({ ver: undefined })}>Próximos 30 dias</Link>
             <Link className={todos ? "ativa" : ""} href={link({ ver: "todos" })}>Ver todos</Link>
           </div>
@@ -66,20 +66,24 @@ export function AbaVencimentos({ editar, tipo, ver }: { editar: boolean; tipo?: 
                 <td>{TIPOS_VENCIMENTO[v.tipo]}</td>
                 <td>{v.cliente_id ? <Link href={`/clientes?id=${v.cliente_id}`}>{v.cliente}</Link> : <span className="muted">Escritório</span>}</td>
                 <td>{v.descricao}{v.orgao && <span className="muted"> · {v.orgao}</span>}{v.observacao && <div className="muted" style={{ fontSize: 13 }}>{v.observacao}</div>}</td>
-                {editar && <td>
+                {editar && <td className="col-acao">
                   {v.origem === "cadastro" ? (
                     <div className="acoes">
                       {pdfs.has(v.id!) && <a className="btn mini sec" href={`/obrigacoes/certidoes/${pdfs.get(v.id!)}`} target="_blank" rel="noopener noreferrer">PDF ↗</a>}
-                      <form action={renovarVencimentoAcao} className="linha">
-                        <input type="hidden" name="id" value={v.id!} />
-                        <input type="date" name="vence_em" required aria-label={`Nova data de ${v.descricao}`} style={{ width: 150 }} />
-                        <button className="mini" type="submit">Renovado</button>
-                      </form>
-                      <form action={removerVencimentoAcao}>
-                        <input type="hidden" name="id" value={v.id!} />
-                        <BotaoConfirmar rotulo="Remover" classe="mini sec" titulo="Tirar da lista" confirmar="Remover"
-                          texto={`"${v.descricao}" sai da lista de vencimentos e deixa de gerar aviso.`} />
-                      </form>
+                      <BotaoJanela rotulo="Renovar" titulo={`Renovar: ${v.descricao}`} largura={420}>
+                        <form action={renovarVencimentoAcao}>
+                          <input type="hidden" name="id" value={v.id!} />
+                          <label className="campo">Nova data de vencimento<input type="date" name="vence_em" required /></label>
+                          <div className="acoes janela-pe"><button type="submit">Salvar nova data</button></div>
+                        </form>
+                      </BotaoJanela>
+                      <MenuMais>
+                        <form action={removerVencimentoAcao}>
+                          <input type="hidden" name="id" value={v.id!} />
+                          <BotaoConfirmar rotulo="Remover" classe="mini sec" titulo="Tirar da lista" confirmar="Remover"
+                            texto={`"${v.descricao}" sai da lista de vencimentos e deixa de gerar aviso.`} />
+                        </form>
+                      </MenuMais>
                     </div>
                   ) : <Link className="btn mini sec" href={v.href}>{v.tipo === "contrato" ? "Ver reajuste" : "Atualizar"}</Link>}
                 </td>}

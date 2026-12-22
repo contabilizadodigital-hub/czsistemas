@@ -3,6 +3,7 @@ import { sistemaZapflow } from "@/lib/fechados";
 import { BotaoConfirmar, BotaoJanela, MenuMais } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
+import { atividadeRapida } from "@/lib/risco";
 import { getDb } from "@/lib/db";
 import { naAreaOuGeral } from "@/lib/financeiro";
 import {
@@ -32,7 +33,7 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
   const d = hoje();
   const ind = listarIndicacoes(db);
   const ranking = rankingIndicadores(db);
-  const pedir = aba === "pedir" || sp.p ? candidatosAPedir(db, d) : [];
+  const pedir = aba === "pedir" || sp.p ? candidatosAPedir(db, d, await atividadeRapida(db)) : [];
   const umAno = `${Number(d.slice(0, 4)) - 1}${d.slice(4)}`;
   const doAno = ind.filter((i) => i.data >= umAno);
   const viraram = doAno.filter((i) => i.situacao === "virou_cliente");
@@ -56,8 +57,11 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
       {selAg && <Agradecer x={selAg} editar={editar} voltar={aqui} />}
       {selP && <Pedir c={selP} editar={editar} voltar={aqui} />}
 
+      <div className="barra">
+      <div className="abas" style={{ margin: 0 }}>
+        {ABAS.map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={k ? `/relacionamento/indicacoes?aba=${k}` : "/relacionamento/indicacoes"}>{r}</Link>)}
+      </div>
       {editar && (
-        <div className="acoes" style={{ justifyContent: "flex-end", marginBottom: 12 }}>
           <BotaoJanela rotulo="+ Registrar indicação" titulo="Registrar indicação" classe="" largura={820}><form action={novaIndicacao}><div className="linha campos">
             <input type="hidden" name="voltar" value={aqui} />
             <label>Quem indicou<select name="indicador" required defaultValue="">
@@ -79,11 +83,7 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
             <div className="acoes janela-pe"><button type="submit">Registrar</button></div></form>
             <p className="muted" style={{ margin: "8px 0 0" }}>Se o indicado já é cliente cadastrado, escolha o nome dele: a indicação já conta como “virou cliente”.</p>
           </BotaoJanela>
-        </div>
       )}
-
-      <div className="abas">
-        {ABAS.map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={k ? `/relacionamento/indicacoes?aba=${k}` : "/relacionamento/indicacoes"}>{r}</Link>)}
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>

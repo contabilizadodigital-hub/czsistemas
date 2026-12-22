@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { Icone } from "@/components/icones";
 import { AbasGrupo, ItemMenu, RecolherMenu } from "@/components/menu";
 import { gruposMenu } from "@/lib/menu-grupos";
-import { Fragment } from "react";
+import { Fragment, Suspense } from "react";
+import { AjusteCelular } from "@/components/ajuste-celular";
 import { contadoresMenu } from "@/lib/menu-contadores";
 import { resumoNotas } from "@/lib/nfse/servico";
 import { hoje } from "@/lib/util";
@@ -88,7 +89,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
           <RecolherMenu />
         </div>
       </nav>
-      <main><AvisoPrimeiroAcesso /><AbasGrupo grupos={grupos} />{children}</main>
+      <main><Suspense><AjusteCelular /></Suspense><AvisoPrimeiroAcesso /><AbasGrupo grupos={grupos} />{children}</main>
     </div>
   );
 }

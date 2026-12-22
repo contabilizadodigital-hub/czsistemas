@@ -1,4 +1,5 @@
 import { plural } from "@/lib/util";
+import { DIRECAO, nomeEvento } from "@/lib/eventos";
 import Link from "next/link";
 import { infoCredenciaisInter, resumoInter } from "@/lib/inter/servico";
 import { BotaoConfirmar, MenuMais } from "@/components/acoes";
@@ -228,8 +229,8 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
               <tr key={e.id}>
                 <td>{new Date(e.criado_em + "Z").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</td>
                 <td>{e.sistema?.split(" (")[0] ?? (String(e.tipo).startsWith("nfse.") ? "NFS-e" : "—")}</td>
-                <td>{e.direcao}</td>
-                <td><code>{e.tipo}</code></td>
+                <td className="nq">{DIRECAO[e.direcao] ?? e.direcao}</td>
+                <td title={e.tipo}>{nomeEvento(e.tipo)}</td>
                 <td><Tag s={e.status} /></td>
                 <td>{e.mensagem}{e.payload && <details><summary className="muted" style={{ fontWeight: 400 }}>dados enviados</summary><pre>{e.payload}</pre></details>}</td>
               </tr>
