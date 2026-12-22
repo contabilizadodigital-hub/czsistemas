@@ -1,3 +1,4 @@
+import { plural } from "./util.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { CORES_DESTAQUE, lerConfig } from "./config.ts";
 import { registrarEvento } from "./integracoes.ts";
@@ -218,7 +219,7 @@ export function ultimaBusca(db: DB): string | null {
 export async function buscarERegistrar(db: DB, canal: CanalLinks, hojeISO: string): Promise<ResultadoRespostas> {
   try {
     const r = await buscarRespostas(db, canal, hojeISO);
-    registrarEvento(db, null, "sync", "links-respostas", "ok", `${r.aplicadas} resposta(s) do site${r.erros.length ? `, ${r.erros.length} não aplicada(s)` : ""}`);
+    registrarEvento(db, null, "sync", "links-respostas", "ok", `${plural(r.aplicadas, "resposta")} do site${r.erros.length ? `, ${r.erros.length} sem aplicar` : ""}`);
     return r;
   } catch (e) {
     registrarEvento(db, null, "sync", "links-respostas", "erro", (e as Error).message);

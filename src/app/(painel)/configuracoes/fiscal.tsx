@@ -1,3 +1,4 @@
+import { plural } from "@/lib/util";
 import type { DatabaseSync } from "node:sqlite";
 import { CampoArquivo } from "@/components/campos";
 import { BotaoConfirmar } from "@/components/acoes";
@@ -47,7 +48,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
             <div className="muted" style={{ fontSize: 13 }}>
               {cert.documento ? `CNPJ ${formatarDocumento(cert.documento)} · ` : ""}válido até {dataBr(cert.validoAte)}
               {cert.diasParaVencer < 0 ? <span className="tag bad" style={{ marginLeft: 6 }}>Vencido</span>
-                : cert.diasParaVencer <= 30 ? <span className="tag warn" style={{ marginLeft: 6 }}>Vence em {cert.diasParaVencer} dia(s)</span> : null}
+                : cert.diasParaVencer <= 30 ? <span className="tag warn" style={{ marginLeft: 6 }}>Vence em {plural(cert.diasParaVencer, "dia")}</span> : null}
             </div>
           </div>
           <form action={testarConexaoNfse}><button className="sec" type="submit">Testar conexão</button></form>
@@ -180,7 +181,7 @@ export function SecaoFiscal({ db }: { db: DatabaseSync }) {
         <h3 style={{ margin: "24px 0 8px" }}>NF-e dos clientes (SEFAZ) <Ajuda texto="Busca das NF-e dos clientes que deram o certificado A1 (Documentos › Arquivos recebidos e ficha do cliente). Em homologação a SEFAZ só devolve documentos de teste." /></h3>
         <form action={trocarAmbienteNfe} className="linha" style={{ alignItems: "center" }}>
           <input type="hidden" name="ambiente" value={nfeAmb === "2" ? "1" : "2"} />
-          <span>Ambiente: <strong>{NOME_AMBIENTE_NFE[nfeAmb]}</strong> · {nfeClientes} cliente(s) com certificado.</span>
+          <span>Ambiente: <strong>{NOME_AMBIENTE_NFE[nfeAmb]}</strong> · {plural(nfeClientes, "cliente")} com certificado.</span>
           <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <input type="checkbox" name="confirmo" value="sim" required /> {nfeAmb === "2" ? "Entendo que em Produção a Central busca as notas reais dos clientes." : "Voltar para homologação (testes)."}
           </label>

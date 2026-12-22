@@ -2,14 +2,14 @@ import Link from "next/link";
 import { lerPix } from "@/lib/pix";
 import { boletosAbertosSemFatura, cobrancasPorFatura, confirmadosPeloBanco, infoCredenciaisInter, lerInter, NOME_SITUACAO } from "@/lib/inter/servico";
 import { buscarPagamentosInter, cancelarCobrancaInterAcao, darBaixaInterAcao, gerarCobrancaInterAcao } from "../acoes-inter";
-import { BotaoConfirmar } from "@/components/acoes";
+import { BotaoConfirmar, BotaoJanela } from "@/components/acoes";
 import { Copiar } from "@/components/cobranca";
 import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { pode } from "@/lib/usuarios";
 import { naArea, naAreaOuGeral } from "@/lib/financeiro";
-import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
+import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses, plural } from "@/lib/util";
 import { MenuMais } from "@/components/acoes";
 import { AcaoStatus, Ajuda, Aviso, Kpi, SeletorMes } from "@/components/ui";
 import { acaoPrincipal, precisaAtencao, situacaoFatura, type LinhaFatura } from "@/lib/faturamento-tela";
@@ -87,17 +87,25 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
 
   return (
     <>
-      <div className="barra">
+      <div className="barra cabeca">
         <div><h1>Faturamento</h1><p className="sub" style={{ margin: 0 }}>Faturas de {nomeMes(comp)} de todos os sistemas.</p></div>
         <div className="acoes">
-          <Link className="btn sec" href="/cobranca">Cobrança →</Link>
+          {editar && <BotaoJanela rotulo="+ Fatura avulsa" titulo="Fatura avulsa" classe="sec"><form action={novaFatura}><div className="linha campos">
+            <label>Cliente<select name="cliente_id" required>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
+            <label>Sistema<select name="sistema_id">{sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome.split(" (")[0]}</option>)}</select></label>
+            <label>Descrição<input name="descricao" placeholder="Implantação, consultoria…" required /></label>
+            <label>Valor (R$)<input name="valor" inputMode="decimal" placeholder="0,00" required size={9} /></label>
+            <label>Vencimento<input type="date" name="vencimento" defaultValue={`${comp}-10`} required /></label></div>
+            <div className="acoes janela-pe"><button type="submit">Criar</button></div></form></BotaoJanela>}
+          {editar && <form action={gerarFaturas}><input type="hidden" name="competencia" value={comp} />
+            <button type="submit" className={todas.length ? "sec" : ""} title="Cria as cobranças do mês para todas as assinaturas ativas. Pode repetir: não duplica.">Gerar faturas do mês</button></form>}
           <SeletorMes caminho="/faturamento" competencia={comp} manter={{ sistema: sp.sistema, status: sp.status, nota: sp.nota }} />
         </div>
       </div>
       <Aviso msg={sp.msg} />
 
       <div className="grid kpis">
-        <Kpi rot="Faturado" val={brl(tot(ativas))} det={`${todas.filter(ativas).length} fatura(s)`} />
+        <Kpi rot="Faturado" val={brl(tot(ativas))} det={`${plural(todas.filter(ativas).length, "fatura")}`} />
         <Kpi rot="Recebido" val={brl(tot((f) => f.status === "paga"))} tom="pos" />
         <Kpi rot="A receber" val={brl(tot((f) => f.status === "pendente" && f.vencimento >= d))} />
         <Kpi rot="Em atraso" val={brl(tot((f) => f.status === "pendente" && f.vencimento < d))} tom="neg" />
@@ -110,7 +118,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
           {fila.length > 0 && (
             <>
               <p className="muted" style={{ marginTop: 0 }}>
-                {fila.length} fatura(s) {fiscal.emissao_auto === "ao_baixar" ? "paga(s)" : "gerada(s)"} sem nota. Marque e confirme em lote; nada é emitido sem você.
+                {plural(fila.length, fiscal.emissao_auto === "ao_baixar" ? "fatura paga" : "fatura gerada")} sem nota. Marque e confirme em lote; nada é emitido sem você.
               </p>
               <div className="tabela"><table>
                 <thead><tr><th><MarcarNotas form="notas" /></th><th>Cliente</th><th>Competência</th><th className="num">Valor</th></tr></thead>
@@ -142,7 +150,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
             <div>
               <h2 style={{ marginBottom: 2 }}>Banco Inter{interSandbox && <span className="tag warn" style={{ marginLeft: 8 }}>sandbox</span>}</h2>
               <p className="muted" style={{ margin: 0 }}>
-                {confirmados.length ? `${confirmados.length} pagamento(s) confirmado(s) pelo banco esperando a sua baixa.` : "Busque os pagamentos para ver o que o banco já confirmou."}
+                {confirmados.length ? `${plural(confirmados.length, "pagamento confirmado")} pelo banco esperando a sua baixa.` : "Busque os pagamentos para ver o que o banco já confirmou."}
               </p>
             </div>
             <form action={buscarPagamentosInter}><input type="hidden" name="voltar" value={voltar} /><button className="sec" type="submit">Buscar pagamentos no Inter</button></form>
@@ -222,7 +230,7 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
         <div className="tabela"><table>
           <thead><tr><th>Cliente</th><th>Sistema</th><th>Descrição</th><th>Vencimento</th><th>Situação</th><th className="num">Valor</th>{nfse && <th><span className="nota-cel">{editar && <MarcarNotas form="notas" />}Nota</span></th>}<th></th></tr></thead>
           <tbody>
-            {faturas.length === 0 && <tr><td colSpan={nfse ? 8 : 7} className="muted">Nenhuma fatura. Use “Gerar faturas do mês” abaixo para criar as cobranças das assinaturas.</td></tr>}
+            {faturas.length === 0 && <tr><td colSpan={nfse ? 8 : 7} className="muted">Nenhuma fatura. Use “Gerar faturas do mês”, no topo, para criar as cobranças das assinaturas.</td></tr>}
             {faturas.map((f) => {
               const sit = situacaoFatura(f as LinhaFatura, d);
               const principal = acaoPrincipal(f as LinhaFatura, estadoNota(f.id), d);
@@ -272,29 +280,6 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
         {nfse && editar && fila.length === 0 && problemasGerais.length === 0 && <div className="acoes" style={{ marginTop: 10 }}><EmitirLote form="notas" /></div>}
       </div>
 
-{editar && (<>
-      <div className="grid duas">
-        <div className="card">
-          <h2>Gerar faturas do mês</h2>
-          <p className="muted">Cria as cobranças de {nomeMes(comp)} para todas as assinaturas ativas (mensal, trimestral e anual). Pode rodar de novo sem duplicar.</p>
-          <form action={gerarFaturas} className="linha">
-            <input type="hidden" name="competencia" value={comp} />
-            <button type="submit">Gerar faturas de {nomeMes(comp)}</button>
-          </form>
-        </div>
-        <div className="card">
-          <h2>Fatura avulsa</h2>
-          <form action={novaFatura} className="linha">
-            <label>Cliente<select name="cliente_id" required>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
-            <label>Sistema<select name="sistema_id">{sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome.split(" (")[0]}</option>)}</select></label>
-            <label>Descrição<input name="descricao" placeholder="Implantação, consultoria…" required /></label>
-            <label>Valor (R$)<input name="valor" inputMode="decimal" placeholder="0,00" required size={9} /></label>
-            <label>Vencimento<input type="date" name="vencimento" defaultValue={`${comp}-10`} required /></label>
-            <button type="submit">Criar</button>
-          </form>
-        </div>
-      </div>
-</>)}
     </>
   );
 }

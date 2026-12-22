@@ -4,7 +4,7 @@ import { todasConfig } from "./config.ts";
 import { historico, naArea, naAreaOuGeral } from "./financeiro.ts";
 import { inadimplencia } from "./projecao.ts";
 import { notaArea, type AreaDiagnostico, type ItemDiagnostico, type Status } from "./crescimento.ts";
-import { brl, hoje, mesAtual, somarMeses } from "./util.ts";
+import { brl, hoje, mesAtual, somarMeses, plural } from "./util.ts";
 
 /**
  * Diagnóstico do financeiro, com as mesmas regras do Painel de crescimento,
@@ -58,7 +58,7 @@ export function diagnosticoFinanceiro(db: DB): AreaDiagnostico {
   const r3 = media(ult3.map((m) => m.receita)), d3 = media(ult3.map((m) => m.despesa));
   const mg = r3 > 0 ? ((r3 - d3) / r3) * 100 : -100;
   add("Margem de lucro", faixa(mg, REF.margem), pct(mg),
-    `Média dos últimos ${ult3.length} mês(es): honorários ${brl(r3)}, despesas ${brl(d3)}.`,
+    `Média dos últimos ${plural(ult3.length, "mês")}: honorários ${brl(r3)}, despesas ${brl(d3)}.`,
     mg >= 30 ? "Saudável. Guarde a sobra numa reserva de 3 meses de despesas e use o resto para trazer clientes."
       : "Revise as 3 maiores categorias de despesa e os honorários abaixo da sua meta (tela Rentabilidade).");
 
@@ -113,7 +113,7 @@ export function diagnosticoFinanceiro(db: DB): AreaDiagnostico {
       const pm = Math.ceil((d3 + meta) / liq);
       add("Clientes para a meta de lucro", clientes >= pm ? "bom" : "info", `${pm} clientes`,
         `Para lucrar ${brl(meta)}/mês com o honorário médio e as despesas atuais.`,
-        clientes >= pm ? "Meta batida!" : `Faltam ${pm - clientes} cliente(s). Simule caminhos em Projeção → Simulador.`);
+        clientes >= pm ? "Meta batida!" : `Faltam ${plural(pm - clientes, "cliente")}. Simule caminhos em Projeção → Simulador.`);
     }
   }
   return { area: "Financeiro", nota: notaArea(itens), itens };

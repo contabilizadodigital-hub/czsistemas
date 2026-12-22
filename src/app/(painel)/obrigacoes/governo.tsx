@@ -4,13 +4,13 @@ import { CampoArquivo } from "@/components/campos";
 import { Ajuda } from "@/components/ui";
 import { getDb } from "@/lib/db";
 import { caixas, frequencias, mensagens, ORGAOS, type Caixa, type Orgao } from "@/lib/governo";
-import { dataBR, hoje } from "@/lib/util";
+import { dataBR, hoje, plural } from "@/lib/util";
 import { conferidoAcao, mensagemStatusAcao, registrarMensagemAcao, salvarCaixasAcao } from "../acoes-obrigacoes";
 
 const LISTA_ORGAOS = Object.keys(ORGAOS) as Orgao[];
 
 function Situacao({ c }: { c: Caixa }) {
-  const txt = c.dias === null ? "nunca conferida" : c.dias === 0 ? "conferida hoje" : `há ${c.dias} dia(s)`;
+  const txt = c.dias === null ? "nunca conferida" : c.dias === 0 ? "conferida hoje" : `há ${plural(c.dias, "dia")}`;
   return <span className={`tag ${c.atrasada ? (c.dias === null || c.dias >= c.frequencia * 2 ? "bad" : "warn") : "ok"}`} title={c.ultima_por ? `por ${c.ultima_por}` : undefined}>{txt}</span>;
 }
 
@@ -110,7 +110,7 @@ export function AbaGoverno({ editar, ver, nova, todasCaixas }: { editar: boolean
 
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="barra" style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0 }}>Caixas postais <Ajuda texto={`Confira no portal e clique em “Conferido, nada novo”. Fica atrasada depois de ${freq.ecac} dia(s) no e-CAC, ${freq.dte_es} no DTE e ${freq.prefeitura} na prefeitura (muda em “Configurar”).`} /></h2>
+        <h2 style={{ margin: 0 }}>Caixas postais <Ajuda texto={`Confira no portal e clique em “Conferido, nada novo”. Fica atrasada depois de ${plural(freq.ecac, "dia")} no e-CAC, ${freq.dte_es} no DTE e ${freq.prefeitura} na prefeitura (muda em “Configurar”).`} /></h2>
         {lista.length > 0 && <div className="abas" style={{ margin: 0 }}>
           <Link className={!todasCaixas ? "ativa" : ""} href={`${base}${ver === "todas" ? "&ver=todas" : ""}`}>A conferir</Link>
           <Link className={todasCaixas ? "ativa" : ""} href={`${base}${ver === "todas" ? "&ver=todas" : ""}&caixas=todas`}>Todas</Link>
@@ -149,7 +149,7 @@ export function AbaGoverno({ editar, ver, nova, todasCaixas }: { editar: boolean
         <summary><strong>Configurar caixas e frequência</strong></summary>
         <form action={salvarCaixasAcao} style={{ marginTop: 10 }}>
           <div className="linha" style={{ flexWrap: "wrap", marginBottom: 10 }}>
-            {LISTA_ORGAOS.map((o) => <label key={o}>{ORGAOS[o]}: conferir a cada<span className="linha" style={{ gap: 6 }}><input type="number" name={`freq_${o}`} min={1} max={90} defaultValue={freq[o]} style={{ width: 70 }} /> dia(s)</span></label>)}
+            {LISTA_ORGAOS.map((o) => <label key={o}>{ORGAOS[o]}: conferir a cada<span className="linha" style={{ gap: 6 }}><input type="number" name={`freq_${o}`} min={1} max={90} defaultValue={freq[o]} style={{ width: 70 }} /> dias</span></label>)}
           </div>
           {primeiraVez && <p className="muted">Sugestão: e-CAC já vem marcado para todos os clientes ativos. Marque o DTE e a prefeitura de quem tiver.</p>}
           <div className="tabela"><table>

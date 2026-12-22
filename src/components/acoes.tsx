@@ -25,6 +25,21 @@ export function Modal({ aberto, aoFechar, titulo, children, largura = 560 }: {
   );
 }
 
+/** Botão que abre um formulário numa janela. Fecha ao enviar. */
+export function BotaoJanela({ rotulo, titulo, children, classe = "mini sec", largura }: {
+  rotulo: string; titulo: string; children: React.ReactNode; classe?: string; largura?: number;
+}) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <>
+      <button type="button" className={classe} onClick={() => setAberto(true)}>{rotulo}</button>
+      <Modal aberto={aberto} aoFechar={() => setAberto(false)} titulo={titulo} largura={largura}>
+        <div className="janela-form" onSubmit={() => setTimeout(() => setAberto(false), 0)}>{aberto && children}</div>
+      </Modal>
+    </>
+  );
+}
+
 /**
  * Botão de ação que apaga, cancela ou desfaz algo: dentro de um <form>, abre uma janela de confirmação
  * e só envia o formulário depois do "Confirmar". `name`/`value` seguem junto, como num botão comum.

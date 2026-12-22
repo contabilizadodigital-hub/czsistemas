@@ -5,7 +5,7 @@ import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
 import { avaliarRisco, buscarAtividade, historicoConversas, mensagemContato, type ClienteRisco, type Sinal } from "@/lib/risco";
 import { pode } from "@/lib/usuarios";
-import { brl, dataBR, hoje } from "@/lib/util";
+import { brl, dataBR, hoje, plural } from "@/lib/util";
 import { Ajuda, Aviso, Kpi } from "@/components/ui";
 import { PedidoTexto } from "@/components/documentos";
 import { registrarConversaRisco, tudoCertoRisco, voltarParaListaRisco } from "../../acoes-risco";
@@ -56,7 +56,7 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
       <div className="grid kpis">
         <Kpi rot="Risco alto" val={String(altos.length)} det={`${brl(altos.reduce((t, c) => t + c.mensal, 0))}/mês em honorários`} tom={altos.length ? "neg" : undefined} />
         <Kpi rot="Pedem atenção" val={String(emRisco.length - altos.length)} det={`${brl(emRisco.filter((c) => c.nivel === "medio").reduce((t, c) => t + c.mensal, 0))}/mês`} />
-        <Kpi rot="Receita em risco" val={brl(emRisco.reduce((t, c) => t + c.mensal, 0))} det={`${todos.length ? Math.round((emRisco.length / todos.length) * 100) : 0}% dos clientes`} tom={emRisco.length ? "neg" : undefined} />
+        <Kpi rot="Receita em risco" val={brl(emRisco.reduce((t, c) => t + c.mensal, 0))} det={(() => { const tot = todos.reduce((t, c) => t + c.mensal, 0); return `${tot ? Math.round((emRisco.reduce((t, c) => t + c.mensal, 0) / tot) * 100) : 0}% dos honorários`; })()} tom={emRisco.length ? "neg" : undefined} />
         <Kpi rot="Conversa no WhatsApp" val={atv.dados ? "analisada" : "indisponível"} det={atv.dados ? "pelo ZapFlow" : atv.erro ? "ZapFlow não respondeu" : "ZapFlow não conectado"} />
       </div>
       {atv.erro && <div className="aviso erro">Não foi possível ler as conversas no ZapFlow: {atv.erro}. Os outros sinais continuam valendo.</div>}
@@ -77,7 +77,7 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
                 <tr key={c.id} style={c.id === sel?.id ? { background: "var(--primary-weak)" } : undefined}>
                   <td style={{ minWidth: 160 }}><Link href={`/clientes?id=${c.id}`}>{c.nome}</Link></td>
                   <td className="num">{brl(c.mensal)}</td>
-                  <td><span className={`tag ${NIVEL[c.nivel][0]}`}>{NIVEL[c.nivel][1]}</span><div className="muted">{c.pontos} ponto(s)</div>
+                  <td><span className={`tag ${NIVEL[c.nivel][0]}`}>{NIVEL[c.nivel][1]}</span><div className="muted">{plural(c.pontos, "ponto")}</div>
                     {c.tudoCertoAte && <div className="muted">tudo certo até {dataBR(c.tudoCertoAte)}</div>}</td>
                   <td>{c.sinais.length ? c.sinais.map((s) => (
                     <div key={s.texto} style={{ padding: "2px 0" }}><span className="muted" style={{ display: "inline-block", width: 16 }}>{TIPO[s.tipo]}</span>
@@ -88,7 +88,7 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
                   <td><div className="acoes" style={{ justifyContent: "flex-end" }}>
                     {c.tudoCertoAte && editar
                       ? <form action={voltarParaListaRisco}><input type="hidden" name="cliente_id" value={c.id} /><input type="hidden" name="voltar" value={qs({})} /><button className="mini sec" type="submit">Voltar para a lista</button></form>
-                      : <Link className="btn" style={{ padding: "5px 11px", fontSize: 13 }} href={qs({ c: String(c.id) })}>Falar com o cliente</Link>}
+                      : <Link className="btn mini" href={qs({ c: String(c.id) })}>Falar</Link>}
                   </div></td>
                 </tr>
               ))}

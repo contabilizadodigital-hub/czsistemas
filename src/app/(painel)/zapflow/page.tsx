@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db";
 import { historico, resumoDoMes, type Sistema } from "@/lib/financeiro";
 import { linkAbrir } from "@/lib/sso";
 import { pode, podeAbrir } from "@/lib/usuarios";
-import { brl, dataBR, hoje, mesAtual, nomeMes } from "@/lib/util";
+import { brl, dataBR, hoje, mesAtual, nomeMes, plural } from "@/lib/util";
 import { Aviso, Barras, Kpi, Tag } from "@/components/ui";
 import { salvarSistema, sincronizarSistema } from "../acoes";
 
@@ -41,7 +41,7 @@ async function buscarResumo(s: Sistema): Promise<{ ok: true; r: Resumo } | { ok:
 function BarrasDia({ dados }: { dados: { dia: string; quantidade: number }[] }) {
   const dias: { dia: string; q: number }[] = [];
   for (let i = 13; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    const d = new Date(Date.parse(`${hoje()}T00:00:00Z`) - i * 86400000).toISOString().slice(0, 10);
     dias.push({ dia: d, q: dados.find((x) => x.dia === d)?.quantidade ?? 0 });
   }
   const max = Math.max(1, ...dias.map((d) => d.q));
@@ -55,7 +55,7 @@ function BarrasDia({ dados }: { dados: { dia: string; quantidade: number }[] }) 
           return (
             <g key={d.dia}>
               <rect x={i * larg + 4} width={larg - 8} y={H - B - h} height={h} rx="2" fill="#ea580c">
-                <title>{`${dataBR(d.dia)}: ${d.q} mensagem(ns)`}</title>
+                <title>{`${dataBR(d.dia)}: ${plural(d.q, "mensagem")}`}</title>
               </rect>
               {d.q > 0 && <text x={i * larg + larg / 2} y={H - B - h - 3} textAnchor="middle" fontSize="9" fill="var(--muted)">{d.q}</text>}
               {i % 2 === 0 && <text x={i * larg + larg / 2} y={H - 7} textAnchor="middle" fontSize="9" fill="var(--muted)">{d.dia.slice(8, 10)}/{d.dia.slice(5, 7)}</text>}
@@ -85,7 +85,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
     <>
       <div className="barra">
         <div>
-          <h1>Painel do ZapFlow</h1>
+          <h1>ZapFlow</h1>
           <p className="sub" style={{ margin: 0 }}>Atendimento por WhatsApp, CRM, funil e agenda. Fica separado do financeiro do escritório.</p>
         </div>
         {abrir && <a className="btn" href={abrir} target="_blank" rel="noopener noreferrer">Abrir ZapFlow ↗</a>}
@@ -159,7 +159,7 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
             <div className="grid kpis">
               <Kpi rot="Faturado no mês" val={brl(r.faturado)} det={`Recebido ${brl(r.recebido)}`} />
               <Kpi rot="A receber no mês" val={brl(r.aReceber)} />
-              <Kpi rot="Em atraso (total)" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined} det={`${r.faturasAtrasadas} conta(s)`} />
+              <Kpi rot="Em atraso (total)" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined} det={`${plural(r.faturasAtrasadas, "conta")}`} />
               <Kpi rot="Despesas do mês" val={brl(r.despesasTotal)} />
               <Kpi rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado >= 0 ? "pos" : "neg"} />
               <Kpi rot="Receita recorrente" val={brl(r.mrr)} det="Contratos ativos" />
@@ -167,8 +167,8 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
             <div className="grid duas" style={{ marginBottom: 16 }}>
               <div className="card">
                 <h2>Receitas × despesas (6 meses)</h2>
-                <Barras rotulos={hist.map((h) => h.competencia)}
-                  series={[{ nome: "Receitas", cor: "#ea580c", valores: hist.map((h) => h.receita) }, { nome: "Despesas", cor: "#ef4444", valores: hist.map((h) => h.despesa) }]} />
+                {hist.every((h) => !h.receita && !h.despesa) ? <p className="muted">Sem lançamentos nos últimos 6 meses.</p> : <Barras rotulos={hist.map((h) => h.competencia)}
+                  series={[{ nome: "Receitas", cor: "#ea580c", valores: hist.map((h) => h.receita) }, { nome: "Despesas", cor: "#ef4444", valores: hist.map((h) => h.despesa) }]} />}
               </div>
               <div className="card">
                 <h2>Contas a receber</h2>
@@ -225,8 +225,6 @@ export default async function DashboardZapFlow({ searchParams }: { searchParams:
           </details>
         );
       })()}
-      {!resumo.ok && admin && <p className="muted">Dica: abra o ZapFlow pelo programa do escritório ou confira a conexão acima.</p>}
-      <p className="muted" style={{ marginTop: 16 }}><Link href="/">← Voltar ao escritório</Link></p>
     </>
   );
 }

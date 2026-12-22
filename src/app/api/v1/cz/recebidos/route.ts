@@ -1,3 +1,4 @@
+import { plural } from "@/lib/util";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { marcarExtratosNoCz } from "@/lib/arquivos-recebidos";
@@ -17,6 +18,6 @@ export async function POST(req: Request) {
   const db = getDb();
   const extratos = marcarExtratosNoCz(db, ids(b.extratos));
   const notas = marcarNotasNoCz(db, ids(b.notas));
-  registrarEvento(db, null, "saida", "cz.recebidos", "ok", `${extratos} extrato(s) e ${notas} nota(s) confirmados pelo Cz`);
+  registrarEvento(db, null, "saida", "cz.recebidos", "ok", `${plural(extratos, "extrato")} e ${plural(notas, "nota")} confirmados pelo Cz`);
   return NextResponse.json({ extratos, notas });
 }

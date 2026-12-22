@@ -3,6 +3,7 @@
  * tarefas de obrigações e lista de documentos). Cada uma já é idempotente; aqui só juntamos.
  * A prévia roda tudo numa transação desfeita no fim, para contar exatamente o que seria criado.
  */
+import { plural } from "./util.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { gerarFaturasDoMes, lancarDespesasDoMes } from "./financeiro.ts";
 import { gerarTarefasDoMes } from "./obrigacoes.ts";
@@ -52,8 +53,8 @@ export function abrirMes(db: DatabaseSync, mes: string, partes: PartesMes, respo
 
 export function textoResultado(r: ResultadoMes): string {
   const p = [
-    r.faturas && `${r.faturas} fatura(s)`, r.despesas && `${r.despesas} despesa(s) recorrente(s)`,
-    r.tarefas && `${r.tarefas} tarefa(s) de obrigações`, r.documentos && `lista de documentos de ${r.clientesDocumentos} cliente(s)`,
+    r.faturas && `${plural(r.faturas, "fatura")}`, r.despesas && `${plural(r.despesas, "despesa recorrente")}`,
+    r.tarefas && `${plural(r.tarefas, "tarefa")} de obrigações`, r.documentos && `lista de documentos de ${plural(r.clientesDocumentos, "cliente")}`,
   ].filter(Boolean);
-  return p.length ? `Mês aberto: ${p.join(", ")}.${r.notasNaFila ? ` ${r.notasNaFila} nota(s) entraram na fila para você emitir.` : ""}` : "Nada novo: o mês já estava aberto.";
+  return p.length ? `Mês aberto: ${p.join(", ")}.${r.notasNaFila ? ` ${plural(r.notasNaFila, "nota")} ${r.notasNaFila === 1 ? "entrou" : "entraram"} na fila para você emitir.` : ""}` : "Nada novo: o mês já estava aberto.";
 }

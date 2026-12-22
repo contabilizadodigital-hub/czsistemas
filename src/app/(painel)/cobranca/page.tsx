@@ -1,3 +1,4 @@
+import { BotaoJanela } from "@/components/acoes";
 import Link from "next/link";
 import { cobrancasPorFatura } from "@/lib/inter/servico";
 import { sistemaZapflow } from "@/lib/fechados";
@@ -7,7 +8,7 @@ import { historicoContatos, listaParaCobrar, montarMensagem, pixCopiaECola, tele
 import { todasConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { pode, temEquipe } from "@/lib/usuarios";
-import { brl, dataBR, hoje } from "@/lib/util";
+import { brl, dataBR, hoje, plural, nomeMes } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, Tag } from "@/components/ui";
 import { Copiar, Mensagem } from "@/components/cobranca";
 import { CampoTelefone } from "@/components/cadastro";
@@ -20,9 +21,9 @@ const FILTROS: [string, string][] = [["", "Todas"], ["atraso", "Em atraso"], ["h
 const CANAIS: [string, string][] = [["whatsapp", "WhatsApp"], ["telefone", "Ligação"], ["email", "E-mail"], ["pessoalmente", "Pessoalmente"]];
 
 function quando(i: ItemCobranca) {
-  if (i.dias > 0) return <span className="neg">{i.dias} dia(s) de atraso</span>;
+  if (i.dias > 0) return <span className="neg">{plural(i.dias, "dia")} de atraso</span>;
   if (i.dias === 0) return <span>vence hoje</span>;
-  return <span className="muted">em {-i.dias} dia(s)</span>;
+  return <span className="muted">em {plural(-i.dias, "dia")}</span>;
 }
 
 /**
@@ -67,17 +68,14 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
   return (
     <>
       <h1>Cobrança</h1>
-      <p className="sub">
-        O que está atrasado, vence hoje ou vence nos próximos {cfg.cobranca_dias_antes} dia(s).
-        A baixa continua manual, quando o pagamento cair.
-      </p>
+      <p className="sub">O que está atrasado ou vence em até {plural(cfg.cobranca_dias_antes, "dia")}. A baixa é sua, quando o pagamento cair.      </p>
       <Aviso msg={sp.msg} />
 
       <div className="grid kpis">
-        <Kpi rot="Em atraso" val={brl(soma((i) => i.situacao === "atraso"))} det={`${qtd((i) => i.situacao === "atraso")} fatura(s)`} tom="neg" />
-        <Kpi rot="Vencem hoje" val={brl(soma((i) => i.situacao === "hoje"))} det={`${qtd((i) => i.situacao === "hoje")} fatura(s)`} />
-        <Kpi rot={`Próximos ${cfg.cobranca_dias_antes} dia(s)`} val={brl(soma((i) => i.situacao === "lembrete"))} det={`${qtd((i) => i.situacao === "lembrete")} fatura(s)`} />
-        <Kpi rot="Vencidas sem contato" val={String(qtd((i) => i.situacao !== "lembrete" && i.contatos === 0))} det="ninguém registrou cobrança ainda" />
+        <Kpi rot="Em atraso" val={brl(soma((i) => i.situacao === "atraso"))} det={`${plural(qtd((i) => i.situacao === "atraso"), "fatura")}`} tom="neg" />
+        <Kpi rot="Vencem hoje" val={brl(soma((i) => i.situacao === "hoje"))} det={`${plural(qtd((i) => i.situacao === "hoje"), "fatura")}`} />
+        <Kpi rot={`Próximos ${plural(cfg.cobranca_dias_antes, "dia")}`} val={brl(soma((i) => i.situacao === "lembrete"))} det={`${plural(qtd((i) => i.situacao === "lembrete"), "fatura")}`} />
+        <Kpi rot="Vencidas sem contato" val={String(qtd((i) => i.situacao !== "lembrete" && i.contatos === 0))} det="nenhum contato registrado" />
       </div>
 
       {sel && (
@@ -189,25 +187,24 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
                   {i.telefone && telefoneWhatsApp(i.telefone)
                     ? <div className="muted">{mascaraTelefone(i.telefone)}</div>
                     : editar
-                      ? <details className="mais-whats">
-                          <summary className="btn mini sec">+ WhatsApp</summary>
-                          <form action={salvarTelefone} className="linha" style={{ marginTop: 6, gap: 4, alignItems: "flex-end" }}>
+                      ? <BotaoJanela rotulo="+ WhatsApp" titulo={`WhatsApp de ${i.cliente}`} classe="link">
+                          <form action={salvarTelefone}>
                             <input type="hidden" name="cliente_id" value={i.cliente_id} />
                             <input type="hidden" name="voltar" value={voltar} />
                             <CampoTelefone defaultValue={i.telefone} autoFocus />
-                            <button type="submit" className="mini">Salvar</button>
+                            <div className="acoes janela-pe"><button type="submit">Salvar</button></div>
                           </form>
-                        </details>
+                        </BotaoJanela>
                       : <div className="muted">sem WhatsApp</div>}
                 </td>
-                <td>{i.descricao}<div className="muted"><span className="dot" style={{ background: i.cor }} />{i.sistema.split(" (")[0]} · {i.competencia}</div></td>
+                <td>{i.descricao}<div className="muted"><span className="dot" style={{ background: i.cor }} />{i.sistema.split(" (")[0]} · {nomeMes(i.competencia)}</div></td>
                 <td>{dataBR(i.vencimento)}<div>{quando(i)}</div></td>
                 <td><Tag s={i.situacao === "atraso" ? "atrasada" : "pendente"} /></td>
                 <td className="num">{brl(i.valor_centavos)}</td>
                 <td>{i.ultimo_contato
-                  ? <>{dataBR(i.ultimo_contato)}<div className="muted">{i.contatos} contato(s){i.ultimo_por ? ` · ${i.ultimo_por}` : ""}</div></>
+                  ? <>{dataBR(i.ultimo_contato)}<div className="muted">{plural(i.contatos, "contato")}{i.ultimo_por ? ` · ${i.ultimo_por}` : ""}</div></>
                   : <span className="muted">nenhum</span>}</td>
-                <td><Link className="btn mini" href={qs({ f: String(i.id) })}>{editar ? "Cobrar" : "Ver mensagem"}</Link></td>
+                <td className="col-acao"><Link className="btn mini" href={qs({ f: String(i.id) })}>{editar ? "Cobrar" : "Ver mensagem"}</Link></td>
               </tr>
             ))}
           </tbody>

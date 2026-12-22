@@ -31,11 +31,11 @@ test("menu enxuto: integração não ligada não aparece; sem permissão o item 
 test("guia: lembretes saem dos prazos reais, 3 dias antes, e marcar postado some da lista", () => {
   const db = abrirBanco(":memory:");
   const p = prazosProximos(db, "2026-12-01", 30);
-  assert.ok(p.some((x) => x.sigla === "PGDAS-D" && x.prazo === "2026-12-20"), JSON.stringify(p.slice(0, 5)));
+  assert.ok(p.some((x) => x.sigla === "PGDAS-D" && x.prazo === "2026-12-21"), JSON.stringify(p.slice(0, 5)));
   const posts = proximasPostagens(db, "2026-12-01", "Escritório X", null);
-  const dia20 = posts.find((x) => x.chave.startsWith("prazo:2026-12-20"))!;
-  assert.equal(dia20.data, "2026-12-17");
-  assert.match(dia20.legenda, /20\/12\/2026/);
+  const dia20 = posts.find((x) => x.chave.startsWith("prazo:2026-12-21"))!;
+  assert.equal(dia20.data, "2026-12-18");
+  assert.match(dia20.legenda, /21\/12\/2026/);
   assert.ok(dia20.legenda.includes("Escritório X"));
   marcarPostado(db, dia20.chave, "instagram", dia20.titulo);
   assert.ok(proximasPostagens(db, "2026-12-01", "Escritório X", null).find((x) => x.chave === dia20.chave)!.postadoEm);
@@ -76,9 +76,9 @@ test("contratos: vigência, renovação, vencido, sem data e aniversário", asyn
   assert.equal(proximoAniversario("2024-03-10", "2026-12-22"), "2027-03-10");
   assert.equal(proximoAniversario("2024-12-22", "2026-12-22"), "2026-12-22");
   const b = { inicio: "2025-01-10", fim: null, status: "ativa", contrato_data: "2025-01-10", vigencia_meses: 12, renova_auto: 1 };
-  assert.deepEqual([situacaoContrato(b, "2026-12-22").rot, situacaoContrato(b, "2026-12-22").venceEm], ["Renova em 19 dia(s)", "2027-01-10"]);
+  assert.deepEqual([situacaoContrato(b, "2026-12-22").rot, situacaoContrato(b, "2026-12-22").venceEm], ["Renova em 19 dias", "2027-01-10"]);
   assert.equal(situacaoContrato({ ...b, renova_auto: 0 }, "2026-12-22").tom, "bad");
-  assert.equal(situacaoContrato({ ...b, renova_auto: 0 }, "2025-12-01").rot, "Vence em 40 dia(s)");
+  assert.equal(situacaoContrato({ ...b, renova_auto: 0 }, "2025-12-01").rot, "Vence em 40 dias");
   assert.equal(situacaoContrato({ ...b, vigencia_meses: null }, "2026-12-22").rot, "Prazo indeterminado");
   assert.equal(situacaoContrato({ ...b, vigencia_meses: null, contrato_data: null }, "2026-12-22").atencao, true);
   assert.equal(situacaoContrato({ ...b, status: "cancelada" }, "2026-12-22").tom, "inativo");
@@ -115,7 +115,7 @@ test("análise: funil com taxas, vermelho no que está ruim, nota e saldo", asyn
   const t = a.alertas.map((x) => `${x.nivel}:${x.titulo}`);
   for (const esperado of ["bad:Alcance no Instagram caiu 60%", "bad:Cliques no WhatsApp caiu 75%", "bad:O site quase não leva ao WhatsApp (0,5%)", "warn:Poucos posts (3)",
     "bad:Anúncio gastando sem trazer contato", "bad:Velocidade", "bad:Meta Ads (Face/Insta): gasto sem nenhum cliente", "bad:Propostas quase não fecham (16,7%)",
-    "warn:2 proposta(s) sem resposta há mais de 5 dias", "bad:O escritório encolheu no período"]) assert.ok(t.includes(esperado), `${esperado}\n${t.join("\n")}`);
+    "warn:2 propostas sem resposta há mais de 5 dias", "bad:O escritório encolheu no período"]) assert.ok(t.includes(esperado), `${esperado}\n${t.join("\n")}`);
   assert.ok(!t.some((x) => x.includes("Visitas ao site")), "queda de 9% não é alerta");
   assert.equal(a.alertas[0].nivel, "bad");
   assert.equal(a.saldo.mrr, -20000);

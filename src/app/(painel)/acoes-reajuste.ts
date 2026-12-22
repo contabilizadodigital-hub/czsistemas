@@ -6,7 +6,7 @@ import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { gravarConfig, limitar, lerConfig, MODELO_REAJUSTE } from "@/lib/config";
 import { adiarReajuste, aplicarReajuste, cancelarAdiamento, desfazerReajuste, registrarAviso } from "@/lib/reajuste";
-import { brl, nomeMes, paraCentavos } from "@/lib/util";
+import { brl, nomeMes, paraCentavos, plural } from "@/lib/util";
 import { atualizarIndices } from "@/lib/indices-bcb";
 import { auditar } from "@/lib/usuarios";
 
@@ -26,7 +26,7 @@ export async function aplicarReajusteAcao(f: FormData) {
   try {
     const r = aplicarReajuste(db, Number(txt(f, "assinatura_id")), valor(f), txt(f, "aplicar_em"), lerConfig(db, "indice_reajuste_nome"), u.nome);
     msg = r.alterouValor
-      ? `Reajuste aplicado: ${brl(valor(f))} a partir de ${nomeMes(txt(f, "aplicar_em"))}.${r.faturas ? ` ${r.faturas} fatura(s) pendente(s) já gerada(s) atualizada(s).` : ""}`
+      ? `Reajuste aplicado: ${brl(valor(f))} a partir de ${nomeMes(txt(f, "aplicar_em"))}.${r.faturas ? ` ${plural(r.faturas, "fatura pendente")} já gerada(s) atualizada(s).` : ""}`
       : "Reajuste registrado. Lembre de mudar o valor no admin do site (a assinatura vem de lá).";
   } catch (e) {
     voltar(destino(f), `Não foi possível aplicar: ${(e as Error).message}`);

@@ -135,13 +135,13 @@ export function SeletorMes({ caminho, competencia, nome = "competencia", rotulo 
   const ant = somarMeses(competencia, -1), prox = somarMeses(competencia, 1);
   return (
     <div className="acoes seletor-mes">
-      <Link className="btn sec" href={link(ant)} aria-label={`Mês anterior: ${nomeMes(ant)}`}>← {nomeMes(ant)}</Link>
+      <Link className="btn sec" href={link(ant)} aria-label={`Mês anterior: ${nomeMes(ant)}`}>←<span className="so-pc-in"> {nomeMes(ant)}</span></Link>
       <form className="linha" action={caminho}>
         {extra.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <CampoMes rotulo={rotulo} name={nome} defaultValue={competencia} enviarAoMudar />
         <noscript><button className="sec" type="submit">Ver</button></noscript>
       </form>
-      <Link className="btn sec" href={link(prox)} aria-label={`Próximo mês: ${nomeMes(prox)}`}>{nomeMes(prox)} →</Link>
+      <Link className="btn sec" href={link(prox)} aria-label={`Próximo mês: ${nomeMes(prox)}`}><span className="so-pc-in">{nomeMes(prox)} </span>→</Link>
     </div>
   );
 }

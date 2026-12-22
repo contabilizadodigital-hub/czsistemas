@@ -19,7 +19,7 @@ export default async function Dre({ searchParams }: { searchParams: SP }) {
   const linha = (rot: React.ReactNode, f: (m: MesDre) => number, opt: { forte?: boolean; menos?: boolean; resultado?: boolean } = {}) => {
     const atual = f(d.atual), media = f(d.media);
     const varia = media ? Math.round(((atual - media) / Math.abs(media)) * 100) : null;
-    const bom = varia === null ? undefined : opt.menos ? varia <= 0 : varia >= 0;
+    const bom = varia === null || c >= mesAtual() ? undefined : opt.menos ? varia <= 0 : varia >= 0;
     return (
       <tr style={opt.forte ? { fontWeight: 650 } : undefined}>
         <td style={opt.menos ? { paddingLeft: 22 } : undefined}>{rot}</td>
@@ -36,9 +36,9 @@ export default async function Dre({ searchParams }: { searchParams: SP }) {
     <>
       <div className="linha" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
         <SeletorMes caminho="/analises/dre" competencia={c} manter={{ base: sp.base }} />
-        <div className="abas" style={{ margin: 0 }}>
+        <div className="linha" style={{ alignItems: "center", gap: 6 }}><div className="alternar">
           <Link className={base === "caixa" ? "ativa" : ""} href={`/analises/dre?competencia=${c}`}>Caixa</Link>
-          <Link className={base === "competencia" ? "ativa" : ""} href={`/analises/dre?competencia=${c}&base=competencia`}>Competência</Link>
+          <Link className={base === "competencia" ? "ativa" : ""} href={`/analises/dre?competencia=${c}&base=competencia`}>Competência</Link></div>
           <Ajuda texto="Caixa: pelo dia em que o dinheiro entrou ou saiu (só o que foi pago). Competência: pelo mês de referência da fatura ou despesa, pago ou não." />
         </div>
       </div>
@@ -62,7 +62,7 @@ export default async function Dre({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table></div>
         <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>
-          A retirada vem das despesas lançadas na categoria Retirada/pró-labore (fica fora das despesas e conta uma vez só). Mês atual ainda em andamento.
+          A retirada vem das despesas lançadas na categoria Retirada/pró-labore (fica fora das despesas e conta uma vez só). {c >= mesAtual() ? "Mês em andamento: a comparação com a média só fecha no fim do mês." : ""}
         </p>
       </div>
     </>

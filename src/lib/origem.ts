@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Fetcher } from "./integracoes.ts";
 import { sistemaZapflow } from "./fechados.ts";
-import { valorMensal } from "./util.ts";
+import { valorMensal, plural } from "./util.ts";
 
 /**
  * Relatório de origem dos clientes: de qual canal vêm os leads que fecham e quanto de receita mensal cada canal trouxe.
@@ -115,6 +115,6 @@ export function leituras(r: ReturnType<typeof montarRelatorio>): string[] {
   if (r.total.leads && r.semOrigem / r.total.leads >= 0.3)
     out.push(`${Math.round((r.semOrigem / r.total.leads) * 100)}% dos leads estão sem origem registrada. Use os links rastreados do ZapFlow (Rastreamento) nos anúncios, no site e na bio para medir melhor.`);
   const semCadastro = r.total.fechados - r.total.cadastrados;
-  if (semCadastro > 0) out.push(`${semCadastro} lead(s) fechado(s) ainda sem assinatura aqui: a receita deles entra como estimativa (valor do negócio no ZapFlow) até serem cadastrados em “Fechados no ZapFlow”.`);
+  if (semCadastro > 0) out.push(`${plural(semCadastro, "lead fechado")} ainda sem assinatura aqui: a receita entra como estimativa (valor do negócio no ZapFlow) até o cadastro em “Fechados no ZapFlow”.`);
   return out;
 }

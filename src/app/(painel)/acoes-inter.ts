@@ -1,5 +1,6 @@
 "use server";
 
+import { plural } from "@/lib/util";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
@@ -146,7 +147,7 @@ export async function buscarPagamentosInter(f: FormData) {
   try {
     const r = await atualizarCobrancasInter(db, apiOuErro());
     msg = r.consultadas === 0 ? "Nenhuma cobrança em aberto no Inter para consultar."
-      : `Consultadas ${r.consultadas} cobrança(s) no Inter${r.recebidas ? ` · ${r.recebidas} paga(s): confira e dê a baixa` : " · nenhum pagamento novo"}.`;
+      : `Consultadas ${plural(r.consultadas, "cobrança")} no Inter${r.recebidas ? ` · ${plural(r.recebidas, "paga")}: confira e dê a baixa` : " · nenhum pagamento novo"}.`;
     registrarEvento(db, null, "entrada", "inter.consulta", "ok", msg);
   } catch (e) {
     msg = `Inter: ${(e as Error).message}`;

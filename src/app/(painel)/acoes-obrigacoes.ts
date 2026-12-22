@@ -1,14 +1,16 @@
 "use server";
 
+import { plural } from "@/lib/util";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { REGIMES } from "@/lib/analise";
 import {
-  definirObrigacoesDoCliente, gerarTarefasDoMes, mudarStatus, STATUS_TAREFA, sugeridosPara, type StatusTarefa,
+  definirObrigacoesDoCliente, gerarTarefasDoMes, mudarStatus, STATUS_TAREFA, sugeridosPara, tipos, type StatusTarefa,
 } from "@/lib/obrigacoes";
 import { incluirVencimento, removerVencimento, renovarVencimento, type TipoVencimento } from "@/lib/vencimentos";
+import { lerAjuste, usarPrazosOficiais } from "@/lib/prazos";
 import { auditar } from "@/lib/usuarios";
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -29,7 +31,7 @@ export async function gerarTarefas(f: FormData) {
   const mes = txt(f, "mes");
   if (!/^\d{4}-\d{2}$/.test(mes)) voltar("/obrigacoes", "Erro: mês inválido.");
   const n = gerarTarefasDoMes(getDb(), mes, u.id);
-  voltar(`/obrigacoes?mes=${mes}`, n ? `${n} tarefa(s) criada(s).` : "Nenhuma tarefa nova: as deste mês já existem ou nenhum cliente tem obrigações cadastradas.");
+  voltar(`/obrigacoes?mes=${mes}`, n ? `${plural(n, "tarefa criada")}.` : "Nenhuma tarefa nova: as deste mês já existem ou nenhum cliente tem obrigações cadastradas.");
 }
 
 export async function statusTarefa(f: FormData) {
@@ -86,7 +88,7 @@ function dadosTipo(f: FormData) {
     sigla: txt(f, "sigla").slice(0, 20) || "Obrigação",
     nome: txt(f, "nome").slice(0, 80) || txt(f, "sigla").slice(0, 80) || "Obrigação",
     periodicidade: per,
-    dia: lim(num(f, "dia_prazo"), 1, 31, 20),
+    dia: lim(num(f, "dia_prazo"), 1, 31, 20), ajuste: lerAjuste(txt(f, "ajuste")),
     mes: per === "anual" ? lim(num(f, "mes_prazo"), 1, 12, 5) : null,
     desl: per === "anual" ? 0 : lim(num(f, "deslocamento"), 0, 6, 1),
     regimes: f.getAll("regimes").map(String).filter((r) => /^[a-z]{2,3}$/.test(r)).join(","),
@@ -99,13 +101,21 @@ export async function salvarTipo(f: FormData) {
   const db = getDb();
   const id = num(f, "id");
   if (id) {
-    db.prepare(`UPDATE obrigacoes_tipos SET sigla = ?, nome = ?, periodicidade = ?, dia_prazo = ?, mes_prazo = ?, deslocamento = ?, regimes = ?, ativo = ? WHERE id = ?`)
-      .run(d.sigla, d.nome, d.periodicidade, d.dia, d.mes, d.desl, d.regimes, txt(f, "ativo") === "1" ? 1 : 0, id);
+    db.prepare(`UPDATE obrigacoes_tipos SET sigla = ?, nome = ?, periodicidade = ?, dia_prazo = ?, mes_prazo = ?, deslocamento = ?, regimes = ?, ajuste = ?, ativo = ? WHERE id = ?`)
+      .run(d.sigla, d.nome, d.periodicidade, d.dia, d.mes, d.desl, d.regimes, d.ajuste, txt(f, "ativo") === "1" ? 1 : 0, id);
   } else {
-    db.prepare(`INSERT INTO obrigacoes_tipos (sigla, nome, periodicidade, dia_prazo, mes_prazo, deslocamento, regimes, ordem) VALUES (?, ?, ?, ?, ?, ?, ?, 200)`)
-      .run(d.sigla, d.nome, d.periodicidade, d.dia, d.mes, d.desl, d.regimes);
+    db.prepare(`INSERT INTO obrigacoes_tipos (sigla, nome, periodicidade, dia_prazo, mes_prazo, deslocamento, regimes, ajuste, ordem) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 200)`)
+      .run(d.sigla, d.nome, d.periodicidade, d.dia, d.mes, d.desl, d.regimes, d.ajuste);
   }
   voltar("/obrigacoes?aba=tipos", id ? "Obrigação atualizada. Vale para as próximas tarefas geradas." : "Obrigação criada.");
+}
+
+/** Troca os prazos que diferem da agenda da Receita. Só no clique; tarefas já criadas não mudam. */
+export async function usarPrazosOficiaisAcao() {
+  await exigirPermissao("obrigacoes.editar");
+  const db = getDb();
+  const n = usarPrazosOficiais(db, tipos(db));
+  voltar("/obrigacoes?aba=tipos", n ? `${plural(n, "prazo atualizado")}. Vale para as próximas tarefas geradas.` : "Os prazos já estavam iguais.");
 }
 
 /* ---------------- Vencimentos ---------------- */
@@ -162,8 +172,8 @@ export async function guiasLoteAcao(f: FormData) {
   const db = getDb();
   if (txt(f, "acao") === "descartar") {
     const n = excluirGuias(db, ids);
-    auditar(db, "guias_descartadas", { usuarioId: u.id, email: u.email, detalhe: `${n} guia(s)` });
-    voltar(volta, `${n} guia(s) descartada(s).`);
+    auditar(db, "guias_descartadas", { usuarioId: u.id, email: u.email, detalhe: `${plural(n, "guia")}` });
+    voltar(volta, `${plural(n, "guia descartada")}.`);
   }
   const data = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(txt(f, k)) ? txt(f, k) : null);
   const itens = ids.map((id) => {
@@ -182,8 +192,8 @@ export async function guiasLoteAcao(f: FormData) {
     };
   });
   const r = confirmarGuias(db, itens, u.nome, hoje());
-  auditar(db, "guias_confirmadas", { usuarioId: u.id, email: u.email, detalhe: `${r.feitas} guia(s)` });
-  voltar(volta, `${r.feitas} guia(s) confirmada(s).${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
+  auditar(db, "guias_confirmadas", { usuarioId: u.id, email: u.email, detalhe: `${plural(r.feitas, "guia")}` });
+  voltar(volta, `${plural(r.feitas, "guia confirmada")}.${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
 }
 
 /** Apaga uma guia já confirmada (a obrigação não volta sozinha para "pendente"). */
@@ -271,15 +281,15 @@ export async function certidoesLoteAcao(f: FormData) {
   const db = getDb();
   if (txt(f, "acao") === "descartar") {
     const n = descartarCertidoes(db, ids);
-    auditar(db, "certidoes_descartadas", { usuarioId: u.id, email: u.email, detalhe: `${n} certidão(ões)` });
-    voltar(volta, `${n} certidão(ões) descartada(s).`);
+    auditar(db, "certidoes_descartadas", { usuarioId: u.id, email: u.email, detalhe: `${plural(n, "certidão")}` });
+    voltar(volta, `${plural(n, "certidão descartada")}.`);
   }
   const r = salvarCertidoes(db, ids.map((id) => ({
     id, cliente_id: num(f, `cliente_${id}`) || null, tipo: txt(f, `tipo_${id}`) || null,
     validade: /^\d{4}-\d{2}-\d{2}$/.test(txt(f, `validade_${id}`)) ? txt(f, `validade_${id}`) : null,
   })), u.nome);
-  auditar(db, "certidoes_salvas", { usuarioId: u.id, email: u.email, detalhe: `${r.feitas} certidão(ões), ${r.renovadas} renovação(ões)` });
-  voltar(volta, `${r.feitas} certidão(ões) salva(s) em Vencimentos${r.renovadas ? ` (${r.renovadas} como renovação)` : ""}.${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
+  auditar(db, "certidoes_salvas", { usuarioId: u.id, email: u.email, detalhe: `${plural(r.feitas, "certidão")}, ${plural(r.renovadas, "renovação")}` });
+  voltar(volta, `${plural(r.feitas, "certidão salva")} em Vencimentos${r.renovadas ? ` (${r.renovadas} como renovação)` : ""}.${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
 }
 
 /* ---------------- Fechamento ---------------- */

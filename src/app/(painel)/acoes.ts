@@ -11,7 +11,7 @@ import { getDb } from "@/lib/db";
 import { gerarFaturasDoMes, lancarDespesasDoMes, type Sistema } from "@/lib/financeiro";
 import { novoSegredo, registrarEvento, sincronizar } from "@/lib/integracoes";
 import { buscarERegistrar, canalDoSite } from "@/lib/links-publicos";
-import { hoje, paraCentavos } from "@/lib/util";
+import { hoje, paraCentavos, plural } from "@/lib/util";
 import { aplicarObrigacoesPadrao, definirHoras, definirRegime, REGIMES_VALIDOS } from "@/lib/cadastro";
 import { avisoCep, avisoDocumento, normalizarDocumento, soDigitos } from "@/lib/formatos";
 
@@ -52,7 +52,7 @@ export async function gerarFaturas(f: FormData) {
   await exigirPermissao("financeiro.editar");
   const comp = txt(f, "competencia")!;
   const n = gerarFaturasDoMes(getDb(), comp);
-  await ok(`/faturamento?competencia=${comp}`, `${n} fatura(s) gerada(s) para ${comp}.`);
+  await ok(`/faturamento?competencia=${comp}`, `${plural(n, "fatura gerada")} para ${comp}.`);
 }
 
 export async function novaFatura(f: FormData) {
@@ -79,7 +79,7 @@ export async function lancarDespesas(f: FormData) {
   await exigirPermissao("financeiro.editar");
   const comp = txt(f, "competencia")!;
   const n = lancarDespesasDoMes(getDb(), comp);
-  await ok(`/despesas?competencia=${comp}`, `${n} despesa(s) recorrente(s) lançada(s) em ${comp}.`);
+  await ok(`/despesas?competencia=${comp}`, `${plural(n, "despesa recorrente lançada")} em ${comp}.`);
 }
 
 export async function novaDespesa(f: FormData) {
@@ -178,7 +178,7 @@ export async function novoCliente(f: FormData) {
   } catch (err) { db.exec("ROLLBACK"); throw err; }
   // obrigações só quando a pessoa deixou marcado "aplicar as obrigações do regime"
   if (regime && txt(f, "aplicar_obrigacoes") === "1") obrig = aplicarObrigacoesPadrao(db, [id]).acrescentadas;
-  await ok(`/clientes?id=${id}`, `Cliente cadastrado.${obrig ? ` ${obrig} obrigação(ões) do regime marcadas.` : ""}`);
+  await ok(`/clientes?id=${id}`, `Cliente cadastrado.${obrig ? ` ${plural(obrig, "obrigação")} do regime marcadas.` : ""}`);
 }
 
 export async function novaAssinatura(f: FormData) {
@@ -218,13 +218,13 @@ export async function preencherDataContrato(f: FormData) {
   const up = getDb().prepare(`UPDATE assinaturas SET contrato_data = inicio WHERE id = ? AND contrato_data IS NULL`);
   let n = 0;
   for (const id of ids) n += Number(up.run(id).changes);
-  await ok("/clientes/contratos", `${n} contrato(s) com a data de início como data de assinatura. Ajuste na ficha se for diferente.`);
+  await ok("/clientes/contratos", `${plural(n, "contrato")} com a data de início como data de assinatura. Ajuste na ficha se for diferente.`);
 }
 
 export async function statusAssinatura(f: FormData) {
   await exigirPermissao("cadastros.editar");
   const status = escolha(f, "status", ["ativa", "suspensa", "cancelada"]);
-  getDb().prepare(`UPDATE assinaturas SET status = ?, fim = CASE WHEN ? = 'cancelada' THEN date('now') ELSE NULL END WHERE id = ?`)
+  getDb().prepare(`UPDATE assinaturas SET status = ?, fim = CASE WHEN ? = 'cancelada' THEN date('now','-3 hours') ELSE NULL END WHERE id = ?`)
     .run(status, status, int(f, "id"));
   await ok(`/clientes?id=${int(f, "cliente_id")}`);
 }
@@ -269,11 +269,11 @@ export async function sincronizarSistema(f: FormData) {
   try {
     const r = await sincronizar(db, s);
     msg = `Sincronizado: ${Object.entries(r.contagem).map(([k, v]) => `${v.ok} ${k}`).join(", ")}` +
-      (r.erros.length ? ` — ${r.erros.length} erro(s), veja o log.` : ".");
+      (r.erros.length ? ` — ${plural(r.erros.length, "erro")}, veja o log.` : ".");
     const canal = s.slug === "portal" ? canalDoSite(db) : null;
     if (canal) {
       const rr = await buscarERegistrar(db, canal, hoje()).catch((e) => ({ erro: (e as Error).message }));
-      msg += "erro" in rr ? ` Respostas dos links: ${rr.erro}` : rr.aplicadas ? ` ${rr.aplicadas} resposta(s) dos links (propostas, contratos, pesquisas).` : "";
+      msg += "erro" in rr ? ` Respostas dos links: ${rr.erro}` : rr.aplicadas ? ` ${plural(rr.aplicadas, "resposta")} dos links (propostas, contratos, pesquisas).` : "";
     }
   } catch (e) {
     msg = `Falha na sincronização: ${(e as Error).message}`;
@@ -404,7 +404,7 @@ export async function mostrarIgnorados() {
   await exigirPermissao("financeiro.editar");
   const { voltarIgnorados } = await import("@/lib/fechados");
   const n = voltarIgnorados(getDb());
-  await ok("/oportunidades/fechados", `${n} lead(s) voltaram para a lista.`);
+  await ok("/oportunidades/fechados", `${plural(n, "lead")} voltaram para a lista.`);
 }
 
 /* ---------------- Ficha do cliente ---------------- */
@@ -441,14 +441,14 @@ export async function clientesEmLote(f: FormData) {
     const r = regimeDoForm(f);
     if (!r) { await ok(voltar, "Erro: escolha o regime."); return; }
     const n = definirRegime(db, ids, r);
-    await ok(voltar, `Regime definido para ${n} cliente(s).`);
+    await ok(voltar, `Regime definido para ${plural(n, "cliente")}.`);
   } else if (acao === "obrigacoes") {
     const r = aplicarObrigacoesPadrao(db, ids);
-    await ok(voltar, `${r.acrescentadas} obrigação(ões) acrescentada(s), sem repetir as que já existiam.${r.semRegime ? ` ${r.semRegime} cliente(s) sem regime ficaram de fora: defina o regime primeiro.` : ""}`);
+    await ok(voltar, `${plural(r.acrescentadas, "obrigação acrescentada")}, sem repetir as que já existiam.${r.semRegime ? ` ${plural(r.semRegime, "cliente")} sem regime ${r.semRegime === 1 ? "ficou" : "ficaram"} de fora: defina o regime primeiro.` : ""}`);
   } else {
     const h = horasDoTexto(txt(f, "horas_mes"));
     if (h.erro || h.horas === null) { await ok(voltar, "Erro: informe as horas por mês."); return; }
     const n = definirHoras(db, ids, h.horas);
-    await ok(voltar, `Horas/mês definidas para ${n} cliente(s).`);
+    await ok(voltar, `Horas/mês definidas para ${plural(n, "cliente")}.`);
   }
 }

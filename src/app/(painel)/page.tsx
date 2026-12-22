@@ -1,5 +1,5 @@
 import { lerAnalise } from "@/lib/analise-crescimento";
-import { Funil, ListaAlertas, Saldo, tomNota } from "@/components/crescimento-analise";
+import { Funil, ListaAlertas, notaTela, Saldo } from "@/components/crescimento-analise";
 import Link from "next/link";
 import { listaReajustes } from "@/lib/reajuste";
 import { avaliarRisco } from "@/lib/risco";
@@ -14,7 +14,7 @@ import { sistemaZapflow } from "@/lib/fechados";
 import { onboardingsAbertos, oportunidades, TIPOS_OPORTUNIDADE } from "@/lib/vendas";
 import { diasAte } from "@/lib/vencimentos";
 import { lerConfig, todasConfig } from "@/lib/config";
-import { brl, dataBR, hoje, mesAtual, mesPorExtenso, nomeMes } from "@/lib/util";
+import { brl, dataBR, hoje, mesAtual, mesPorExtenso, nomeMes, plural } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
 import { situacaoSync } from "@/lib/situacao-sync";
 import { linkAbrir } from "@/lib/sso";
@@ -68,19 +68,18 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
           {ordem.map((g) => (
             <tbody key={g.nome} className="grupo-atencao">
               <tr className="grupo-cab">
-                <th colSpan={2}>{g.nome} <span className="muted">· {g.lista.length}</span></th>
+                <th>{g.nome} <span className="muted">· {g.lista.length}</span></th>
                 <th className="num">{g.total > 0 ? brl(g.total) : ""}</th>{comAcao && <th />}
               </tr>
               {g.lista.slice(0, POR_GRUPO).map((x) => (
                 <tr key={x.chave}>
-                  <td style={{ minWidth: 150 }}><Link href={x.href} style={{ color: "var(--text)" }}>{x.nome}</Link></td>
-                  <td className="muted">{x.motivo}</td>
+                  <td style={{ minWidth: 150 }}><Link href={x.href} style={{ color: "var(--text)" }}>{x.nome}</Link><div className="muted">{x.motivo}</div></td>
                   <td className={`num ${x.tom ?? ""}`} style={{ whiteSpace: "nowrap" }}>{x.valor}</td>
-                  {comAcao && <td className="num">{x.acao && <Link className="btn mini sec" href={x.href}>{x.acao}</Link>}</td>}
+                  {comAcao && <td className="col-acao">{x.acao && <Link className="btn mini sec" href={x.href}>{x.acao}</Link>}</td>}
                 </tr>
               ))}
               {g.lista.length > POR_GRUPO && (
-                <tr><td colSpan={comAcao ? 4 : 3} className="muted"><Link href={verTodos[g.nome] ?? g.lista[0]!.href}>+ {g.lista.length - POR_GRUPO} em {g.nome.toLowerCase()} →</Link></td></tr>
+                <tr><td colSpan={comAcao ? 3 : 2} className="muted"><Link href={verTodos[g.nome] ?? g.lista[0]!.href}>+ {g.lista.length - POR_GRUPO} em {g.nome.toLowerCase()} →</Link></td></tr>
               )}
             </tbody>
           ))}
@@ -150,15 +149,15 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   // agrupado por assunto e ordenado pelo impacto em R$ (o grupo de maior valor primeiro)
   const atencao: ItemAtencao[] = [
     ...atrasos.clientes.map((c) => ({ tipo: "operacional" as const, grupo: "Cobrança", chave: `a${c.cliente_id}`, href: `/clientes?id=${c.cliente_id}`, nome: c.nome,
-      motivo: `${c.dias} ${c.dias === 1 ? "dia" : "dias"} em atraso · ${c.faturas} fatura(s)`, valor: brl(c.valor), impacto: c.valor, tom: "neg" as const, urgencia: -c.dias, acao: "Cobrar" })),
+      motivo: `${c.dias} ${c.dias === 1 ? "dia" : "dias"} em atraso · ${plural(c.faturas, "fatura")}`, valor: brl(c.valor), impacto: c.valor, tom: "neg" as const, urgencia: -c.dias, acao: "Cobrar" })),
     ...contas.filter((c) => c.vencimento < d).map((c) => ({ tipo: "operacional" as const, grupo: "Contas vencidas", chave: `d${c.id}`, href: "/despesas", nome: String(c.descricao),
       motivo: `venceu em ${dataBR(c.vencimento)}`, valor: brl(c.valor_centavos), impacto: Number(c.valor_centavos), tom: "neg" as const,
       urgencia: diasAte(String(c.vencimento), d), acao: "Pagar" })),
     ...(nf.rejeitadas + nf.semResposta ? [{ tipo: "operacional" as const, grupo: "Notas fiscais", chave: "nfse-rej", href: "/faturamento#fila", nome: "Notas com problema",
-      motivo: `${nf.rejeitadas + nf.semResposta} rejeitada(s) ou sem resposta${nf.ambiente === "2" ? " · ambiente de testes" : ""}`,
+      motivo: `${plural(nf.rejeitadas + nf.semResposta, "rejeitada")} ou sem resposta${nf.ambiente === "2" ? " · ambiente de testes" : ""}`,
       valor: brl(nf.valorProblema), impacto: nf.valorProblema, tom: "neg" as const }] : []),
     ...(nf.pagasSemNota ? [{ tipo: "operacional" as const, grupo: "Notas fiscais", chave: "nfse-sem", href: "/faturamento?status=paga&nota=sem", nome: "Pagas sem nota",
-      motivo: `${nf.pagasSemNota} fatura(s) para emitir`, valor: brl(nf.valorSemNota), impacto: nf.valorSemNota, acao: "Emitir" }] : []),
+      motivo: `${plural(nf.pagasSemNota, "fatura")} para emitir`, valor: brl(nf.valorSemNota), impacto: nf.valorSemNota, acao: "Emitir" }] : []),
     ...itensMeuDia(db, d).map((x) => ({ ...x, tipo: "operacional" as const })),
     ...listaPropostas(db, d).filter((p) => p.status === "aceita" && (p.contrato_status !== "pendente" || Boolean(p.contrato_recebido_em))).map((p) => ({ tipo: "operacional" as const, grupo: "Propostas",
       chave: `prop${p.id}`, href: `/oportunidades/propostas?p=${p.id}`, nome: p.nome, motivo: p.etapa, valor: brl(p.valor_centavos), impacto: p.valor_centavos, urgencia: 1,
@@ -171,25 +170,25 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       return tipos.map((t) => {
         const l = op.filter((o) => o.tipo === t);
         return { tipo: "gestao" as const, grupo: "Oportunidades", chave: `op-${t}`, href: `/oportunidades/sugestoes?tipo=${t}`, nome: TIPOS_OPORTUNIDADE[t],
-          motivo: `${l.length} cliente(s)`, valor: l[0].valor_centavos ? `${brl(l.reduce((s, o) => s + (o.valor_centavos ?? 0), 0))}` : `${l.length}`, impacto: l.reduce((s, o) => s + (o.valor_centavos ?? 0), 0) };
+          motivo: `${plural(l.length, "cliente")}`, valor: l[0].valor_centavos ? `${brl(l.reduce((s, o) => s + (o.valor_centavos ?? 0), 0))}` : `${l.length}`, impacto: l.reduce((s, o) => s + (o.valor_centavos ?? 0), 0) };
       });
     })(),
     ...(() => {
       const ri = resumoInter(db);
       const ok = ri.confirmados.filter((x) => !x.divergente);
       return ri.confirmados.length ? [{ tipo: "operacional" as const, grupo: "Cobrança", chave: "inter-pagos", href: "/faturamento#inter",
-        nome: "Pagos no Banco Inter", motivo: `${ri.confirmados.length} pagamento(s) confirmado(s) pelo banco · dar baixa${ri.ambiente === "sandbox" ? " · sandbox" : ""}`,
+        nome: "Pagos no Banco Inter", motivo: `${plural(ri.confirmados.length, "pagamento confirmado")} pelo banco · dar baixa${ri.ambiente === "sandbox" ? " · sandbox" : ""}`,
         valor: brl(ok.reduce((t, x) => t + x.valor_centavos, 0)), impacto: ri.confirmados.reduce((t, x) => t + x.valor_centavos, 0) }] : [];
     })(),
     ...(() => {
       const ab = resumoInter(db).abertosSemFatura;
       return ab.length ? [{ tipo: "operacional" as const, grupo: "Cobrança", chave: "inter-abertos", href: "/faturamento#inter",
-        nome: "Boleto aberto no Inter", motivo: `${ab.length} fatura(s) já paga(s) ou cancelada(s) com boleto ainda valendo · cancelar no Inter`,
+        nome: "Boleto aberto no Inter", motivo: `${plural(ab.length, "boleto")} ainda valendo de fatura já paga ou cancelada · cancelar no Inter`,
         valor: brl(ab.reduce((t, x) => t + x.valor_centavos, 0)), impacto: ab.reduce((t, x) => t + x.valor_centavos, 0), tom: "neg" as const }] : [];
     })(),
     ...sistemas.filter((s) => s.status === "homologacao" && s.assinaturas > 0).map((s) => ({ tipo: "operacional" as const, grupo: "Sistemas",
       chave: `s${s.id}`, href: "/sistemas", nome: s.nome,
-      motivo: `está em Homologação, mas tem ${s.assinaturas} assinatura(s) ativa(s) · confira a situação`, valor: `${brl(s.mrr)}/mês`, impacto: s.mrr, tom: "neg" as const })),
+      motivo: `está em Homologação, mas tem ${plural(s.assinaturas, "assinatura ativa")} · confira a situação`, valor: `${brl(s.mrr)}/mês`, impacto: s.mrr, tom: "neg" as const })),
     ...(errosInteg ? [{ tipo: "operacional" as const, grupo: "Integrações", chave: "integ", href: "/integracoes", nome: "Eventos com erro",
       motivo: `${errosInteg} nas últimas 24h`, valor: "ver", impacto: 0, tom: "neg" as const }] : []),
     ...(proj.negativo || proj.abaixoReserva ? [{ tipo: "gestao" as const, grupo: "Caixa", chave: "caixa-reserva", href: "/analises/projecao",
@@ -228,13 +227,13 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
              ajuda="Receita recorrente das assinaturas ativas. O faturado é a soma das faturas da competência, sem as canceladas, estornadas e dispensadas." />
         <Kpi rot="A receber" val={brl(r.aReceber)} det={`recebido ${brl(r.recebido)}`}
              ajuda="Faturas pendentes da competência que ainda não venceram. Fatura sem informação de pagamento entra como pendente até você conferir." />
-        <Kpi rot="Em atraso" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined} det={`${r.faturasAtrasadas} fatura(s)`}
+        <Kpi rot="Em atraso" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined} det={`${plural(r.faturasAtrasadas, "fatura")}`}
              ajuda="Todas as faturas pendentes com vencimento passado, de qualquer mês." />
         <Kpi rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado >= 0 ? "pos" : "neg"} det={`despesas ${brl(r.despesasTotal)} · a pagar ${brl(r.despesasAPagar)}`}
              ajuda="Faturado menos despesas da competência. Despesa sem informação de pagamento conta como custo. O saldo projetado em 12 meses fica em Análises › Projeção." />
       </div>
 
-      <div className="grid duas" style={{ marginBottom: 16 }}>
+      <div className="grid duas painel-dia">
         <BlocoAtencao titulo="Meu dia" sub="O que fazer hoje, do mais urgente para o menos."
           vazio="Nada para hoje: sem atrasos, prazos, documentos, vencimentos, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
         <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair, preço e oportunidades."
@@ -243,21 +242,21 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="topo" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>Crescimento · {analiseCresc.periodo.toLowerCase()} <span className={`tag ${tomNota(analiseCresc.nota)}`}>nota {analiseCresc.nota.toLocaleString("pt-BR")}</span></h2>
+          <h2 style={{ margin: 0 }}>Crescimento · {analiseCresc.periodo.toLowerCase()} {notaTela(analiseCresc).val !== "—" && <span className={`tag ${notaTela(analiseCresc).tom}`}>nota {notaTela(analiseCresc).val}{notaTela(analiseCresc).det ? " (parcial)" : ""}</span>}</h2>
           <Link className="btn sec mini" href="/marketing/analise">Ver análise completa</Link>
         </div>
         <Saldo s={analiseCresc.saldo} />
-        <Funil etapas={analiseCresc.funil.filter((e) => e.valor !== null)} />
+        {analiseCresc.funil.filter((e) => e.valor !== null).length > 2 && <Funil etapas={analiseCresc.funil.filter((e) => e.valor !== null)} />}
         <ListaAlertas alertas={analiseCresc.alertas} max={3} />
       </div>
 
       {previa && !previa.nada && (() => {
         const mesCurto = mesPorExtenso(comp).split(" ")[0];
         const linhas = [
-          previa.faturas > 0 && { href: `/faturamento?competencia=${comp}`, txt: `${previa.faturas} fatura(s) a gerar${previa.notasNaFila ? ` · ${previa.notasNaFila} nota(s) vão para a fila` : ""}` },
-          previa.despesas > 0 && { href: `/despesas?competencia=${comp}`, txt: `${previa.despesas} despesa(s) recorrente(s) a lançar` },
-          previa.tarefas > 0 && { href: `/obrigacoes?mes=${comp}`, txt: `${previa.tarefas} tarefa(s) de obrigações a gerar` },
-          previa.documentos > 0 && { href: `/documentos?mes=${comp}`, txt: `lista de documentos de ${previa.clientesDocumentos} cliente(s)` },
+          previa.faturas > 0 && { href: `/faturamento?competencia=${comp}`, txt: `${plural(previa.faturas, "fatura")} a gerar${previa.notasNaFila ? ` · ${plural(previa.notasNaFila, "nota")} vão para a fila` : ""}` },
+          previa.despesas > 0 && { href: `/despesas?competencia=${comp}`, txt: `${plural(previa.despesas, "despesa recorrente")} a lançar` },
+          previa.tarefas > 0 && { href: `/obrigacoes?mes=${comp}`, txt: `${plural(previa.tarefas, "tarefa")} de obrigações a gerar` },
+          previa.documentos > 0 && { href: `/documentos?mes=${comp}`, txt: `lista de documentos de ${plural(previa.clientesDocumentos, "cliente")}` },
         ].filter(Boolean) as { href: string; txt: string }[];
         return (
           <form action={abrirMesAcao} className="card" style={{ marginBottom: 16 }}>
@@ -316,6 +315,29 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
           />
         </div>
         <div className="card">
+          <h2>Contas a pagar (próximos 15 dias)</h2>
+          {contas.length === 0 ? <p className="muted">Nada a pagar nos próximos dias.</p> : (
+            <div className="tabela"><table><tbody>
+              {contas.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.descricao}</td>
+                  <td>{c.vencimento < d ? <span className="neg">{dataBR(c.vencimento)}</span> : dataBR(c.vencimento)}</td>
+                  <td className="num">{brl(c.valor_centavos)}</td>
+                </tr>
+              ))}
+            </tbody></table></div>
+          )}
+        </div>
+      </div>
+
+      <details className="card mais-numeros">
+        <summary>Mais números do escritório <span className="muted">· ponto de equilíbrio, atrasos por idade, concentração, regimes e sistemas</span></summary>
+        <div className="grid duas">
+          <PainelEquilibrio e={equilibrio(db, comp)} />
+          <PainelAtrasos a={atrasos} />
+          <PainelConcentracao c={concentracao(db)} />
+          <PainelRegime r={carteiraPorRegime(db)} m={movimento(db, comp)} />
+        <div className="card">
           <h2>Sistemas</h2>
           <div className="tabela"><table>
             <thead><tr><th>Sistema</th><th>Situação</th><th className="num">Assinaturas</th><th className="num">Receita mensal</th></tr></thead>
@@ -332,38 +354,12 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             </tbody>
           </table></div>
           <p className="muted" style={{ marginTop: 12 }}>
-            Integrações nas últimas 24h: {integ.reduce((t, i) => t + i.q, 0)} evento(s)
+            Integrações nas últimas 24h: {plural(integ.reduce((t, i) => t + i.q, 0), "evento")}
             {errosInteg > 0 && <> · <Link href="/integracoes" className="neg">{errosInteg} com erro</Link></>}
           </p>
         </div>
-      </div>
-
-      <div className="grid duas" style={{ marginBottom: 16 }}>
-        <PainelEquilibrio e={equilibrio(db, comp)} />
-        <PainelAtrasos a={atrasos} />
-      </div>
-
-      <div className="grid duas" style={{ marginBottom: 16 }}>
-        <PainelConcentracao c={concentracao(db)} />
-        <PainelRegime r={carteiraPorRegime(db)} m={movimento(db, comp)} />
-      </div>
-
-      <div className="grid duas">
-        <div className="card">
-          <h2>Contas a pagar (próximos 15 dias)</h2>
-          {contas.length === 0 ? <p className="muted">Nada a pagar nos próximos dias.</p> : (
-            <div className="tabela"><table><tbody>
-              {contas.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.descricao}</td>
-                  <td>{c.vencimento < d ? <span className="neg">{dataBR(c.vencimento)}</span> : dataBR(c.vencimento)}</td>
-                  <td className="num">{brl(c.valor_centavos)}</td>
-                </tr>
-              ))}
-            </tbody></table></div>
-          )}
         </div>
-      </div>
+      </details>
     </>
   );
 }

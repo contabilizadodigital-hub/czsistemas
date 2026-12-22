@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { carteiraPorRegime, concentracao, equilibrio, inadimplenciaPorIdade, movimento } from "@/lib/analise";
-import { brl, dataBR } from "@/lib/util";
+import { brl, dataBR, plural } from "@/lib/util";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -52,14 +52,14 @@ export function PainelAtrasos({ a }: { a: ReturnType<typeof inadimplenciaPorIdad
               <div key={f.id} style={{ borderTop: `3px solid ${cores[i]}`, paddingTop: 6 }}>
                 <div className="muted" style={{ fontSize: 13 }}>{f.nome}</div>
                 <div className="num" style={{ textAlign: "left", fontWeight: 650 }}>{brl(f.valor)}</div>
-                <div className="muted" style={{ fontSize: 13 }}>{f.quantidade} fatura(s)</div>
+                <div className="muted" style={{ fontSize: 13 }}>{plural(f.quantidade, "fatura")}</div>
               </div>
             ))}
           </div>
           <div className="tabela"><table><tbody>
             {a.clientes.slice(0, 6).map((c) => (
               <tr key={c.cliente_id}>
-                <td><Link href={`/clientes?id=${c.cliente_id}`}>{c.nome}</Link><div className="muted">{c.faturas} fatura(s), desde {dataBR(c.maisAntigo)}</div></td>
+                <td><Link href={`/clientes?id=${c.cliente_id}`}>{c.nome}</Link><div className="muted">{plural(c.faturas, "fatura")}, desde {dataBR(c.maisAntigo)}</div></td>
                 <td className={c.dias > 30 ? "neg" : ""}>{c.dias} dias</td>
                 <td className="num neg">{brl(c.valor)}</td>
               </tr>

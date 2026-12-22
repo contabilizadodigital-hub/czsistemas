@@ -2,7 +2,7 @@ import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { listarContratos, resumoContratos } from "@/lib/contratos";
-import { brl, dataBR, hoje } from "@/lib/util";
+import { brl, dataBR, hoje, plural } from "@/lib/util";
 import { Ajuda, Aviso, Kpi } from "@/components/ui";
 import { BotaoConfirmar } from "@/components/acoes";
 import { preencherDataContrato } from "../../acoes";
@@ -10,7 +10,7 @@ import { preencherDataContrato } from "../../acoes";
 export const dynamic = "force-dynamic";
 
 const VER: [string, string][] = [["", "Pedem atenção"], ["ativos", "Ativos"], ["encerrados", "Encerrados"], ["todos", "Todos"]];
-const casa = (m: number) => (m < 12 ? `${m} ${m === 1 ? "mês" : "meses"}` : `${Math.floor(m / 12)} ano(s)${m % 12 ? ` e ${m % 12} m` : ""}`);
+const casa = (m: number) => (m < 12 ? `${m} ${m === 1 ? "mês" : "meses"}` : `${plural(Math.floor(m / 12), "ano")}${m % 12 ? ` e ${m % 12} m` : ""}`);
 
 export default async function Contratos({ searchParams }: { searchParams: Promise<{ ver?: string; msg?: string }> }) {
   await exigirLogin("financeiro.ver");
@@ -28,18 +28,18 @@ export default async function Contratos({ searchParams }: { searchParams: Promis
   return (
     <>
       <div className="grid kpis">
-        <Kpi rot="Receita contratada" val={`${brl(r.mrr)}/mês`} det={`${r.ativos} contrato(s) ativo(s) · ticket ${brl(r.ticketMedio)}`} ajuda="Soma dos contratos ativos, convertida para valor mensal (trimestral ÷ 3, anual ÷ 12)." />
+        <Kpi rot="Receita contratada" val={`${brl(r.mrr)}/mês`} det={`${plural(r.ativos, "contrato ativo")} · ticket ${brl(r.ticketMedio)}`} ajuda="Soma dos contratos ativos, convertida para valor mensal (trimestral ÷ 3, anual ÷ 12)." />
         <Kpi rot="Vencem ou renovam em 60 dias" val={String(r.vencendo)} tom={r.vencendo ? "neg" : undefined} det="hora de conversar e reajustar" />
         <Kpi rot="Tempo médio de casa" val={casa(r.tempoMedioMeses)} det={`já pagou em média ${brl(r.ltvMedio)}`} ajuda="Meses desde o início de cada contrato ativo. O valor pago é a soma das faturas pagas por cliente." />
         <Kpi rot="Sem data de contrato" val={String(r.semData)} tom={r.semData ? "neg" : undefined} det={r.semData ? "registre na ficha do cliente" : "tudo registrado"} />
       </div>
       <Aviso msg={sp.msg} />
       {r.semData > 0 && (
-        <form action={preencherDataContrato} className="card linha" style={{ justifyContent: "space-between" }}>
+        <form action={preencherDataContrato} className="card destaque barra">
           {todos.filter((l) => l.status === "ativa" && !l.contrato_data).map((l) => <input key={l.id} type="hidden" name="ids" value={l.id} />)}
-          <span>{r.semData} contrato(s) sem data de assinatura. Se foram assinados no início, use a data de início.</span>
-          <BotaoConfirmar rotulo="Usar a data de início" titulo="Usar a data de início" confirmar="Preencher" classe="mini sec" perigo={false}
-            texto={`Os ${r.semData} contrato(s) sem data recebem a data de início da assinatura como data de assinatura. Nada mais muda; dá para ajustar cada um na ficha.`} />
+          <span>{plural(r.semData, "contrato")} sem data de assinatura. Se foram assinados no início, use a data de início.</span>
+          <BotaoConfirmar rotulo="Usar a data de início" titulo="Usar a data de início" confirmar="Preencher" classe="sec" perigo={false}
+            texto={`${plural(r.semData, "contrato")} sem data ${r.semData === 1 ? "recebe" : "recebem"} a data de início da assinatura como data de assinatura. Nada mais muda; dá para ajustar cada um na ficha.`} />
         </form>
       )}
       <nav className="abas" aria-label="Filtro">

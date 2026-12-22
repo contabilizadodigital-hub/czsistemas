@@ -38,7 +38,7 @@ export function CampoMes({ name, defaultValue, rotulo, enviarAoMudar = false, an
       <input ref={oculto} type="hidden" name={name} defaultValue={`${ano}-${String(mes).padStart(2, "0")}`} />
     </span>
   );
-  return rotulo ? <label>{rotulo}{campos}</label> : campos;
+  return rotulo ? <label><span className="rotulo-mes">{rotulo}</span>{campos}</label> : campos;
 }
 
 /** Escolha de arquivo em português ("Escolher arquivo" / "Nenhum arquivo escolhido"), em qualquer navegador. */
@@ -137,10 +137,10 @@ export function BarraSalvar({ form, children }: { form: string; children?: React
     };
   }, []);
   return (
-    <div className={`barra-salvar${sujo ? " suja" : ""}`}>
-      <span className={sujo ? "" : "muted"} aria-live="polite">{sujo ? "Há alterações não salvas." : "Nenhuma alteração."}</span>
+    <div className="barra-salvar suja" hidden={!sujo}>
+      <span aria-live="polite">Há alterações não salvas.</span>
       {children}
-      <button type="submit" form={form}>Salvar alterações</button>
+      <button type="button" onClick={() => ([...sujos.current][0] ?? (document.getElementById(form) as HTMLFormElement | null))?.requestSubmit()}>Salvar alterações</button>
     </div>
   );
 }

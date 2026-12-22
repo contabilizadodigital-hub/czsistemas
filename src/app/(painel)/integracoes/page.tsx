@@ -1,3 +1,4 @@
+import { plural } from "@/lib/util";
 import Link from "next/link";
 import { infoCredenciaisInter, resumoInter } from "@/lib/inter/servico";
 import { BotaoConfirmar, MenuMais } from "@/components/acoes";
@@ -55,7 +56,6 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
       <div className="barra">
         <div><h1>Integrações</h1>
           <p className="sub" style={{ margin: 0 }}>Só as ligadas aparecem. <Ajuda texto="Testar conexão só consulta: não emite, não cobra e não envia nada. Nenhum segredo aparece na tela; o segredo do webhook sai só por arquivo baixado. A troca para Produção é sempre sua, em Configurações." /></p></div>
-        <Link className="btn sec" href="/configuracoes">Configurações</Link>
       </div>
       <Aviso msg={sp.msg} />
 
@@ -86,7 +86,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
               {cert ? `Certificado A1 válido até ${new Date(cert.validoAte).toLocaleDateString("pt-BR")}` : "Sem certificado A1"}
               {faltaNfse.length > 0 && ` · falta: ${faltaNfse.join(", ")}`}
             </p>
-            {notas.rejeitadas + notas.semResposta > 0 && <p style={{ margin: "0 0 8px" }}><Link className="tag bad" href="/nfse">{notas.rejeitadas + notas.semResposta} nota(s) com problema</Link></p>}
+            {notas.rejeitadas + notas.semResposta > 0 && <p style={{ margin: "0 0 8px" }}><Link className="tag bad" href="/nfse">{plural(notas.rejeitadas + notas.semResposta, "nota")} com problema</Link></p>}
             <div className="acoes">
               <form action={testarConexaoNfse}><input type="hidden" name="voltar" value="integracoes" /><button type="submit" className="sec">Testar conexão</button></form>
               <MenuMais>
@@ -103,7 +103,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
             <div className="integ-topo"><h2>Banco Inter</h2>{amb(ri.ambiente === "producao", "Sandbox")}</div>
             <p className="muted">{cred?.validoAte ? `Certificado válido até ${cred.validoAte.split("-").reverse().join("/")}` : "Boleto com Pix"}
               {ri.ambiente !== "producao" && " · nenhuma cobrança real"}</p>
-            {ri.confirmados.length > 0 && <p style={{ margin: "0 0 8px" }}><Link className="tag warn" href="/faturamento#inter">{ri.confirmados.length} pagamento(s) para dar baixa</Link></p>}
+            {ri.confirmados.length > 0 && <p style={{ margin: "0 0 8px" }}><Link className="tag warn" href="/faturamento#inter">{plural(ri.confirmados.length, "pagamento")} para dar baixa</Link></p>}
             <div className="acoes">
               <form action={testarConexaoInter}><input type="hidden" name="voltar" value="integracoes" /><button type="submit" className="sec">Testar conexão</button></form>
               <MenuMais><Link href="/configuracoes#inter">Configurações do Inter</Link><Link href="/inter">Boletos no Inter</Link></MenuMais>
@@ -122,7 +122,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
 
       {disponiveis.length > 0 && (
         <details className="card" id="conectar" open={!siteConectado && !zapConectado} style={{ marginBottom: 16, scrollMarginTop: 70 }}>
-          <summary><strong>Ligar outra integração</strong> <span className="muted">· {disponiveis.length} disponível(is): {disponiveis.join(", ")}</span></summary>
+          <summary><strong>Ligar outra integração</strong> <span className="muted">· {disponiveis.join(", ")}</span></summary>
           <div className="grid" style={{ gap: 14, marginTop: 12 }}>
             {!siteConectado && (
               <div>
@@ -226,7 +226,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
             {log.length === 0 && <tr><td colSpan={6} className="muted">Nenhum evento ainda.</td></tr>}
             {log.map((e) => (
               <tr key={e.id}>
-                <td>{new Date(e.criado_em + "Z").toLocaleString("pt-BR")}</td>
+                <td>{new Date(e.criado_em + "Z").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</td>
                 <td>{e.sistema?.split(" (")[0] ?? (String(e.tipo).startsWith("nfse.") ? "NFS-e" : "—")}</td>
                 <td>{e.direcao}</td>
                 <td><code>{e.tipo}</code></td>

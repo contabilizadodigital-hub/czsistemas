@@ -1,16 +1,17 @@
 import Link from "next/link";
-import { BotaoConfirmar } from "@/components/acoes";
+import { BotaoConfirmar, BotaoJanela } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { naAreaOuGeral } from "@/lib/financeiro";
 import {
-  atrasadasAntesDe, competenciaComPrazoEm, nomeCompetencia, REGIMES_OBRIG, STATUS_TAREFA, tarefasDoMes, tipos,
+  atrasadasAntesDe, competenciaComPrazoEm, nomeCompetencia, prazoDe, REGIMES_OBRIG, STATUS_TAREFA, tarefasDoMes, tipos,
   type StatusTarefa, type Tarefa,
 } from "@/lib/obrigacoes";
+import { AJUSTES, lerAjuste, prazosDiferentes } from "@/lib/prazos";
 import { pode, temEquipe } from "@/lib/usuarios";
-import { dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
-import { Aviso, Kpi, SeletorMes } from "@/components/ui";
-import { excluirTarefa, gerarTarefas, salvarObrigacoesCliente, salvarTarefa, salvarTipo, statusTarefa } from "../acoes-obrigacoes";
+import { dataBR, hoje, mesAtual, nomeMes, somarMeses, plural } from "@/lib/util";
+import { Ajuda, Aviso, Kpi, SeletorMes } from "@/components/ui";
+import { excluirTarefa, gerarTarefas, salvarObrigacoesCliente, salvarTarefa, salvarTipo, statusTarefa, usarPrazosOficiaisAcao } from "../acoes-obrigacoes";
 import { AbaVencimentos } from "./vencimentos";
 import { AbaGuias } from "./guias";
 import { AbaGoverno } from "./governo";
@@ -18,7 +19,9 @@ import { AbaFechamento } from "./fechamento";
 
 type SP = Promise<{ mes?: string; aba?: string; t?: string; resp?: string; ver?: string; tipo?: string; g?: string; nova?: string; caixas?: string; msg?: string }>;
 
-const ABAS: [string, string][] = [["", "Quadro"], ["lista", "Lista"], ["fechamento", "Fechamento"], ["guias", "Guias"], ["governo", "Governo"], ["clientes", "Obrigações por cliente"], ["tipos", "Tipos e prazos"], ["vencimentos", "Vencimentos"]];
+// abas principais; dentro de Tarefas (Quadro/Lista) e Cadastro (Por cliente/Prazos) há uma escolha pequena
+const ABAS: [string, string][] = [["", "Tarefas"], ["fechamento", "Fechamento"], ["guias", "Guias"], ["governo", "Caixas do governo"], ["vencimentos", "Vencimentos"], ["clientes", "Cadastro"]];
+const MAE: Record<string, string> = { lista: "", tipos: "clientes" };
 const CLASSE: Record<StatusTarefa, string> = { pendente: "warn", andamento: "info", concluida: "ok", dispensada: "" };
 
 function Situacao({ t }: { t: Tarefa }) {
@@ -68,38 +71,25 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
       <div className="barra">
         <div>
           <h1>Obrigações</h1>
-          <p className="sub" style={{ margin: 0 }}>{aba === "vencimentos" ? "Certificados, procurações, alvarás, certidões e contratos por data." : aba === "guias" ? "Guias em PDF: a Central lê, você confere e manda." : aba === "governo" ? "Caixas postais do e-CAC, DTE e prefeitura: você confere no portal e registra aqui." : aba === "fechamento" ? `Fechamento da competência ${nomeMes(somarMeses(mes, -1))}: onde cada cliente está.` : `Obrigações com prazo em ${nomeMes(mes)}.`}</p>
+          <p className="sub" style={{ margin: 0 }}>{aba === "vencimentos" ? "Certificados, procurações, alvarás, certidões e contratos por data." : aba === "guias" ? "Guias em PDF: a Central lê, você confere e manda." : aba === "governo" ? "Caixas postais do e-CAC, DTE e prefeitura: você confere no portal e registra aqui." : aba === "fechamento" ? `Fechamento da competência ${nomeMes(somarMeses(mes, -1))}: onde cada cliente está.` : aba === "clientes" ? "O que cada cliente tem que entregar." : aba === "tipos" ? "Quando cada obrigação vence." : `O que vence em ${nomeMes(mes)}.`}</p>
         </div>
-        {aba !== "vencimentos" && aba !== "governo" && <SeletorMes caminho="/obrigacoes" competencia={mes} nome="mes" rotulo="Mês do prazo" manter={{ aba, resp: resp ? String(resp) : undefined, ver: ver !== "abertas" ? ver : undefined }} />}
+        {aba !== "vencimentos" && aba !== "governo" && aba !== "clientes" && <SeletorMes caminho="/obrigacoes" competencia={mes} nome="mes" rotulo="Mês do prazo" manter={{ aba, resp: resp ? String(resp) : undefined, ver: ver !== "abertas" ? ver : undefined }} />}
       </div>
       <Aviso msg={sp.msg} />
 
-      {aba !== "vencimentos" && aba !== "guias" && aba !== "governo" && aba !== "fechamento" && <div className="grid kpis">
-        <Kpi rot="Tarefas no mês" val={String(todas.length)} det={`${concluidas} feita(s) ou dispensada(s)`} />
+      <div className="abas">
+        {ABAS.map(([k, r]) => <Link key={k} className={(MAE[aba] ?? aba) === k ? "ativa" : ""} href={k === "vencimentos" ? "/obrigacoes?aba=vencimentos" : k ? `/obrigacoes?mes=${mes}&aba=${k}` : `/obrigacoes?mes=${mes}`}>{r}</Link>)}
+      </div>
+
+      {(aba === "" || aba === "lista") && <div className="grid kpis">
+        <Kpi rot="Tarefas no mês" val={String(todas.length)} det={`${concluidas} de ${todas.length} resolvidas`} />
         <Kpi rot="Em aberto" val={String(todas.length - concluidas)} det={todas.length ? `${Math.round((concluidas / todas.length) * 100)}% concluído` : "—"} />
         <Kpi rot="Atrasadas" val={String(todas.filter((t) => t.atrasada).length)} tom={todas.some((t) => t.atrasada) ? "neg" : undefined} det="prazo passou e não foi concluída" />
         <Kpi rot="Vencem em 7 dias" val={String(todas.filter((t) => !t.atrasada && (t.status === "pendente" || t.status === "andamento") && t.prazo <= semana).length)} />
         {esquecidas > 0 && <Kpi rot="Abertas de meses anteriores" val={String(esquecidas)} tom="neg" det="volte aos meses anteriores para ver" />}
       </div>}
 
-      <div className="abas">
-        {ABAS.map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={k === "vencimentos" ? "/obrigacoes?aba=vencimentos" : k ? `/obrigacoes?mes=${mes}&aba=${k}` : `/obrigacoes?mes=${mes}`}>{r}</Link>)}
-      </div>
-
       {(aba === "" || aba === "lista") && (<>
-        {editar && (
-          <div className="card" style={{ marginBottom: 16 }}>
-            <form action={gerarTarefas} className="linha">
-              <input type="hidden" name="mes" value={mes} />
-              <span className="muted" style={{ flex: 1 }}>
-                Cria as tarefas com prazo em {nomeMes(mes)} para cada cliente, conforme a aba “Obrigações por cliente”. Pode clicar de novo sem duplicar;
-                não altera as tarefas que já existem.
-              </span>
-              <button type="submit">Gerar tarefas de {nomeMes(mes)}</button>
-            </form>
-          </div>
-        )}
-
         {sel && <PainelTarefa t={sel} editar={editar} equipe={equipe} usuarios={usuarios} voltar={aqui} fechar={qs({ t: undefined })} />}
 
         <div className="card" style={{ marginBottom: 16 }}>
@@ -108,20 +98,30 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
               {[["", "Todos"], ["eu", "Minhas"], ["ninguem", "Sem responsável"], ...usuarios.filter((x) => x.id !== u.id).map((x) => [String(x.id), x.nome.split(" ")[0]])].map(([k, r]) => (
                 <Link key={k} className={resp === k ? "ativa" : ""} href={qs({ resp: k || undefined, t: undefined })}>{r}</Link>
               ))}
-            </div> : <span />}
+            </div> : null}
             <div className="abas" style={{ margin: 0 }}>
               {[["abertas", "Em aberto"], ["atrasadas", "Atrasadas"], ["concluida", "Concluídas"], ["todas", "Todas"]].map(([k, r]) => (
                 <Link key={k} className={ver === k ? "ativa" : ""} href={qs({ ver: k === "abertas" ? undefined : k, t: undefined })}>{r}</Link>
               ))}
             </div>
+            <div className="acoes">
+              <div className="alternar">{[["", "Quadro"], ["lista", "Lista"]].map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={qs({ aba: k || undefined, t: undefined })}>{r}</Link>)}</div>
+              {editar && <form action={gerarTarefas}>
+                <input type="hidden" name="mes" value={mes} />
+                <button type="submit" className={todas.length ? "sec" : ""} title="Cria as tarefas do mês conforme o Cadastro. Pode repetir: não duplica nem muda as que já existem.">Gerar tarefas de {nomeMes(mes)}</button>
+              </form>}
+            </div>
           </div>
           {todas.length === 0
-            ? <p className="muted">Nenhuma tarefa com prazo em {nomeMes(mes)}. {editar ? "Cadastre as obrigações dos clientes na aba “Obrigações por cliente” e clique em “Gerar tarefas”." : ""}</p>
+            ? <p className="muted">Nenhuma tarefa com prazo em {nomeMes(mes)}. {editar ? "Marque as obrigações de cada cliente em Cadastro e clique em “Gerar tarefas”." : ""}</p>
             : aba === "" ? <Quadro equipe={equipe} tarefas={filtradas} link={(id) => qs({ t: String(id) })} selecionada={sel?.id} />
               : <Lista equipe={equipe} tarefas={filtradas} editar={editar} link={(id) => qs({ t: String(id) })} voltar={aqui} />}
         </div>
       </>)}
 
+      {(aba === "clientes" || aba === "tipos") && <div className="alternar" style={{ marginBottom: 12 }}>
+        {[["clientes", "Por cliente"], ["tipos", "Prazos"]].map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={`/obrigacoes?mes=${mes}&aba=${k}`}>{r}</Link>)}
+      </div>}
       {aba === "clientes" && <AbaClientes editar={editar} />}
       {aba === "tipos" && <AbaTipos editar={editar} mes={mes} />}
       {aba === "governo" && <AbaGoverno editar={editar} ver={sp.ver} nova={sp.nova === "1"} todasCaixas={sp.caixas === "todas"} />}
@@ -251,98 +251,127 @@ function AbaClientes({ editar }: { editar: boolean }) {
   const clientes = db.prepare(`SELECT id, nome, documento, regime FROM clientes WHERE ativo = 1 AND ${naAreaOuGeral("escritorio", "sistema_origem_id")} ORDER BY nome`)
     .all() as { id: number; nome: string; documento: string | null; regime: string | null }[];
   const tem = new Set((db.prepare(`SELECT cliente_id || ':' || tipo_id AS k FROM obrigacoes_cliente`).all() as { k: string }[]).map((r) => r.k));
+  // quem ainda não tem nada marcado vem primeiro
+  const linhas = clientes.map((c) => ({ ...c, marcadas: ts.filter((t) => tem.has(`${c.id}:${t.id}`)) })).sort((a, b) => Number(a.marcadas.length > 0) - Number(b.marcadas.length > 0));
   return (
     <div className="card">
-      <p className="muted" style={{ marginTop: 0 }}>
-        Marque o regime e as obrigações de cada cliente e clique em Salvar. “Marcar as do regime” marca as obrigações comuns daquele regime
-        (veja a aba Tipos e prazos); depois é só desmarcar o que não se aplica. As mudanças valem para as próximas tarefas geradas.
-      </p>
       <div className="tabela"><table>
-        <thead><tr><th>Cliente</th><th>Regime</th>{ts.map((t) => <th key={t.id} title={t.nome} style={{ textAlign: "center" }}>{t.sigla}</th>)}</tr></thead>
+        <thead><tr><th>Cliente</th><th>Regime</th><th>Obrigações</th><th></th></tr></thead>
         <tbody>
-          {clientes.length === 0 && <tr><td colSpan={ts.length + 2} className="muted">Nenhum cliente ativo.</td></tr>}
-          {clientes.map((c) => {
-            const fid = `oc${c.id}`;
-            return (
-              <tr key={c.id} id={`c${c.id}`}>
-                <td style={{ minWidth: 190 }}>
-                  {c.nome}
-                  {editar && (
-                    <form id={fid} action={salvarObrigacoesCliente} className="acoes" style={{ marginTop: 6 }}>
-                      <input type="hidden" name="cliente_id" value={c.id} />
-                      <button className="mini" type="submit" name="acao" value="salvar">Salvar</button>
-                      <button className="mini sec" type="submit" name="acao" value="sugerir" title="Substitui as marcações pelas obrigações comuns do regime escolhido">Marcar as do regime</button>
-                    </form>
-                  )}
-                </td>
-                <td>
-                  <select name="regime" form={fid} defaultValue={c.regime ?? ""} disabled={!editar} aria-label="Regime">
-                    <option value="">—</option>{Object.entries(REGIMES_OBRIG).map(([k, r]) => <option key={k} value={k}>{r}</option>)}
-                  </select>
-                </td>
-                {ts.map((t) => (
-                  <td key={t.id} style={{ textAlign: "center" }}>
-                    <input type="checkbox" name="tipo" value={t.id} form={fid} defaultChecked={tem.has(`${c.id}:${t.id}`)} disabled={!editar} aria-label={`${t.sigla} para ${c.nome}`} />
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
+          {linhas.length === 0 && <tr><td colSpan={4} className="muted">Nenhum cliente ativo.</td></tr>}
+          {linhas.map((c) => (
+            <tr key={c.id} id={`c${c.id}`}>
+              <td>{c.nome}</td>
+              <td>{c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : <span className="tag warn">falta</span>}</td>
+              <td>{c.marcadas.length ? <span className="etiquetas">{c.marcadas.map((t) => <span key={t.id} className="etiqueta" title={t.nome}>{t.sigla}</span>)}</span> : <span className="muted">nenhuma marcada</span>}</td>
+              <td className="col-acao">{editar && (
+                <BotaoJanela rotulo={c.marcadas.length ? "Editar" : "Definir"} classe={c.marcadas.length ? "mini sec" : "mini"} titulo={c.nome}>
+                  <form action={salvarObrigacoesCliente}>
+                    <input type="hidden" name="cliente_id" value={c.id} />
+                    <label className="campo">Regime<select name="regime" defaultValue={c.regime ?? ""}>
+                      <option value="">—</option>{Object.entries(REGIMES_OBRIG).map(([k, r]) => <option key={k} value={k}>{r}</option>)}
+                    </select></label>
+                    <div className="marcas">{ts.map((t) => (
+                      <label key={t.id} className="check"><input type="checkbox" name="tipo" value={t.id} defaultChecked={tem.has(`${c.id}:${t.id}`)} /> <span><b>{t.sigla}</b> <span className="muted">{t.nome}</span></span></label>
+                    ))}</div>
+                    <div className="acoes janela-pe">
+                      <button className="sec" type="submit" name="acao" value="sugerir" title="Troca as marcações pelas obrigações comuns do regime escolhido">Marcar as do regime</button>
+                      <button type="submit" name="acao" value="salvar">Salvar</button>
+                    </div>
+                  </form>
+                </BotaoJanela>)}</td>
+            </tr>
+          ))}
         </tbody>
       </table></div>
     </div>
   );
 }
 
+type Tipo = ReturnType<typeof tipos>[number];
+const MES_CURTO = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/** "dia 20 do mês seguinte", "10º dia útil do 2º mês seguinte", "30/jun do ano seguinte" */
+function prazoPorExtenso(t: Pick<Tipo, "periodicidade" | "dia_prazo" | "mes_prazo" | "deslocamento" | "ajuste">): string {
+  const dia = lerAjuste(t.ajuste) === "dia_util" ? `${t.dia_prazo}º dia útil` : `dia ${t.dia_prazo}`;
+  if (t.periodicidade === "anual") return `${dia} de ${MES_CURTO[(t.mes_prazo ?? 12) - 1]}, ano seguinte`;
+  const quando = t.deslocamento === 0 ? "do próprio mês" : t.deslocamento === 1 ? "do mês seguinte" : `do ${t.deslocamento}º mês seguinte`;
+  return `${dia} ${quando}${t.periodicidade === "trimestral" ? " ao trimestre" : ""}`;
+}
+
 function AbaTipos({ editar, mes }: { editar: boolean; mes: string }) {
   const ts = tipos(getDb());
-  const linha = (t: Partial<(typeof ts)[number]>, chave: string) => {
-    const fid = `tp${chave}`;
-    const dis = !editar;
-    const comp = t.id ? competenciaComPrazoEm(t as (typeof ts)[number], mes) : null;
-    return (
-      <tr key={chave}>
-        <td>
-          <input name="sigla" form={fid} defaultValue={t.sigla ?? ""} placeholder="Sigla" size={9} disabled={dis} required />
-          {editar && (
-            <form id={fid} action={salvarTipo} style={{ marginTop: 6 }}>
-              {t.id && <input type="hidden" name="id" value={t.id} />}
-              <button className={t.id ? "mini sec" : "mini"} type="submit">{t.id ? "Salvar" : "Adicionar"}</button>
-            </form>
-          )}
-        </td>
-        <td><input name="nome" form={fid} defaultValue={t.nome ?? ""} placeholder="Nome" size={20} disabled={dis} /></td>
-        <td><select name="periodicidade" form={fid} defaultValue={t.periodicidade ?? "mensal"} disabled={dis}>
+  const diferentes = prazosDiferentes(ts);
+  const formulario = (t: Partial<Tipo>) => (
+    <form action={salvarTipo}>
+      {t.id && <input type="hidden" name="id" value={t.id} />}
+      <div className="linha campos">
+        <label>Sigla<input name="sigla" defaultValue={t.sigla ?? ""} size={12} required /></label>
+        <label style={{ flex: 1 }}>Nome<input name="nome" defaultValue={t.nome ?? ""} /></label>
+      </div>
+      <div className="linha campos">
+        <label>Periodicidade<select name="periodicidade" defaultValue={t.periodicidade ?? "mensal"}>
           <option value="mensal">Mensal</option><option value="trimestral">Trimestral</option><option value="anual">Anual</option>
-        </select></td>
-        <td><input name="dia_prazo" type="number" min={1} max={31} form={fid} defaultValue={t.dia_prazo ?? 20} style={{ width: 58 }} disabled={dis} /></td>
-        <td><input name="deslocamento" type="number" min={0} max={6} form={fid} defaultValue={t.deslocamento ?? 1} style={{ width: 52 }} disabled={dis} title="Mensal/trimestral: quantos meses depois da competência" /></td>
-        <td><input name="mes_prazo" type="number" min={1} max={12} form={fid} defaultValue={t.mes_prazo ?? ""} placeholder="—" style={{ width: 52 }} disabled={dis} title="Só anual: mês do prazo (do ano seguinte)" /></td>
-        <td style={{ whiteSpace: "nowrap" }}>{Object.entries(REGIMES_OBRIG).map(([k, r]) => (
-          <label key={k} style={{ marginRight: 6, fontSize: 13 }} title={r}>
-            <input type="checkbox" name="regimes" value={k} form={fid} defaultChecked={(t.regimes ?? "").split(",").includes(k)} disabled={dis} /> {k.toUpperCase()}
-          </label>
-        ))}</td>
-        <td>{t.id ? <label style={{ fontSize: 13 }}><input type="checkbox" name="ativo" value="1" form={fid} defaultChecked={t.ativo === 1} disabled={dis} /> ativa</label> : null}</td>
-        <td className="muted">{t.id ? (comp ? nomeCompetencia(comp) : "não vence") : ""}</td>
-      </tr>
-    );
-  };
+        </select></label>
+        <label>Dia<input name="dia_prazo" type="number" min={1} max={31} defaultValue={t.dia_prazo ?? 20} style={{ width: 80 }} /></label>
+        <label>Meses depois<input name="deslocamento" type="number" min={0} max={6} defaultValue={t.deslocamento ?? 1} style={{ width: 80 }} title="Mensal e trimestral: quantos meses depois da competência" /></label>
+        <label>Mês (só anual)<input name="mes_prazo" type="number" min={1} max={12} defaultValue={t.mes_prazo ?? ""} placeholder="—" style={{ width: 80 }} /></label>
+      </div>
+      <label className="campo">Se cair em dia não útil<select name="ajuste" defaultValue={lerAjuste(t.ajuste)}>
+        <option value="nenhum">Mantém a data</option><option value="anterior">Antecipa para o dia útil anterior</option>
+        <option value="posterior">Vai para o próximo dia útil</option><option value="dia_util">O “Dia” acima conta em dias úteis (ex.: 10º)</option>
+      </select></label>
+      <fieldset className="marcas"><legend>Regimes em que é comum</legend>{Object.entries(REGIMES_OBRIG).map(([k, r]) => (
+        <label key={k} className="check"><input type="checkbox" name="regimes" value={k} defaultChecked={(t.regimes ?? "").split(",").includes(k)} /> {r}</label>
+      ))}</fieldset>
+      <div className="acoes janela-pe">
+        {t.id ? <label className="check"><input type="checkbox" name="ativo" value="1" defaultChecked={t.ativo === 1} /> Em uso</label> : null}
+        <button type="submit">{t.id ? "Salvar" : "Adicionar"}</button>
+      </div>
+    </form>
+  );
   return (
-    <div className="card">
-      <p className="muted" style={{ marginTop: 0 }}>
-        Os prazos que vêm prontos são uma referência comum: <strong>confira com a legislação e ajuste ao seu escritório</strong>.
-        Não consideram feriados nem antecipação por dia não útil (ajuste o prazo direto na tarefa quando precisar).
-        <br />Mensal e trimestral: o prazo cai no <em>dia</em> do mês, <em>N meses</em> depois da competência (trimestral conta a partir do fim do trimestre).
-        Anual: o prazo cai no <em>dia/mês</em> do ano seguinte ao ano-base. Os regimes marcados são os sugeridos em “Marcar as do regime”.
-      </p>
-      <div className="tabela"><table>
-        <thead><tr><th>Sigla</th><th>Nome</th><th>Periodicidade</th><th>Dia</th><th>Meses depois</th><th>Mês (anual)</th><th>Regimes</th><th></th><th>Vence em {nomeMes(mes)}</th></tr></thead>
-        <tbody>
-          {ts.map((t) => linha(t, String(t.id)))}
-          {editar && linha({}, "novo")}
-        </tbody>
-      </table></div>
-    </div>
+    <>
+      {editar && diferentes.length > 0 && (
+        <div className="card destaque" style={{ marginBottom: 16 }}>
+          <div className="barra" style={{ marginBottom: 8 }}>
+            <h2 style={{ margin: 0 }}>{plural(diferentes.length, "prazo")} diferente{diferentes.length > 1 ? "s" : ""} da agenda da Receita <Ajuda texto="Comparado com a Agenda Tributária 2026 da Receita Federal e, no FGTS, com a regra do FGTS Digital. Confira antes de usar. Tarefas já criadas não mudam." /></h2>
+            <form action={usarPrazosOficiaisAcao}>
+              <BotaoConfirmar rotulo="Usar estes prazos" classe="" perigo={false} titulo="Usar os prazos da Receita" confirmar="Usar estes prazos"
+                texto={<><p style={{ marginTop: 0 }}>Muda o cadastro destas obrigações:</p><ul>{diferentes.map(({ t, regra }) => <li key={t.id}><b>{t.sigla}</b>: {regra.regra}</li>)}</ul>
+                  <p className="muted" style={{ marginBottom: 0 }}>Vale para as próximas tarefas geradas. As que já existem não mudam.</p></>} />
+            </form>
+          </div>
+          <div className="tabela"><table>
+            <thead><tr><th>Obrigação</th><th>No seu cadastro</th><th>Na agenda oficial</th></tr></thead>
+            <tbody>{diferentes.map(({ t, regra }) => <tr key={t.id}><td>{t.sigla}</td><td>{prazoPorExtenso(t)}{lerAjuste(t.ajuste) === "nenhum" ? ", sem olhar dia útil" : ""}</td><td>{regra.regra}</td></tr>)}</tbody>
+          </table></div>
+        </div>
+      )}
+      <div className="card">
+        <div className="barra" style={{ marginBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>Obrigações e prazos</h2>
+          {editar && <BotaoJanela rotulo="+ Nova obrigação" titulo="Nova obrigação" classe="sec">{formulario({})}</BotaoJanela>}
+        </div>
+        <div className="tabela"><table>
+          <thead><tr><th>Obrigação</th><th>Prazo</th><th>Dia não útil</th><th>Regimes</th><th>Vence em {nomeMes(mes)}</th><th></th></tr></thead>
+          <tbody>
+            {ts.map((t) => {
+              const comp = competenciaComPrazoEm(t, mes);
+              return (
+                <tr key={t.id} className={t.ativo ? "" : "apagada"}>
+                  <td>{t.sigla}{!t.ativo && <> <span className="tag inativo">fora de uso</span></>}<div className="muted">{t.nome}</div></td>
+                  <td>{prazoPorExtenso(t)}</td>
+                  <td>{AJUSTES[lerAjuste(t.ajuste)]}</td>
+                  <td><span className="etiquetas">{t.regimes.split(",").filter(Boolean).map((r) => <span key={r} className="etiqueta">{REGIMES_OBRIG[r.trim()] ?? r}</span>)}</span></td>
+                  <td>{comp ? <>{dataBR(prazoDe(t, comp))}<div className="muted">{nomeCompetencia(comp)}</div></> : <span className="muted">—</span>}</td>
+                  <td className="col-acao">{editar && <BotaoJanela rotulo="Editar" titulo={`${t.sigla} · ${t.nome}`}>{formulario(t)}</BotaoJanela>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table></div>
+      </div>
+    </>
   );
 }

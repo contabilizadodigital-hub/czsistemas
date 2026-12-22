@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Alerta, Analise, Etapa } from "@/lib/analise-crescimento";
 import { variacao } from "@/lib/analise-crescimento";
-import { brl } from "@/lib/util";
+import { brl, plural } from "@/lib/util";
 
 const n0 = (v: number) => Math.round(v).toLocaleString("pt-BR");
 const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
@@ -18,7 +18,7 @@ export function Funil({ etapas }: { etapas: Etapa[] }) {
             <div className="funil-caixa">
               <div className="rot">{e.rot}</div>
               <div className="val">{e.valor === null ? <span className="muted">—</span> : n0(e.valor)}</div>
-              {v !== null && <div className={`det ${v >= 0 ? "pos" : "neg"}`}>{v >= 0 ? "▲" : "▼"} {pct(Math.abs(v))}</div>}
+              <div className={`det ${v === null ? "muted" : v >= 0 ? "pos" : "neg"}`}>{v === null ? (e.valor === null ? "sem dados" : "sem comparação") : <>{v >= 0 ? "▲" : "▼"} {pct(Math.abs(v))}</>}</div>
             </div>
           </div>
         );
@@ -47,12 +47,19 @@ export function ListaAlertas({ alertas, max }: { alertas: Alerta[]; max?: number
   );
 }
 
+/** A nota só é cheia com site e ZapFlow ligados; sem nenhum dos dois não há o que avaliar. */
+export function notaTela(a: Pick<Analise, "nota" | "temSite" | "temZap">): { val: string; tom: string; det: string } {
+  if (!a.temSite && !a.temZap) return { val: "—", tom: "", det: "faltam os dados do site e do ZapFlow" };
+  const falta = !a.temSite ? "sem os dados do site" : !a.temZap ? "sem os dados do ZapFlow" : "";
+  return { val: a.nota.toLocaleString("pt-BR"), tom: falta && a.nota >= 8 ? "" : tomNota(a.nota), det: falta };
+}
+
 export function Saldo({ s }: { s: Analise["saldo"] }) {
+  const tom = s.mrr > 0 ? "pos" : s.mrr < 0 ? "neg" : "";
   return (
-    <div className="saldo">
-      <span className="pos">+{s.novos.clientes} cliente(s) · +{brl(s.novos.mrr)}/mês</span>
-      <span className="neg">−{s.perdidos.clientes} · −{brl(s.perdidos.mrr)}/mês</span>
-      <b className={s.mrr >= 0 ? "pos" : "neg"}>saldo {s.mrr >= 0 ? "+" : ""}{brl(s.mrr)}/mês</b>
+    <div>
+      <div className={`val ${tom}`}>{s.mrr > 0 ? "+" : ""}{brl(s.mrr)}<small>/mês</small></div>
+      <div className="det">{s.novos.clientes ? `entrou ${plural(s.novos.clientes, "cliente")} (${brl(s.novos.mrr)})` : "ninguém entrou"} · {s.perdidos.clientes ? `saiu ${plural(s.perdidos.clientes, "cliente")} (${brl(s.perdidos.mrr)})` : "ninguém saiu"}</div>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { guardarCertificado, removerCertificado } from "@/lib/nfse/certificado";
 import { gravarFiscal, lerFiscal, provedorPadrao } from "@/lib/nfse/servico";
 import type { ConfigFiscal } from "@/lib/nfse/tipos";
 import { auditar } from "@/lib/usuarios";
-import { mesAtual } from "@/lib/util";
+import { mesAtual, plural } from "@/lib/util";
 
 /**
  * Configurações › Fiscal. Nenhuma ação devolve segredo: o certificado e a senha só entram, nunca saem.
@@ -187,7 +187,7 @@ export async function apagarCertificadoCliente(f: FormData) {
 function textoBusca(r: { novas: number; cStat: string | null; motivo: string; esperaAte: string | null; erro?: string }) {
   if (r.erro) return `erro: ${r.erro}`;
   if (r.esperaAte && r.cStat === null) return `a SEFAZ pede para esperar até ${new Date(r.esperaAte).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
-  return r.novas ? `${r.novas} documento(s) novo(s)` : "nada novo";
+  return r.novas ? `${plural(r.novas, "documento novo")}` : "nada novo";
 }
 
 /** Busca as NF-e na SEFAZ: um cliente (da ficha) ou todos com certificado (Documentos, com confirmação). Só no clique. */
@@ -206,7 +206,7 @@ export async function buscarNfeAcao(f: FormData) {
     partes.push(`${nome}: ${textoBusca(r)}`);
     registrarEvento(db, null, "entrada", "nfe.distribuicao", r.erro ? "erro" : "ok", `${nome}: ${textoBusca(r)}${r.cStat ? ` (cStat ${r.cStat})` : ""}`);
   }
-  auditar(db, "nfe_buscadas", { usuarioId: u.id, email: u.email, detalhe: `${ids.length} cliente(s), ${novas} documento(s)` });
+  auditar(db, "nfe_buscadas", { usuarioId: u.id, email: u.email, detalhe: `${plural(ids.length, "cliente")}, ${plural(novas, "documento")}` });
   const msg = ids.length ? `NF-e na SEFAZ: ${partes.join(" · ")}` : "Nenhum cliente com certificado A1.";
   revalidatePath("/", "layout");
   if (so) redirect(`/clientes?id=${so}&msg=${encodeURIComponent(msg.slice(0, 900))}#certificado`);

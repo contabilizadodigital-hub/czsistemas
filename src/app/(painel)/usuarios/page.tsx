@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BotaoConfirmar } from "@/components/acoes";
+import { BotaoConfirmar, BotaoJanela } from "@/components/acoes";
 import { cookies } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -10,7 +10,7 @@ import { gerarNovaSenha, novoUsuario, salvarUsuario } from "../acoes-usuarios";
 type SP = Promise<{ id?: string; msg?: string }>;
 
 function quando(iso: string | null) {
-  return iso ? new Date(iso + "Z").toLocaleString("pt-BR") : "nunca";
+  return iso ? new Date(iso + "Z").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "nunca";
 }
 
 function CamposAcesso({ sistemas, papel, liberados }: {
@@ -110,9 +110,15 @@ export default async function Usuarios({ searchParams }: { searchParams: SP }) {
     .all() as Record<string, string>[];
   return (
     <>
-      <p style={{ margin: "0 0 6px" }}><Link href="/configuracoes">← Configurações</Link></p>
-      <h1>Usuários e acessos</h1>
-      <p className="sub">Quem entra na Central, o que pode fazer e quais sistemas abre pelo login unificado.</p>
+      <div className="barra">
+        <div><h1>Usuários e acessos</h1><p className="sub" style={{ margin: 0 }}>Quem entra na Central, o que pode fazer e quais sistemas abre.</p></div>
+        <BotaoJanela rotulo="+ Novo usuário" titulo="Novo usuário" classe=""><form action={novoUsuario} className="linha" style={{ flexDirection: "column", alignItems: "stretch" }}>
+            <label>Nome<input name="nome" required /></label>
+            <label>E-mail<input type="email" name="email" required /></label>
+            <CamposAcesso sistemas={sistemas} liberados={[]} />
+            <div className="acoes janela-pe"><button type="submit">Criar e gerar senha temporária</button></div>
+          </form></BotaoJanela>
+      </div>
       <Aviso msg={sp.msg} />
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="tabela"><table>
@@ -133,25 +139,13 @@ export default async function Usuarios({ searchParams }: { searchParams: SP }) {
         </table></div>
       </div>
 
-      <div className="grid duas" style={{ marginBottom: 16 }}>
-        <div className="card">
-          <h2>Novo usuário</h2>
-          <form action={novoUsuario} className="linha" style={{ flexDirection: "column", alignItems: "stretch" }}>
-            <label>Nome<input name="nome" required /></label>
-            <label>E-mail<input type="email" name="email" required /></label>
-            <CamposAcesso sistemas={sistemas} liberados={[]} />
-            <button type="submit">Criar e gerar senha temporária</button>
-          </form>
-        </div>
-        <div className="card">
-          <h2>Papéis</h2>
+      <details className="card" style={{ marginBottom: 16 }}><summary>O que cada papel pode fazer</summary>
           <div className="tabela"><table><tbody>
             {(Object.keys(PAPEIS) as Papel[]).map((p) => (
               <tr key={p}><td style={{ whiteSpace: "nowrap" }}><strong>{PAPEIS[p].nome}</strong></td><td className="muted">{PAPEIS[p].descricao}</td></tr>
             ))}
           </tbody></table></div>
-        </div>
-      </div>
+      </details>
 
       <div className="card">
         <h2>Registro de acessos</h2>

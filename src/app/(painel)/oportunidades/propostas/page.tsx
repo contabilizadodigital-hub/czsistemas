@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { BotaoConfirmar } from "@/components/acoes";
+import { BotaoConfirmar, BotaoJanela } from "@/components/acoes";
 import { PedidoTexto } from "@/components/documentos";
 import { Ajuda, Aviso } from "@/components/ui";
 import { exigirLogin } from "@/lib/auth";
@@ -15,7 +15,7 @@ import {
   tokensAssinatura, type LinhaProposta,
 } from "@/lib/propostas";
 import { pode } from "@/lib/usuarios";
-import { brl, dataBR, hoje } from "@/lib/util";
+import { brl, dataBR, hoje, plural } from "@/lib/util";
 import {
   ajudaAtendidaAcao, atualizarContratoAcao, baixarContratoAcao, cancelarContratoAcao, cancelarPropostaAcao, confirmarAssinaturaAcao, converterPropostaAcao, criarPropostaAcao,
   buscarRespostasAcao, descartarContratoAcao, gerarContratoAcao, publicarPropostaAcao,
@@ -192,10 +192,10 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>Propostas <Ajuda texto="Você manda o link; o interessado aceita pela página da proposta. Com o aceite, gere o contrato: o cliente assina pelo gov.br (gratuito) e devolve pelo link. Conferido, crie o cliente com um clique." /></h2>
-          <div className="abas" style={{ margin: 0 }}>
+          <span className="linha" style={{ alignItems: "center", gap: 6 }}><Ajuda texto="Você manda o link; o interessado aceita pela página da proposta. Com o aceite, gere o contrato: o cliente assina pelo gov.br (gratuito) e devolve pelo link. Conferido, crie o cliente com um clique." /></span>
+          <div className="abas" style={{ margin: 0, order: -1 }}>
             <Link className={!todas ? "ativa" : ""} href="/oportunidades/propostas">Em andamento</Link>
-            <Link className={todas ? "ativa" : ""} href="/oportunidades/propostas?ver=todas">Ver todas</Link>
+            <Link className={todas ? "ativa" : ""} href="/oportunidades/propostas?ver=todas">Todas</Link>
           </div>
         </div>
         {site && (
@@ -226,7 +226,7 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
       {editar && (
         <details className="card" id="nova" open={sp.nova || sp.lead ? true : undefined}>
           <summary>Nova proposta{sp.lead ? " (dados do lead do ZapFlow)" : ""}</summary>
-          <datalist id="planos">{planos.map((p) => <option key={p.plano} value={p.plano}>{`${brl(p.valor_centavos)} · ${p.clientes} cliente(s)`}</option>)}</datalist>
+          <datalist id="planos">{planos.map((p) => <option key={p.plano} value={p.plano}>{`${brl(p.valor_centavos)} · ${plural(p.clientes, "cliente")}`}</option>)}</datalist>
           <form action={criarPropostaAcao} className="linha campos" style={{ marginTop: 10 }}>
             {sp.lead && <input type="hidden" name="lead" value={pre("lead", 80)} />}
             <label style={{ minWidth: 220 }}>Nome / razão social<input name="nome" required maxLength={120} defaultValue={pre("nome")} /></label>

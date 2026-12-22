@@ -1,5 +1,6 @@
 "use client";
 
+import { plural } from "@/lib/util";
 import { useRef, useState } from "react";
 
 const MAX_TOTAL = 9 * 1024 * 1024;
@@ -35,7 +36,7 @@ export function EnviarGuias({ clienteId, voltar, compacto = false, acao = "/obri
         onDrop={(e) => { e.preventDefault(); setSobre(false); escolher(e.dataTransfer.files); }}
       >
         <input ref={entrada} className="so-leitor" type="file" name="arquivos" accept="application/pdf,.pdf" multiple onChange={(e) => escolher(e.target.files)} />
-        <strong>{arquivos.length ? `${arquivos.length} PDF(s) escolhido(s)` : tx.arraste}</strong>
+        <strong>{arquivos.length ? `${plural(arquivos.length, "PDF escolhido")}` : tx.arraste}</strong>
         <span className="muted">{arquivos.length ? arquivos.map((a) => a.name).join(", ").slice(0, 160) : tx.dica}</span>
       </label>
       {erro && <div className="aviso erro" role="status">{erro}</div>}

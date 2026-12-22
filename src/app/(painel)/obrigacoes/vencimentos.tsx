@@ -5,12 +5,12 @@ import { Ajuda } from "@/components/ui";
 import { certidoesParaConferir, pdfsDosVencimentos, TIPOS_CERTIDAO, type Certidao } from "@/lib/certidoes";
 import { lerConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
-import { hoje, dataBR } from "@/lib/util";
+import { hoje, dataBR, plural } from "@/lib/util";
 import { listaVencimentos, TIPOS_VENCIMENTO, type TipoVencimento, type Vencimento } from "@/lib/vencimentos";
 import { certidoesLoteAcao, incluirVencimentoAcao, removerVencimentoAcao, renovarVencimentoAcao } from "../acoes-obrigacoes";
 
 const quando = (v: Vencimento) =>
-  v.tipo === "contrato" && v.dias <= 0 ? "reajuste devido" : v.dias < 0 ? `vencido há ${-v.dias} dia(s)` : v.dias === 0 ? "vence hoje" : `em ${v.dias} dia(s)`;
+  v.tipo === "contrato" && v.dias <= 0 ? "reajuste devido" : v.dias < 0 ? `vencido há ${plural(-v.dias, "dia")}` : v.dias === 0 ? "vence hoje" : `em ${plural(v.dias, "dia")}`;
 const tom = (v: Vencimento) => (v.faixa === "vencido" || v.faixa === 7 ? "bad" : v.faixa === 15 ? "warn" : v.faixa === 30 ? "info" : "");
 
 /** Obrigações › Vencimentos: uma lista por data. Abre nos próximos 30 dias (e os vencidos). */
@@ -32,7 +32,7 @@ export function AbaVencimentos({ editar, tipo, ver }: { editar: boolean; tipo?: 
     <>
       {conferir.length > 0 && (
         <div className="card" style={{ marginBottom: 16 }}>
-          <h2>Conferir {conferir.length} certidão(ões) <Ajuda texto="Abra o PDF e confira o cliente, a certidão e a validade. Ao salvar, entra em Vencimentos e a Central avisa com 30, 15 e 7 dias. Se o cliente já tinha a mesma certidão na lista, vale como renovação." /></h2>
+          <h2>Conferir {plural(conferir.length, "certidão")} <Ajuda texto="Abra o PDF e confira o cliente, a certidão e a validade. Ao salvar, entra em Vencimentos e a Central avisa com 30, 15 e 7 dias. Se o cliente já tinha a mesma certidão na lista, vale como renovação." /></h2>
           <form action={certidoesLoteAcao}>
             {conferir.map((c) => <ConferirCertidao key={c.id} c={c} clientes={clientes} />)}
             <div className="acoes">

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { naAreaOuGeral } from "./financeiro.ts";
+import { ajustarPrazo, lerAjuste } from "./prazos.ts";
 import { somarMeses, vencimentoNoMes } from "./util.ts";
 
 /**
@@ -7,8 +8,8 @@ import { somarMeses, vencimentoNoMes } from "./util.ts";
  * clica em "Gerar tarefas do mês" e marca o andamento. Nada é transmitido, enviado ou concluído sozinho.
  *
  * Prazos: cada tipo tem um dia de prazo e um "deslocamento" (em quantos meses depois da competência vence).
- * Os prazos que vêm de fábrica são uma referência e podem ser ajustados na tela; não consideram feriados
- * nem antecipação/prorrogação por dia não útil.
+ * Os prazos que vêm de fábrica são uma referência e podem ser ajustados na tela; o "ajuste" de cada tipo
+ * diz o que fazer quando a data cai em fim de semana ou feriado (src/lib/prazos.ts).
  */
 
 type DB = DatabaseSync;
@@ -25,6 +26,7 @@ export const REGIMES_OBRIG: Record<string, string> = { mei: "MEI", sn: "Simples"
 export type TipoObrigacao = {
   id: number; sigla: string; nome: string; periodicidade: Periodicidade; dia_prazo: number;
   mes_prazo: number | null; deslocamento: number; regimes: string; ativo: number; ordem: number;
+  /** o que fazer quando cai em dia não útil (src/lib/prazos.ts) */ ajuste?: string;
 };
 
 export const SCHEMA_OBRIGACOES = `
@@ -65,7 +67,7 @@ CREATE INDEX IF NOT EXISTS idx_obrigacoes_prazo ON obrigacoes(prazo);
 `;
 
 /** Catálogo inicial (editável na tela). Referência comum; confira os prazos do seu escritório. */
-const TIPOS_PADRAO: Omit<TipoObrigacao, "id" | "ativo">[] = [
+const TIPOS_PADRAO: Omit<TipoObrigacao, "id" | "ativo" | "ajuste">[] = [
   { sigla: "DAS-MEI", nome: "Guia do MEI (DAS)", periodicidade: "mensal", dia_prazo: 20, mes_prazo: null, deslocamento: 1, regimes: "mei", ordem: 10 },
   { sigla: "DASN-SIMEI", nome: "Declaração anual do MEI", periodicidade: "anual", dia_prazo: 31, mes_prazo: 5, deslocamento: 0, regimes: "mei", ordem: 11 },
   { sigla: "PGDAS-D", nome: "Apuração do Simples e guia DAS", periodicidade: "mensal", dia_prazo: 20, mes_prazo: null, deslocamento: 1, regimes: "sn", ordem: 20 },
@@ -110,8 +112,12 @@ export function competenciaComPrazoEm(t: Pick<TipoObrigacao, "periodicidade" | "
   return m === (t.mes_prazo ?? 0) ? String(Number(mes.slice(0, 4)) - 1) : null;
 }
 
-/** Data do prazo de uma competência. */
-export function prazoDe(t: Pick<TipoObrigacao, "periodicidade" | "deslocamento" | "dia_prazo" | "mes_prazo">, competencia: string): string {
+/** Data do prazo de uma competência, já com o ajuste de dia não útil. */
+export function prazoDe(t: Pick<TipoObrigacao, "periodicidade" | "deslocamento" | "dia_prazo" | "mes_prazo" | "ajuste">, competencia: string): string {
+  return ajustarPrazo(dataBase(t, competencia), lerAjuste(t.ajuste), t.dia_prazo);
+}
+
+function dataBase(t: Pick<TipoObrigacao, "periodicidade" | "deslocamento" | "dia_prazo" | "mes_prazo">, competencia: string): string {
   if (t.periodicidade === "mensal") return vencimentoNoMes(somarMeses(competencia, t.deslocamento), t.dia_prazo);
   if (t.periodicidade === "trimestral") {
     const [ano, q] = competencia.split("-T");

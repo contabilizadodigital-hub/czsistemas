@@ -1,3 +1,4 @@
+import { plural } from "@/lib/util";
 import type { DatabaseSync } from "node:sqlite";
 import { CampoArquivo } from "@/components/campos";
 import { BotaoConfirmar } from "@/components/acoes";
@@ -31,7 +32,7 @@ export function SecaoInter({ db }: { db: DatabaseSync }) {
             <div className="muted" style={{ fontSize: 13 }}>
               {cred.titular ? `${cred.titular} · ` : ""}certificado válido até {cred.validoAte ? dataBr(cred.validoAte) : "—"}
               {cred.diasParaVencer !== null && cred.diasParaVencer < 0 ? <span className="tag bad" style={{ marginLeft: 6 }}>Vencido</span>
-                : cred.diasParaVencer !== null && cred.diasParaVencer <= 30 ? <span className="tag warn" style={{ marginLeft: 6 }}>Vence em {cred.diasParaVencer} dia(s)</span> : null}
+                : cred.diasParaVencer !== null && cred.diasParaVencer <= 30 ? <span className="tag warn" style={{ marginLeft: 6 }}>Vence em {plural(cred.diasParaVencer, "dia")}</span> : null}
             </div>
           </div>
           <form action={testarConexaoInter}><button className="sec" type="submit">Testar conexão</button></form>

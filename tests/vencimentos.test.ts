@@ -63,7 +63,7 @@ test("meu dia: obrigações vencendo, documentos atrasados e vencimentos", async
   const l = itensMeuDia(db, "2026-12-05");
   assert.deepEqual(l.map((x) => [x.grupo, x.urgencia]), [["Obrigações", -2], ["Obrigações", 3], ["Documentos", -1], ["Vencimentos", 15], ["Backup", -1]]);
   assert.equal(l.at(-1)!.motivo, "Backup automático desligado.");
-  assert.equal(l[0].motivo, "atrasada há 2 dia(s)");
+  assert.equal(l[0].motivo, "atrasada há 2 dias");
   // no dia do prazo dos documentos, ninguém está atrasado ainda
   assert.equal(itensMeuDia(db, "2026-12-04").filter((x) => x.grupo === "Documentos").length, 0);
 });

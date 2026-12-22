@@ -4,7 +4,7 @@ import { usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { receberCertidao, type ResultadoEnvioCertidao } from "@/lib/certidoes";
 import { auditar, pode } from "@/lib/usuarios";
-import { hoje } from "@/lib/util";
+import { hoje, plural } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   const res: ResultadoEnvioCertidao[] = [];
   for (const a of arquivos) res.push(await receberCertidao(db, { nome: a.name, pdf: Buffer.from(await a.arrayBuffer()) }, u.nome, hoje()));
   const ok = res.filter((r) => r.ok).length;
-  auditar(db, "certidoes_enviadas", { usuarioId: u.id, email: u.email, detalhe: `${ok} de ${res.length} certidão(ões) lida(s)` });
+  auditar(db, "certidoes_enviadas", { usuarioId: u.id, email: u.email, detalhe: `${ok} de ${plural(res.length, "certidão lida")}` });
   const falhas = res.filter((r) => !r.ok).map((r) => `${r.nome}: ${r.motivo}`);
-  return volta(`${ok} certidão(ões) lida(s) para conferir.${falhas.length ? ` Erro em ${falhas.length}: ${falhas.join("; ")}` : ""}`.slice(0, 900));
+  return volta(`${plural(ok, "certidão lida")} para conferir.${falhas.length ? ` Erro em ${falhas.length}: ${falhas.join("; ")}` : ""}`.slice(0, 900));
 }

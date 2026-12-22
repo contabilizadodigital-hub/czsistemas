@@ -7,7 +7,7 @@ import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { marcarEnviada, mensagemNps, pesquisasDo, prepararLote, registrarNota, tirarDoLote, trimestreDe } from "@/lib/nps";
 import { auditar } from "@/lib/usuarios";
-import { hoje } from "@/lib/util";
+import { hoje, plural } from "@/lib/util";
 import { dadosDoEnvio, enviarPeloZapflow } from "@/lib/zapflow-envio";
 import { canalDoSite, prefixoLink, publicarPesquisas } from "@/lib/links-publicos";
 
@@ -28,7 +28,7 @@ export async function prepararLoteAcao() {
   const n = prepararLote(db, t, u.nome);
   auditar(db, "nps", { usuarioId: u.id, email: u.email, detalhe: `lote ${t} preparado: ${n}` });
   const site = await publicarNoSite(db, t);
-  voltar((n ? `Lote preparado: ${n} pesquisa(s). Nada foi enviado ao cliente; confira e envie.` : "Todos os clientes já estão no lote deste trimestre.") + site, "lote");
+  voltar((n ? `Lote preparado: ${plural(n, "pesquisa")}. Nada foi enviado ao cliente; confira e envie.` : "Todos os clientes já estão no lote deste trimestre.") + site, "lote");
 }
 
 /** Publica no site os links do lote ainda não publicados. Devolve um aviso curto (vazio se deu certo ou sem site). */
@@ -60,7 +60,7 @@ export async function enviarLoteAcao() {
     if (falhas.length >= 3 && ok === 0) break; // ZapFlow fora: para logo
   }
   auditar(db, "nps", { usuarioId: u.id, email: u.email, detalhe: `lote enviado pelo ZapFlow: ${ok} ok, ${falhas.length} com erro` });
-  voltar(falhas.length ? `${ok} enviada(s). Erro em ${falhas.length}: ${falhas.slice(0, 2).join(" · ")}` : `${ok} pesquisa(s) enviada(s) pelo ZapFlow.`, "lote");
+  voltar(falhas.length ? `${plural(ok, "enviada")}. Erro em ${falhas.length}: ${falhas.slice(0, 2).join(" · ")}` : `${plural(ok, "pesquisa enviada")} pelo ZapFlow.`, "lote");
 }
 
 export async function publicarLoteAcao() {
