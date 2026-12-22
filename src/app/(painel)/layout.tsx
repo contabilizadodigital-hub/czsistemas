@@ -8,6 +8,8 @@ import { AjusteCelular } from "@/components/ajuste-celular";
 import { contadoresMenu } from "@/lib/menu-contadores";
 import { resumoNotas } from "@/lib/nfse/servico";
 import { hoje } from "@/lib/util";
+import { situacaoWhatsApp } from "@/lib/whatsapp/conexao";
+import { esperandoResposta } from "@/lib/whatsapp/contatos";
 
 import { origemPainel } from "@/lib/crescimento";
 import { sistemaZapflow } from "@/lib/fechados";
@@ -52,6 +54,8 @@ export default async function Painel({ children }: { children: React.ReactNode }
   const temNotas = Boolean((db.prepare(`SELECT 1 FROM nfse_notas LIMIT 1`).get()));
   const fiscal = notas && (notas.configurada || temNotas) ? { problemas: notas.rejeitadas + notas.semResposta } : null;
   const grupos = gruposMenu({ pode: (p) => pode(u, p as Parameters<typeof pode>[1]), fiscal: Boolean(fiscal), site: siteConectado, zap: zapConectado,
+    // antes de conectar, só quem pode conectar vê o item
+    whatsapp: pode(u, "integracoes") || situacaoWhatsApp(db).ligada ? esperandoResposta(db) : null,
     cont: { obrigacoes: cont.obrigacoes, cobranca: cont.cobranca, notas: fiscal?.problemas ?? 0 } });
   const cor = CORES_DESTAQUE[lerConfig(db, "cor_destaque")] ?? CORES_DESTAQUE.roxo;
   const nome = lerConfig(db, "escritorio_nome");

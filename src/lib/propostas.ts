@@ -9,6 +9,7 @@ import { sugeridosPara } from "./obrigacoes.ts";
 import { pdfDeMarkdown } from "./pdf-simples.ts";
 import { brl, dataBR, hoje } from "./util.ts";
 import { iniciarOnboarding } from "./vendas.ts";
+import { contatoDoLead } from "./whatsapp/lead.ts";
 import { avisoDocumento, formatarDocumento, normalizarDocumento } from "./formatos.ts";
 
 type DB = DatabaseSync;
@@ -506,7 +507,10 @@ export function converterProposta(db: DB, id: number, o: { inicio: string; marca
       for (const t of sugeridosPara(db, p.regime)) ins.run(clienteId, t);
     }
     // veio de um lead fechado no ZapFlow: sai da lista de Fechados
-    if (p.lead_zapflow) db.prepare(`INSERT OR IGNORE INTO leads_zapflow (contato_id, situacao, cliente_id, usuario_nome) VALUES (?, 'cadastrado', ?, ?)`)
+    const conversa = contatoDoLead(p.lead_zapflow);
+    // veio de uma conversa do WhatsApp da Central: o número fica ligado ao cliente novo
+    if (conversa) db.prepare(`UPDATE wa_contatos SET tipo = 'cliente', cliente_id = ?, etapa = 'fechado' WHERE id = ?`).run(clienteId, conversa);
+    else if (p.lead_zapflow) db.prepare(`INSERT OR IGNORE INTO leads_zapflow (contato_id, situacao, cliente_id, usuario_nome) VALUES (?, 'cadastrado', ?, ?)`)
       .run(p.lead_zapflow, clienteId, o.usuario ?? null);
     db.prepare(`UPDATE propostas SET status = 'convertida', cliente_id = ?, atualizado_em = datetime('now') WHERE id = ?`).run(clienteId, id);
     return { clienteId, novoCliente: !existente };

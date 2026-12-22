@@ -1,7 +1,7 @@
 import type { NomeIcone as Icone } from "../components/icones.tsx";
 
 /**
- * Menu enxuto: 8 itens. Cada item é uma seção; as telas da seção viram abas no topo da página.
+ * Menu enxuto: 9 itens. Cada item é uma seção; as telas da seção viram abas no topo da página.
  * Os endereços não mudam. Integração não ligada não aparece (a aba some).
  */
 export type Aba = { href: string; rot: string; h1?: boolean | string };
@@ -10,6 +10,7 @@ export type Grupo = { id: string; rot: string; icone: Icone; abas: Aba[]; cont?:
 export type CtxMenu = {
   pode: (p: string) => boolean;
   fiscal: boolean; site: boolean; zap: boolean;
+  /** WhatsApp próprio da Central: null = não mostra; número = conversas esperando resposta */ whatsapp?: number | null;
   cont: { obrigacoes: number; cobranca: number; notas: number };
 };
 
@@ -19,6 +20,8 @@ export function gruposMenu(c: CtxMenu): Grupo[] {
   const fin = c.pode("financeiro.ver");
   const g: Grupo[] = [
     { id: "painel", rot: fin ? "Painel" : "Início", icone: "painel", abas: [{ href: "/", rot: "Painel" }] },
+    { id: "whatsapp", rot: "WhatsApp", icone: "whatsapp", cont: c.whatsapp ?? 0, tom: "warn", abas: se(c.whatsapp != null && c.pode("cadastros.ver"),
+      { href: "/whatsapp", rot: "Conversas" }, { href: "/whatsapp/vendas", rot: "Vendas em andamento" }) },
     { id: "clientes", rot: "Clientes", icone: "clientes", abas: [
       ...se(c.pode("cadastros.ver"), { href: "/clientes", rot: "Clientes" }),
       ...se(fin, { href: "/clientes/contratos", rot: "Contratos", h1: true }, { href: "/relacionamento/risco", rot: "Em risco", h1: true }, { href: "/relacionamento/indicacoes", rot: "Indicações", h1: true },

@@ -124,6 +124,15 @@ Configurar em **Configurações › Fiscal**: CNPJ, município (IBGE), Simples N
 - **Registro:** cada chamada aparece em **Integrações** (filtro “NFS-e”), sem XML, certificado ou senha.
 - Para testar sem a Sefin: `NFSE_SEFIN_URL`, `NFSE_ADN_URL` e `NFSE_CA` apontam para outro servidor (os testes usam um servidor falso com mTLS).
 
+## WhatsApp da Central
+
+- Menu WhatsApp: **Conversas** e **Vendas em andamento**. Liga por QR Code com o Baileys (biblioteca aberta, sem custo). **Não é a API oficial da Meta**: o número pode ser bloqueado; comece com um número de teste.
+- Receber é automático depois de conectar; **enviar é sempre no clique**. Não responde sozinho, não marca como lida e ignora grupos.
+- A sessão fica no banco criptografada (AES-256-GCM, a mesma chave dos certificados) e não vai para logs nem para o navegador. Migração `027-whatsapp`, reversível.
+- O número é ligado ao cliente pelo telefone do cadastro (DDD + 8 últimos dígitos). Se bater com mais de um, a pessoa escolhe.
+- O ZapFlow continua funcionando como antes. Cobrança, documentos e notas seguem saindo por ele.
+- Para testar as telas sem ligação: `WHATSAPP_SIMULADO=1` (não envia nada).
+
 ## Banco de dados e migrações
 
 As mudanças novas no banco vêm por migrações reversíveis (`src/lib/migracoes.ts`), que rodam sozinhas ao abrir a Central.
