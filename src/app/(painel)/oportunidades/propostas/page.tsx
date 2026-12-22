@@ -199,7 +199,7 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
             </div>
             <Ajuda texto="Você manda o link; o interessado aceita pela página da proposta. Com o aceite, gere o contrato: o cliente assina pelo gov.br (gratuito) e devolve pelo link. Conferido, crie o cliente com um clique." />
           </div>
-        {editar && <BotaoJanela key={sp.nova || sp.lead || "x"} aberta={Boolean(sp.nova || sp.lead)} rotulo="+ Nova proposta" titulo={sp.lead ? "Nova proposta · dados do ZapFlow" : "Nova proposta"} classe="" largura={860}>
+        {editar && <BotaoJanela key={sp.nova || sp.lead || "x"} aberta={Boolean(sp.nova || sp.lead)} rotulo="+ Nova proposta" titulo={sp.lead ? `Nova proposta · dados do ${sp.lead.startsWith("wa:") ? "WhatsApp" : "ZapFlow"}` : "Nova proposta"} classe="" largura={860}>
           <datalist id="planos">{planos.map((p) => <option key={p.plano} value={p.plano}>{`${brl(p.valor_centavos)} · ${plural(p.clientes, "cliente")}`}</option>)}</datalist>
           <form action={criarPropostaAcao} >
            <div className="linha campos">
