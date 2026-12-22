@@ -66,3 +66,70 @@ test("arte: SVG escapa o texto", () => {
   const s = arteSvg({ topo: "A", titulo: "<script>", rodape: "x & y" }, "#f00", "E");
   assert.ok(!s.includes("<script>") && s.includes("&lt;script&gt;") && s.includes("x &amp; y"));
 });
+
+test("contratos: vigência, renovação, vencido, sem data e aniversário", async () => {
+  const { situacaoContrato, somarMesesData, mesesEntre, proximoAniversario } = await import("../src/lib/contratos.ts");
+  assert.equal(somarMesesData("2026-01-31", 1), "2026-02-28");
+  assert.equal(somarMesesData("2027-12-15", 3), "2028-03-15");
+  assert.equal(mesesEntre("2025-03-10", "2026-03-09"), 11);
+  assert.equal(mesesEntre("2025-03-10", "2026-03-10"), 12);
+  assert.equal(proximoAniversario("2024-03-10", "2026-12-22"), "2027-03-10");
+  assert.equal(proximoAniversario("2024-12-22", "2026-12-22"), "2026-12-22");
+  const b = { inicio: "2025-01-10", fim: null, status: "ativa", contrato_data: "2025-01-10", vigencia_meses: 12, renova_auto: 1 };
+  assert.deepEqual([situacaoContrato(b, "2026-12-22").rot, situacaoContrato(b, "2026-12-22").venceEm], ["Renova em 19 dia(s)", "2027-01-10"]);
+  assert.equal(situacaoContrato({ ...b, renova_auto: 0 }, "2026-12-22").tom, "bad");
+  assert.equal(situacaoContrato({ ...b, renova_auto: 0 }, "2025-12-01").rot, "Vence em 40 dia(s)");
+  assert.equal(situacaoContrato({ ...b, vigencia_meses: null }, "2026-12-22").rot, "Prazo indeterminado");
+  assert.equal(situacaoContrato({ ...b, vigencia_meses: null, contrato_data: null }, "2026-12-22").atencao, true);
+  assert.equal(situacaoContrato({ ...b, status: "cancelada" }, "2026-12-22").tom, "inativo");
+});
+
+test("contratos: migração 025 e conversão da proposta gravam a data do contrato", async () => {
+  const { listarContratos, resumoContratos } = await import("../src/lib/contratos.ts");
+  const db = abrirBanco(":memory:");
+  const sis = (db.prepare("SELECT id FROM sistemas WHERE area='escritorio' LIMIT 1").get() as { id: number }).id;
+  const cli = Number(db.prepare("INSERT INTO clientes (nome) VALUES ('Padaria')").run().lastInsertRowid);
+  db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio, vigencia_meses, contrato_data) VALUES (?, ?, 'Plano', 30000, 'trimestral', '2025-06-01', 12, '2025-05-28')").run(cli, sis);
+  const l = listarContratos(db, "2026-12-22");
+  assert.equal(l[0].mensal_centavos, 10000);
+  assert.equal(l[0].meses_casa, 18);
+  const r = resumoContratos(l);
+  assert.equal(r.mrr, 10000);
+  assert.equal(r.semData, 0);
+});
+
+test("análise: funil com taxas, vermelho no que está ruim, nota e saldo", async () => {
+  const { analisar, notaGeral } = await import("../src/lib/analise-crescimento.ts");
+  const num = (o: Record<string, number>) => ({ seg_ig: 0, seg_tt: 0, alcance_ig: 0, views_tt: 0, interacoes: 0, visitas_perfil: 0, cliques_bio: 0, wa: 0, sessoes: 0,
+    usuarios_novos: 0, busca_cliques: 0, busca_impr: 0, busca_pos: 0, gmb_impr: 0, gmb_acoes: 0, ads_gasto: 0, ads_leads: 0, ads_cliques: 0, ads_cpl: 0, novos_posts: 0, ...o });
+  const snap = { periodo: { nome: "Últimos 30 dias", de: "2026-11-22", ate: "2026-12-21" }, atual: num({ alcance_ig: 4000, sessoes: 1000, wa: 5, novos_posts: 3, ads_gasto: 200, ads_leads: 0 }),
+    anterior: num({ alcance_ig: 10000, sessoes: 1100, wa: 20, novos_posts: 10 }), diagnostico: [{ area: "Site", nota: 3, itens: [{ nome: "Velocidade", status: "ruim", valor: "8s", porque: "lento", acao: "Comprimir" }] }] } as never;
+  const local = { propostasCriadas: 6, propostasAceitas: 1, propostasRecusadas: 5, propostasSemResposta: 2, novos: { clientes: 1, mrr: 30000 }, perdidos: { clientes: 2, mrr: 50000 }, ticketMedio: 40000 };
+  const origem = { canais: [{ chave: "meta_ads", canal: "meta_ads", leads: 8, avancaram: 2, fechados: 0, perdidos: 3, cadastrados: 0, receitaMensal: 0, receitaEstimada: 0, gasto: 50000, diasAteFechar: null },
+    { chave: "instagram", canal: "instagram", leads: 12, avancaram: 6, fechados: 3, perdidos: 1, cadastrados: 3, receitaMensal: 90000, receitaEstimada: 0, gasto: 0, diasAteFechar: 9 }],
+    total: { leads: 20, avancaram: 8, fechados: 3, perdidos: 4, cadastrados: 3, receitaMensal: 90000, receitaEstimada: 0, gasto: 50000 }, semOrigem: 0 };
+  const a = analisar({ snap, origem: origem as never, local });
+  assert.deepEqual(a.funil.map((e) => e.valor), [4000, 1000, 5, 20, 6, 3]);
+  assert.equal(a.funil[1].taxa, 0.25);
+  assert.equal(a.funil[5].taxa, 0.5);
+  const t = a.alertas.map((x) => `${x.nivel}:${x.titulo}`);
+  for (const esperado of ["bad:Alcance no Instagram caiu 60%", "bad:Cliques no WhatsApp caiu 75%", "bad:O site quase não leva ao WhatsApp (0,5%)", "warn:Poucos posts (3)",
+    "bad:Anúncio gastando sem trazer contato", "bad:Velocidade", "bad:Meta Ads (Face/Insta): gasto sem nenhum cliente", "bad:Propostas quase não fecham (16,7%)",
+    "warn:2 proposta(s) sem resposta há mais de 5 dias", "bad:O escritório encolheu no período"]) assert.ok(t.includes(esperado), `${esperado}\n${t.join("\n")}`);
+  assert.ok(!t.some((x) => x.includes("Visitas ao site")), "queda de 9% não é alerta");
+  assert.equal(a.alertas[0].nivel, "bad");
+  assert.equal(a.saldo.mrr, -20000);
+  assert.equal(a.canais.find((c) => c.canal.startsWith("Meta"))!.nivel, "bad");
+  assert.equal(a.nota, notaGeral(a.alertas));
+  assert.equal(notaGeral([]), 10);
+});
+
+test("análise: sem site e sem ZapFlow, funciona só com propostas e contratos", async () => {
+  const { analisar, dadosLocais } = await import("../src/lib/analise-crescimento.ts");
+  const db = abrirBanco(":memory:");
+  const local = dadosLocais(db, "2026-11-22", "2026-12-21", "2026-12-22");
+  const a = analisar({ snap: null, origem: null, local });
+  assert.equal(a.funil[0].valor, null);
+  assert.equal(a.funil[4].valor, 0);
+  assert.ok(a.alertas.some((x) => x.titulo === "Nenhum cliente novo no período"));
+});

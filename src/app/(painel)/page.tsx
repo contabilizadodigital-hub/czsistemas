@@ -1,3 +1,5 @@
+import { lerAnalise } from "@/lib/analise-crescimento";
+import { Funil, ListaAlertas, Saldo, tomNota } from "@/components/crescimento-analise";
 import Link from "next/link";
 import { listaReajustes } from "@/lib/reajuste";
 import { avaliarRisco } from "@/lib/risco";
@@ -24,7 +26,6 @@ import { BotaoConfirmar } from "@/components/acoes";
 import { previaAbrirMes } from "@/lib/abrir-mes";
 import { abrirMesAcao } from "./acoes";
 import { carteiraPorRegime, concentracao, equilibrio, inadimplenciaPorIdade, movimento, rentabilidade } from "@/lib/analise";
-import { lerCache } from "@/lib/crescimento";
 import { diagnosticoFinanceiro } from "@/lib/diagnostico";
 import { pendenciasCadastro } from "@/lib/cadastro";
 import { faltasFiscais, lerFiscal, resumoNotas } from "@/lib/nfse/servico";
@@ -123,6 +124,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const hist = historico(db, comp, 6);
   const sistemas = r.sistemas as (Sistema & { mrr: number; assinaturas: number })[];
   const proj = resumoProjecao(db, "base");
+  const analiseCresc = await lerAnalise(db, hoje(), "30d", { esperaMs: 2500 });
   const d = hoje();
   const hh = await headers();
   const base = `${hh.get("x-forwarded-proto") ?? "http"}://${hh.get("x-forwarded-host") ?? hh.get("host")}`;
@@ -136,7 +138,6 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const sync = situacaoSync(ultimaSync, Number(lerConfig(db, "sync_intervalo_min")) || 0);
   const atrasos = inadimplenciaPorIdade(db);
   const cfg = todasConfig(db);
-  const cresc = lerCache(db, "30d");
   const cadastro = pendenciasCadastro(db, cfg.horas_padrao_regime);
   // NFS-e: só aparece depois que o CNPJ do escritório foi preenchido em Configurações › Fiscal
   const fiscalIniciado = Boolean(lerFiscal(db).cnpj);
@@ -205,7 +206,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       motivo: `${brl(l.porHora!)}/h · faltam ${brl((l.honorarioMeta ?? 0) - l.mensal)}/mês para a meta`, valor: `${brl(l.porHora!)}/h`,
       impacto: Math.max(0, (l.honorarioMeta ?? 0) - l.mensal) })),
     // diagnóstico (financeiro da Central + redes/site do Painel de crescimento): só o que está "para agir"
-    ...[diagnosticoFinanceiro(db), ...(cresc?.dados.diagnostico ?? [])].flatMap((a) => a.itens.filter((i) => i.status === "ruim" && a.area !== "Dados")
+    // o diagnóstico do site aparece no quadro Crescimento (abaixo), não aqui
+    ...[diagnosticoFinanceiro(db)].flatMap((a) => a.itens.filter((i) => i.status === "ruim" && a.area !== "Dados")
       .map((i, k) => ({ tipo: "gestao" as const, grupo: "Diagnóstico", chave: `g${a.area}${k}`, href: "/marketing/crescimento?aba=diagnostico",
         nome: `${a.area} · ${i.nome}`, motivo: i.acao, valor: i.valor, impacto: 0 }))),
   ];
@@ -237,6 +239,16 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
           vazio="Nada para hoje: sem atrasos, prazos, documentos, vencimentos, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
         <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair, preço e oportunidades."
           vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="topo" style={{ marginBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>Crescimento · {analiseCresc.periodo.toLowerCase()} <span className={`tag ${tomNota(analiseCresc.nota)}`}>nota {analiseCresc.nota.toLocaleString("pt-BR")}</span></h2>
+          <Link className="btn sec mini" href="/marketing/analise">Ver análise completa</Link>
+        </div>
+        <Saldo s={analiseCresc.saldo} />
+        <Funil etapas={analiseCresc.funil.filter((e) => e.valor !== null)} />
+        <ListaAlertas alertas={analiseCresc.alertas} max={3} />
       </div>
 
       {previa && !previa.nada && (() => {

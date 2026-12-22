@@ -183,9 +183,12 @@ export async function novoCliente(f: FormData) {
 
 export async function novaAssinatura(f: FormData) {
   await exigirPermissao("cadastros.editar");
-  getDb().prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio, descricao_nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+  const vig = int(f, "vigencia_meses");
+  getDb().prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio, descricao_nota, contrato_data, vigencia_meses)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(int(f, "cliente_id"), int(f, "sistema_id"), txt(f, "plano"), paraCentavos(txt(f, "valor")),
-         txt(f, "ciclo") ?? "mensal", int(f, "dia_vencimento") ?? 10, txt(f, "inicio") ?? hoje(), (txt(f, "descricao_nota") ?? "").slice(0, 1000) || null);
+         txt(f, "ciclo") ?? "mensal", int(f, "dia_vencimento") ?? 10, txt(f, "inicio") ?? hoje(), (txt(f, "descricao_nota") ?? "").slice(0, 1000) || null,
+         txt(f, "contrato_data") ?? txt(f, "inicio") ?? hoje(), vig && vig > 0 && vig <= 120 ? vig : null);
   await ok(`/clientes?id=${int(f, "cliente_id")}`, "Assinatura adicionada.");
 }
 
@@ -195,6 +198,27 @@ export async function salvarDescricaoAssinatura(f: FormData) {
   getDb().prepare(`UPDATE assinaturas SET descricao_nota = ? WHERE id = ? AND cliente_id = ?`)
     .run((txt(f, "descricao_nota") ?? "").slice(0, 1000) || null, int(f, "id"), int(f, "cliente_id"));
   await ok(`/clientes?id=${int(f, "cliente_id")}`, "Descrição da nota salva.");
+}
+
+/** Contrato da assinatura: data de assinatura, vigência em meses (vazio = indeterminado) e renovação automática. */
+export async function salvarContrato(f: FormData) {
+  await exigirPermissao("cadastros.editar");
+  const data = txt(f, "contrato_data");
+  const vig = int(f, "vigencia_meses");
+  getDb().prepare(`UPDATE assinaturas SET contrato_data = ?, vigencia_meses = ?, renova_auto = ? WHERE id = ? AND cliente_id = ?`)
+    .run(data && /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : null, vig && vig > 0 && vig <= 120 ? vig : null,
+      f.get("renova_auto") ? 1 : 0, int(f, "id"), int(f, "cliente_id"));
+  await ok(String(f.get("voltar") ?? "").startsWith("/clientes") ? String(f.get("voltar")) : `/clientes?id=${int(f, "cliente_id")}`, "Contrato salvo.");
+}
+
+/** Contratos sem data: usa a data de início da assinatura (só os marcados na tela, depois do clique). */
+export async function preencherDataContrato(f: FormData) {
+  await exigirPermissao("cadastros.editar");
+  const ids = f.getAll("ids").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const up = getDb().prepare(`UPDATE assinaturas SET contrato_data = inicio WHERE id = ? AND contrato_data IS NULL`);
+  let n = 0;
+  for (const id of ids) n += Number(up.run(id).changes);
+  await ok("/clientes/contratos", `${n} contrato(s) com a data de início como data de assinatura. Ajuste na ficha se for diferente.`);
 }
 
 export async function statusAssinatura(f: FormData) {

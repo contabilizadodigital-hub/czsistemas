@@ -9,8 +9,9 @@ import { atualizarCrescimento } from "../../acoes-crescimento";
 
 export const dynamic = "force-dynamic";
 
-const ABAS: [string, string][] = [["visao", "Visão geral"], ["diagnostico", "Diagnóstico"], ["conteudo", "Conteúdo e origem"],
-  ["tendencias", "Tendências e pautas"], ["fontes", "Fontes"]];
+// 3 abas: "Conteúdo e origem" entra na Visão geral; as pautas ficam no Guia (o endereço antigo ?aba=tendencias continua abrindo)
+const ABAS: [string, string][] = [["visao", "Visão geral"], ["diagnostico", "Diagnóstico"], ["fontes", "Fontes"]];
+const ABAS_OCULTAS = ["conteudo", "tendencias"];
 const n0 = (v: number) => Math.round(v).toLocaleString("pt-BR");
 const n1 = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 const reais = (v: number) => brl(Math.round(v * 100));
@@ -258,7 +259,7 @@ export default async function Crescimento({ searchParams }: { searchParams: Prom
   await exigirLogin("financeiro.ver");
   const sp = await searchParams;
   const p = sp.p && sp.p in PERIODOS ? sp.p : "30d";
-  const aba = ABAS.some(([k]) => k === sp.aba) ? sp.aba! : "visao";
+  const aba = ABAS.some(([k]) => k === sp.aba) || ABAS_OCULTAS.includes(sp.aba ?? "") ? sp.aba! : "visao";
   const db = getDb();
   const l = await lerCrescimento(db, p);
   const o = origemPainel(db);
@@ -304,7 +305,7 @@ export default async function Crescimento({ searchParams }: { searchParams: Prom
         : aba === "conteudo" ? <Conteudo d={d} />
         : aba === "tendencias" ? <Tendencias d={d} />
         : aba === "fontes" ? <Fontes d={d} />
-        : <Visao d={d} />}
+        : <><Visao d={d} /><Conteudo d={d} /></>}
     </>
   );
 }

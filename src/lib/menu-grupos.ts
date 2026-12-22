@@ -21,7 +21,7 @@ export function gruposMenu(c: CtxMenu): Grupo[] {
     { id: "painel", rot: fin ? "Painel" : "Início", icone: "painel", abas: [{ href: "/", rot: "Painel" }] },
     { id: "clientes", rot: "Clientes", icone: "clientes", abas: [
       ...se(c.pode("cadastros.ver"), { href: "/clientes", rot: "Clientes" }),
-      ...se(fin, { href: "/relacionamento/risco", rot: "Em risco", h1: true }, { href: "/relacionamento/indicacoes", rot: "Indicações", h1: true },
+      ...se(fin, { href: "/clientes/contratos", rot: "Contratos", h1: true }, { href: "/relacionamento/risco", rot: "Em risco", h1: true }, { href: "/relacionamento/indicacoes", rot: "Indicações", h1: true },
         { href: "/relacionamento/satisfacao", rot: "Satisfação", h1: true }),
     ] },
     { id: "rotina", rot: "Rotina", icone: "obrigacoes", cont: c.cont.obrigacoes, tom: "bad", abas: se(c.pode("obrigacoes.ver"),
@@ -35,7 +35,7 @@ export function gruposMenu(c: CtxMenu): Grupo[] {
       ...se(c.zap, { href: "/oportunidades/fechados", rot: "Fechados no ZapFlow", h1: true }, { href: "/relacionamento/pedidos", rot: "Pedidos do WhatsApp", h1: true },
         { href: "/zapflow", rot: "ZapFlow" })) },
     { id: "marketing", rot: "Marketing", icone: "crescimento", abas: se(fin,
-      { href: "/marketing/guia", rot: "Guia", h1: "Guia de marketing" },
+      { href: "/marketing/analise", rot: "Análise", h1: "Análise de crescimento" }, { href: "/marketing/guia", rot: "Guia", h1: "Guia de marketing" },
       ...se(c.site, { href: "/marketing/crescimento", rot: "Métricas do site", h1: true }),
       ...se(c.zap, { href: "/marketing/origem", rot: "Origem dos clientes", h1: true })) },
     { id: "analises", rot: "Análises", icone: "projecao", abas: se(fin,

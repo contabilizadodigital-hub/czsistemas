@@ -613,6 +613,20 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
   chave TEXT PRIMARY KEY, canal TEXT NOT NULL, titulo TEXT NOT NULL, postado_em TEXT NOT NULL DEFAULT (datetime('now')))`],
     desce: [`DROP TABLE IF EXISTS marketing_postagens`],
   },
+  {
+    id: "025-contratos",
+    descricao: "Contrato de cada assinatura: data de assinatura, vigência (meses), renovação automática e a proposta de origem. "
+      + "Contratos de propostas já convertidas recebem a data do aceite/assinatura",
+    sobe: [
+      ...colunas("assinaturas", [["contrato_data", "TEXT"], ["vigencia_meses", "INTEGER"], ["renova_auto", "INTEGER NOT NULL DEFAULT 1"], ["proposta_id", "INTEGER"]]).sobe,
+      `UPDATE assinaturas SET proposta_id = (SELECT p.id FROM propostas p WHERE p.cliente_id = assinaturas.cliente_id AND p.status = 'convertida'
+          AND p.plano = assinaturas.plano AND p.valor_centavos = assinaturas.valor_centavos ORDER BY p.id DESC LIMIT 1),
+        contrato_data = (SELECT date(COALESCE(p.contrato_assinado_em, p.aceita_em)) FROM propostas p WHERE p.cliente_id = assinaturas.cliente_id AND p.status = 'convertida'
+          AND p.plano = assinaturas.plano AND p.valor_centavos = assinaturas.valor_centavos ORDER BY p.id DESC LIMIT 1)
+        WHERE contrato_data IS NULL`,
+    ],
+    desce: colunas("assinaturas", [["contrato_data", "TEXT"], ["vigencia_meses", "INTEGER"], ["renova_auto", "INTEGER NOT NULL DEFAULT 1"], ["proposta_id", "INTEGER"]]).desce,
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

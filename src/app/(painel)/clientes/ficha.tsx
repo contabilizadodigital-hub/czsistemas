@@ -16,7 +16,8 @@ import { brl, dataBR, hoje, nomeMes } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, Tag, statusFatura } from "@/components/ui";
 import { CampoDocumento, CampoTelefone, CamposEndereco } from "@/components/cadastro";
 import { FALTAS, faltasDoCliente, type ClienteCadastro } from "@/lib/cadastro";
-import { novaAssinatura, salvarCliente, salvarDescricaoAssinatura, statusAssinatura } from "../acoes";
+import { novaAssinatura, salvarCliente, salvarContrato, salvarDescricaoAssinatura, statusAssinatura } from "../acoes";
+import { situacaoContrato, type BaseContrato } from "@/lib/contratos";
 import { MenuNota } from "@/components/nfse";
 import { MenuMais } from "@/components/acoes";
 import { onboardingDoCliente } from "@/lib/vendas";
@@ -304,12 +305,12 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
       </div>
 
       {verFin && (<>
-        <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card" id="assinaturas" style={{ marginBottom: 16 }}>
           <h2>Assinaturas</h2>
           <div className="tabela"><table>
-            <thead><tr><th>Sistema</th><th>Plano</th><th>Ciclo</th><th>Dia</th><th>Início</th><th>Situação</th><th className="num">Valor</th><th></th></tr></thead>
+            <thead><tr><th>Sistema</th><th>Plano</th><th>Ciclo</th><th>Dia</th><th>Início</th><th>Contrato</th><th>Situação</th><th className="num">Valor</th><th></th></tr></thead>
             <tbody>
-              {ass.length === 0 && <tr><td colSpan={8} className="muted">Sem assinaturas.</td></tr>}
+              {ass.length === 0 && <tr><td colSpan={9} className="muted">Sem assinaturas.</td></tr>}
               {ass.map((a) => (
                 <tr key={a.id}>
                   <td><span className="dot" style={{ background: a.cor }} />{a.sistema.split(" (")[0]}</td>
@@ -325,6 +326,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                     )}
                   </td><td>{a.ciclo}</td><td>{a.dia_vencimento}</td>
                   <td>{dataBR(a.inicio)}{a.fim ? ` → ${dataBR(a.fim)}` : ""}</td>
+                  <td><Contrato a={a as BaseContrato & { id: number }} hoje={d} cliente={c.id} editar={editarCad} /></td>
                   <td><Tag s={a.status} /></td>
                   <td className="num">{brl(a.valor_centavos)}</td>
                   <td>{editarCad && (
@@ -359,6 +361,8 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                 <label>Ciclo<select name="ciclo"><option>mensal</option><option>trimestral</option><option>anual</option></select></label>
                 <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={lerConfig(db, "dia_vencimento_padrao")} style={{ width: 70 }} /></label>
                 <label>Início<input type="date" name="inicio" defaultValue={d} /></label>
+                <label>Contrato assinado em<input type="date" name="contrato_data" defaultValue={d} /></label>
+                <label>Vigência (meses)<input type="number" name="vigencia_meses" min={1} max={120} placeholder="indeterminada" style={{ width: 110 }} /></label>
                 {fiscal.cnpj && <label style={{ flex: 1, minWidth: 220 }}>Descrição na nota (opcional)<input name="descricao_nota" maxLength={1000} placeholder="Vazio = usa a do cliente ou a padrão" /></label>}
                 <button type="submit">Adicionar</button>
               </form>
@@ -515,5 +519,31 @@ function PortalCliente({ id }: { id: number }) {
         </form>
       </details>
     </details>
+  );
+}
+
+/** Contrato da assinatura: situação (vigente, renova, vence, sem data) e edição em linha. */
+function Contrato({ a, hoje, cliente, editar }: { a: BaseContrato & { id: number }; hoje: string; cliente: number; editar: boolean }) {
+  const sc = situacaoContrato(a, hoje);
+  return (
+    <>
+      <span className={`tag ${sc.tom}`}>{sc.rot}</span>
+      <div className="muted" style={{ fontSize: 12 }}>
+        {a.contrato_data ? `assinado ${dataBR(a.contrato_data)}` : "data não registrada"}
+        {a.vigencia_meses ? ` · ${a.vigencia_meses} meses${a.renova_auto ? ", renova" : ""}` : ""}
+        {sc.venceEm && a.status !== "cancelada" ? ` · até ${dataBR(sc.venceEm)}` : ""}
+      </div>
+      {editar && (
+        <details className="mais-whats"><summary className="muted" style={{ fontSize: 12 }}>editar contrato</summary>
+          <form action={salvarContrato} className="linha" style={{ marginTop: 6 }}>
+            <input type="hidden" name="id" value={a.id} /><input type="hidden" name="cliente_id" value={cliente} />
+            <label>Assinado em<input type="date" name="contrato_data" defaultValue={a.contrato_data ?? a.inicio} /></label>
+            <label>Vigência (meses)<input type="number" name="vigencia_meses" min={1} max={120} defaultValue={a.vigencia_meses ?? ""} placeholder="indeterminada" style={{ width: 110 }} /></label>
+            <label style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-end" }}><input type="checkbox" name="renova_auto" value="1" defaultChecked={Boolean(a.renova_auto)} /> renova sozinho</label>
+            <button className="mini" type="submit">Salvar</button>
+          </form>
+        </details>
+      )}
+    </>
   );
 }
