@@ -497,8 +497,10 @@ export function converterProposta(db: DB, id: number, o: { inicio: string; marca
         .run(p.nome, p.documento, p.email, p.telefone, p.regime, p.sistema_id).lastInsertRowid);
       iniciarOnboarding(db, clienteId);
     }
-    db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(clienteId, p.sistema_id, p.plano, p.valor_centavos, p.ciclo, p.dia_vencimento, o.inicio);
+    db.prepare(`INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, dia_vencimento, inicio, contrato_data, proposta_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(clienteId, p.sistema_id, p.plano, p.valor_centavos, p.ciclo, p.dia_vencimento, o.inicio,
+        (p.contrato_assinado_em ?? p.aceita_em)?.slice(0, 10) ?? o.inicio, id);
     if (o.marcarObrigacoes && p.regime) {
       const ins = db.prepare(`INSERT OR IGNORE INTO obrigacoes_cliente (cliente_id, tipo_id) VALUES (?, ?)`);
       for (const t of sugeridosPara(db, p.regime)) ins.run(clienteId, t);
