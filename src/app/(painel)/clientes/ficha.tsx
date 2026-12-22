@@ -12,7 +12,7 @@ import { nomeCompetencia, REGIMES_OBRIG, STATUS_TAREFA, type StatusTarefa } from
 import { nomeCanal } from "@/lib/origem";
 import { linkAbrir } from "@/lib/sso";
 import { pode, temEquipe, type Usuario } from "@/lib/usuarios";
-import { brl, dataBR, hoje, nomeMes } from "@/lib/util";
+import { brl, dataBR, hoje, nomeMes, plural } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, Tag, statusFatura } from "@/components/ui";
 import { CampoDocumento, CampoTelefone, CamposEndereco } from "@/components/cadastro";
 import { FALTAS, faltasDoCliente, type ClienteCadastro } from "@/lib/cadastro";
@@ -96,13 +96,13 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
 
   return (
     <>
-      <p><Link href="/clientes">← Clientes</Link></p>
+      <p className="voltar"><Link href="/clientes">← Clientes</Link></p>
       <div className="barra">
         <div>
           <h1 style={{ marginBottom: 4 }}>{c.nome} {!c.ativo && <span className="tag">Inativo</span>}</h1>
           <p className="sub" style={{ margin: 0 }}>
             {formatarDoc(c.documento)} · {c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : "regime não informado"} · {c.email ?? "sem e-mail"}
-            {c.telefone ? ` · ${c.telefone}` : ""} · origem: {c.origem ?? "manual"}{c.externo_id ? ` (#${c.externo_id})` : ""}
+            {c.telefone ? ` · ${c.telefone}` : ""} · cliente desde {fin?.clienteDesde ? dataBR(fin.clienteDesde) : dataBR(c.criado_em)} · origem: {c.origem ?? "manual"}{c.externo_id ? ` (#${c.externo_id})` : ""}
             {indic.indicadoPor && <> · indicado por {indic.indicadoPor.id ? <Link href={`/clientes?id=${indic.indicadoPor.id}`}>{indic.indicadoPor.nome}</Link> : indic.indicadoPor.nome}</>}
             {indic.indicou.length > 0 && <> · <Link href="/relacionamento/indicacoes">indicou {indic.indicou.length}</Link></>}
           </p>
@@ -115,13 +115,23 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
       </div>
       <Aviso msg={msg} />
 
-      {topo && (
-        <div className="grid kpis ficha-topo" style={{ marginTop: 14 }}>
+      <div className="grid kpis ficha-topo">
+        {fin && <>
+          <Link href="/analises/reajuste" className="card kpi">
+            <div className="rot">Honorário mensal</div><div className="val">{brl(fin.mensal)}</div>
+            <div className="det">{topo?.reaj ? `reajustado em ${nomeMes(topo.reaj.aplicar_em.slice(0, 7))} (era ${brl(topo.reaj.valor_anterior)})`
+              : topo?.rent?.semReajuste ? <span className={topo.rent.reajustar ? "neg" : ""}>mesmo valor há {topo.rent.semReajuste.meses} meses</span> : plural(fin.assinaturasAtivas, "assinatura ativa")}</div>
+          </Link>
+          <Kpi rot="Em atraso" val={fin.atraso ? brl(fin.atraso) : "—"} tom={fin.atraso ? "neg" : undefined}
+            det={fin.atraso ? `${plural(fin.faturasAtrasadas, "fatura")} desde ${dataBR(fin.atrasoDesde)}` : "nada vencido"} />
+          <Kpi rot="Pago em 12 meses" val={brl(fin.pago12m)} det={fin.pontualidade === null ? "sem pagamentos" : `${fin.pontualidade}% pago até o vencimento`} />
+        </>}
+        {topo && <>
           <Link href={`/relacionamento/risco?c=${c.id}`} className="card kpi">
             <div className="rot">Risco de sair</div>
             {topo.risco ? <>
               <div className={`val ${topo.risco.nivel === "alto" ? "neg" : ""}`}>{{ alto: "Alto", medio: "Atenção", baixo: "Tranquilo" }[topo.risco.nivel]}</div>
-              <div className="det">{topo.risco.pontos} ponto(s){topo.risco.sinais[0] ? ` · ${topo.risco.sinais[0].texto}` : ""}{topo.risco.tudoCertoAte ? ` · tudo certo até ${dataBR(topo.risco.tudoCertoAte)}` : ""}</div>
+              <div className="det">{plural(topo.risco.pontos, "ponto")}{topo.risco.sinais[0] ? ` · ${topo.risco.sinais[0].texto}` : ""}{topo.risco.tudoCertoAte ? ` · tudo certo até ${dataBR(topo.risco.tudoCertoAte)}` : ""}</div>
             </> : <><div className="val">—</div><div className="det">sem assinatura ativa</div></>}
           </Link>
           <Link href="/analises/rentabilidade" className="card kpi">
@@ -132,37 +142,9 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                 {topo.cfg.valor_hora_meta > 0 ? ` · meta ${brl(topo.cfg.valor_hora_meta * 100)}/h` : ""}</div>
             </> : <><div className="val">—</div><div className="det">informe as horas/mês no cadastro</div></>}
           </Link>
-          <Link href="/analises/reajuste" className="card kpi">
-            <div className="rot">Último reajuste</div>
-            {topo.reaj ? <>
-              <div className="val">{nomeMes(topo.reaj.aplicar_em.slice(0, 7))}</div>
-              <div className="det">{topo.reaj.aplicar_em.slice(0, 10) > d ? "vale a partir deste mês · " : ""}{brl(topo.reaj.valor_anterior)} → {brl(topo.reaj.valor_novo)}
-                {topo.reaj.valor_anterior > 0 ? ` (${((topo.reaj.valor_novo / topo.reaj.valor_anterior - 1) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)` : ""}</div>
-            </> : <>
-              <div className={`val ${topo.rent?.reajustar ? "neg" : ""}`}>{topo.rent?.semReajuste ? `${topo.rent.semReajuste.meses} meses` : "—"}</div>
-              <div className="det">{topo.rent?.semReajuste ? `mesmo valor desde ${nomeMes(topo.rent.semReajuste.desde)}` : "nenhum reajuste registrado"}</div>
-            </>}
-          </Link>
-          <a href={fiscal.cnpj ? "#notas" : "/configuracoes#fiscal"} className="card kpi">
-            <div className="rot">Notas fiscais</div>
-            {fiscal.cnpj ? <>
-              <div className={`val ${notasProblema ? "neg" : ""}`}>{notasEmitidas.length}</div>
-              <div className="det">{notasProblema ? `${notasProblema} com problema · ` : ""}{notasEmitidas[0] ? `última: ${nomeMes(notasEmitidas[0].competencia)}` : "nenhuma emitida"}</div>
-            </> : <><div className="val">—</div><div className="det">configure em Configurações › Fiscal</div></>}
-          </a>
-        </div>
-      )}
-
-      <div className="grid kpis" style={{ marginTop: 14 }}>
-        {fin && <>
-          <Kpi rot="Honorário mensal" val={brl(fin.mensal)} det={`${fin.assinaturasAtivas} assinatura(s) ativa(s)`} />
-          <Kpi rot="Em atraso" val={fin.atraso ? brl(fin.atraso) : "—"} tom={fin.atraso ? "neg" : undefined}
-            det={fin.atraso ? `${fin.faturasAtrasadas} fatura(s) desde ${dataBR(fin.atrasoDesde)}` : "nada vencido"} />
-          <Kpi rot="Pago em 12 meses" val={brl(fin.pago12m)} det={fin.pontualidade === null ? "sem pagamentos" : `${fin.pontualidade}% pago até o vencimento`} />
         </>}
         {obr && <Kpi rot="Obrigações em aberto" val={String(obr.abertas.length)} tom={obr.abertas.some((o) => o.prazo < d) ? "neg" : undefined}
-          det={`${obr.abertas.filter((o) => o.prazo < d).length} atrasada(s)`} />}
-        <Kpi rot="Cliente desde" val={fin?.clienteDesde ? dataBR(fin.clienteDesde) : dataBR(c.criado_em)} det={c.horas_mes ? `${String(c.horas_mes).replace(".", ",")} h/mês` : c.regime && horasPadrao[c.regime] ? `${String(horasPadrao[c.regime]).replace(".", ",")} h/mês (estimado pelo regime)` : "horas/mês não informadas"} />
+          det={obr.abertas.some((o) => o.prazo < d) ? plural(obr.abertas.filter((o) => o.prazo < d).length, "atrasada") : "nenhuma atrasada"} />}
       </div>
 
       <div className="grid duas" style={{ marginBottom: 16, alignItems: "start" }}>
@@ -227,7 +209,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                   {z.criado_em ? ` · contato desde ${dataBR(z.criado_em)}` : ""}
                 </p>
                 <p className="muted">
-                  {z.mensagens} mensagem(ns), {z.recebidas} do cliente{z.ultima_mensagem_em ? ` · última em ${dataBR(z.ultima_mensagem_em)}` : ""}
+                  {plural(z.mensagens, "mensagem")}, {z.recebidas} do cliente{z.ultima_mensagem_em ? ` · última em ${dataBR(z.ultima_mensagem_em)}` : ""}
                 </p>
                 {z.ultima_mensagem && (
                   <div className="card" style={{ padding: 10, marginBottom: 10 }}>

@@ -8,7 +8,7 @@ import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
 import { guiasConfirmadas, guiasParaConferir, mensagemDaGuia, obrigacoesCandidatas, TIPOS_GUIA, type Guia } from "@/lib/guias";
-import { brl, dataBR, nomeMes } from "@/lib/util";
+import { brl, dataBR, nomeMes, plural } from "@/lib/util";
 import { enviosDasGuias } from "@/lib/fechamento";
 import { envioGuiaAcao, excluirGuiaAcao, guiasLoteAcao } from "../acoes-obrigacoes";
 import { enviarAvisosAcao, guiaPagaAcao, publicarGuiasAcao } from "../acoes-portal";
@@ -50,7 +50,7 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
     {conferir.length > 0 && (
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>Conferir {conferir.length} guia(s) <Ajuda texto="Abra o PDF e confira cada campo. Ao confirmar, a guia fica pronta para enviar e a obrigação ligada passa para “em andamento” (guia gerada)." /></h2>
+          <h2 style={{ margin: 0 }}>Conferir {plural(conferir.length, "guia")} <Ajuda texto="Abra o PDF e confira cada campo. Ao confirmar, a guia fica pronta para enviar e a obrigação ligada passa para “em andamento” (guia gerada)." /></h2>
         </div>
         <form action={guiasLoteAcao}>
           {conferir.map((g) => <Conferir key={g.id} g={g} clientes={clientes} />)}

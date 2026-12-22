@@ -375,7 +375,7 @@ test("cobrança: lista o que cobrar, monta a mensagem e registra o contato só q
   const msg = montarMensagem(MODELOS_PADRAO.atraso, l[0], "PIXCODE");
   assert.match(msg, /^Olá, Maria!/);
   assert.match(msg, /R\$\s?300,00/);
-  assert.match(msg, /01\/12\/2026 \(9 dia\(s\) de atraso\)/);
+  assert.match(msg, /01\/12\/2026 \(9 dias de atraso\)/);
   assert.match(msg, /Pix copia e cola:\nPIXCODE/);
   assert.doesNotMatch(montarMensagem(MODELOS_PADRAO.atraso, l[0], null), /Pix/);
   assert.match(montarMensagem("Olá, {nome}!", { ...l[0], cliente: "Padaria Pão Dourado Ltda", documento: "12345678000195" }, null), /Olá, Padaria Pão Dourado Ltda!/);
@@ -527,7 +527,7 @@ test("origem dos clientes: agrupa por canal, soma receita das assinaturas e gast
   const l = leituras(r).join(" | ");
   assert.match(l, /Google Ads é o canal que mais trouxe receita/);
   assert.match(l, /Meta Ads.*nenhum cliente fechado/);
-  assert.match(l, /1 lead\(s\) fechado\(s\) ainda sem assinatura/);
+  assert.match(l, /1 lead fechado ainda sem assinatura/);
 });
 
 import { contatoNoZapflow, linhaDoTempo, obrigacoesDoCliente, resumoFinanceiro } from "../src/lib/ficha.ts";
@@ -856,10 +856,10 @@ test("clientes em risco: sinais de pagamento, documentos, plano e conversa", asy
   const p = r[0];
   assert.equal(p.nivel, "alto");
   const textos = p.sinais.map((s) => s.texto).join(" | ");
-  assert.match(textos, /1 fatura\(s\) em atraso há 39 dia\(s\)/);
+  assert.match(textos, /1 fatura em atraso há 39 dias/);
   assert.match(textos, /pagou com atraso 3 de 4 faturas/);
   assert.match(textos, /cobrado 2 vezes sem pagar/);
-  assert.match(textos, /1 documento\(s\) que não chegaram \(pedido desde out\/26\)/);
+  assert.match(textos, /1 documento que não chegou \(pedido desde out\/26\)/);
   assert.match(textos, /Simples baixou de R\$\s?450,00 para R\$\s?400,00 em out\/26/);
   assert.match(textos, /não escreve no WhatsApp há 131 dias/);
   assert.match(textos, /4 mensagens suas sem resposta/);
@@ -1010,7 +1010,7 @@ test("migrações reversíveis: sobem uma vez e desfazem", async () => {
   const cols = () => (db.prepare(`PRAGMA table_info(clientes)`).all() as { name: string }[]).map((c) => c.name);
   assert.ok(cols().includes("municipio_ibge"));
   assert.ok(listarMigracoes(db).every((m) => m.aplicada_em));
-  assert.deepEqual(desfazerMigracao(db, "001-endereco-clientes"), ["025-contratos", "024-marketing-postagens", "023-status-de-origem", "022-pedidos-whatsapp", "021-portal-cliente", "020-nfe-distribuicao", "019-arquivos-recebidos", "018-fechamento", "017-certidoes", "016-governo", "015-guias", "014-contrato-ajuda", "013-backups", "012-acesso", "011-links-site", "010-contrato-govbr", "009-proposta-lead", "008-nps", "007-propostas", "006-vendas", "005-vencimentos", "004-projecao", "003-inter", "002-nfse", "001-endereco-clientes"]); // desfaz a pedida e as posteriores
+  assert.deepEqual(desfazerMigracao(db, "001-endereco-clientes"), ["026-ajuste-prazos", "025-contratos", "024-marketing-postagens", "023-status-de-origem", "022-pedidos-whatsapp", "021-portal-cliente", "020-nfe-distribuicao", "019-arquivos-recebidos", "018-fechamento", "017-certidoes", "016-governo", "015-guias", "014-contrato-ajuda", "013-backups", "012-acesso", "011-links-site", "010-contrato-govbr", "009-proposta-lead", "008-nps", "007-propostas", "006-vendas", "005-vencimentos", "004-projecao", "003-inter", "002-nfse", "001-endereco-clientes"]); // desfaz a pedida e as posteriores
   assert.ok(!cols().includes("cep"));
   aplicarMigracoes(db);
   assert.ok(cols().includes("cep"));

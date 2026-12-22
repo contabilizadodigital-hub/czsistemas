@@ -3,7 +3,7 @@ import { ultimoSaldoExtrato } from "./conciliacao.ts";
 import { CATEGORIA_RETIRADA, todasConfig, type Cenario } from "./config.ts";
 import { naArea, naAreaOuGeral, saldoRealizado, type Assinatura, type DespesaRecorrente } from "./financeiro.ts";
 import { valorNaCompetencia } from "./reajuste.ts";
-import { cobraNoMes, dentroDoPeriodo, hoje, mesAtual, somarMeses, valorMensal } from "./util.ts";
+import { cobraNoMes, dentroDoPeriodo, hoje, mesAtual, somarMeses, valorMensal, plural } from "./util.ts";
 
 /**
  * Projeção de caixa do escritório (tela Análises › Projeção, Painel).
@@ -79,7 +79,7 @@ export function cenariosDaProjecao(db: DB): { cenarios: Cenarios; fonte: FonteCe
   if (cfg.projecao_modo === "manual" || h.meses < MIN_MESES_HISTORICO) {
     return {
       cenarios: cfg.cenarios, historico: h,
-      fonte: { modo: "manual", meses: h.meses, motivo: cfg.projecao_modo === "manual" ? "valores fixos de Configurações" : `só ${h.meses} mês(es) de histórico: valores fixos de Configurações` },
+      fonte: { modo: "manual", meses: h.meses, motivo: cfg.projecao_modo === "manual" ? "valores fixos de Configurações" : `só ${plural(h.meses, "mês")} de histórico: valores fixos de Configurações` },
     };
   }
   const base: Cenario = { crescimento: h.crescimento, churn: h.churn, inadimplencia: h.inadimplencia, reajusteDespesas: cfg.cenarios.base.reajusteDespesas };
@@ -87,7 +87,7 @@ export function cenariosDaProjecao(db: DB): { cenarios: Cenarios; fonte: FonteCe
   const mais = (x: number) => um(x * (1 + v)), menos = (x: number) => um(Math.max(0, x * (1 - v)));
   return {
     historico: h,
-    fonte: { modo: "historico", meses: h.meses, motivo: `baseado em ${h.meses} mês(es) reais` },
+    fonte: { modo: "historico", meses: h.meses, motivo: `baseado em ${plural(h.meses, "mês")} reais` },
     cenarios: {
       base,
       pessimista: { crescimento: menos(base.crescimento), churn: mais(base.churn), inadimplencia: mais(base.inadimplencia), reajusteDespesas: mais(base.reajusteDespesas) },

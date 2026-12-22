@@ -3,7 +3,7 @@ import { sistemaZapflow } from "./fechados.ts";
 import { naArea, naAreaOuGeral } from "./financeiro.ts";
 import { buscarLista, type Fetcher } from "./integracoes.ts";
 import { notasBaixas, nomeTrimestre } from "./nps.ts";
-import { dataBR, nomeMes, somarMeses, valorMensal } from "./util.ts";
+import { dataBR, nomeMes, somarMeses, valorMensal, plural } from "./util.ts";
 import { normalizarDocumento } from "./formatos.ts";
 
 /**
@@ -98,7 +98,7 @@ export function avaliarRisco(db: DB, hojeISO: string, atividade: Atividade[] | n
     const at = q.atraso.get(c.id, hojeISO) as { n: number; v: number; desde: string | null };
     if (at.n && at.desde) {
       const d = dias(at.desde, hojeISO);
-      sinais.push({ tipo: "pagamento", pontos: d > 30 ? 35 : 20, texto: `${at.n} fatura(s) em atraso há ${d} dia(s)` });
+      sinais.push({ tipo: "pagamento", pontos: d > 30 ? 35 : 20, texto: `${plural(at.n, "fatura")} em atraso há ${plural(d, "dia")}` });
     }
     const h = q.hist.get(hojeISO, c.id, seisMeses, hojeISO) as { total: number; atrasadas: number | null };
     const atrasadas = h.atrasadas ?? 0;
@@ -108,7 +108,7 @@ export function avaliarRisco(db: DB, hojeISO: string, atividade: Atividade[] | n
 
     // documentos
     const dc = q.docs.get(c.id, mes) as { n: number; desde: string | null };
-    if (dc.n) sinais.push({ tipo: "documentos", pontos: dc.n >= 3 || (dc.desde && dc.desde < somarMeses(mes, -1)) ? 20 : 10, texto: `${dc.n} documento(s) que não chegaram (pedido desde ${nomeMes(dc.desde!)})` });
+    if (dc.n) sinais.push({ tipo: "documentos", pontos: dc.n >= 3 || (dc.desde && dc.desde < somarMeses(mes, -1)) ? 20 : 10, texto: `${plural(dc.n, "documento")} que não ${dc.n === 1 ? "chegou" : "chegaram"} (pedido desde ${nomeMes(dc.desde!)})` });
 
     // plano
     for (const a of ass) {

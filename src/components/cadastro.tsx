@@ -1,5 +1,6 @@
 "use client";
 
+import { plural } from "@/lib/util";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { avisoCep, avisoDocumento, formatarDocumento, mascaraCep, mascaraTelefone, soDigitos, tipoDocumento } from "@/lib/formatos";
@@ -101,7 +102,7 @@ export function MarcarTodos({ form }: { form: string }) {
         f?.querySelectorAll<HTMLInputElement>("input[name=ids]").forEach((c) => (c.checked = e.target.checked));
         f?.dispatchEvent(new Event("change"));
       }} />
-      <span>{n ? `${n} selecionado(s)` : "Marcar todos"}</span>
+      <span>{n ? `${plural(n, "selecionado")}` : "Marcar todos"}</span>
     </label>
   );
 }

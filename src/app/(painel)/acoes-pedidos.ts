@@ -1,5 +1,6 @@
 "use server";
 
+import { plural } from "@/lib/util";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
@@ -23,7 +24,7 @@ export async function buscarPedidosAcao() {
   let msg: string;
   try {
     const r = await buscarPedidosZapflow(getDb());
-    msg = r.novos ? `${r.novos} pedido(s) novo(s) para responder.` : "Nenhum pedido novo no WhatsApp.";
+    msg = r.novos ? `${plural(r.novos, "pedido novo")} para responder.` : "Nenhum pedido novo no WhatsApp.";
   } catch (e) { msg = `Erro: ${(e as Error).message}`; }
   voltar(msg);
 }

@@ -15,8 +15,9 @@ export function paraCentavos(valor: string | number | null | undefined): number 
   return Math.round(n * 100);
 }
 
-export function hoje(): string {
-  return new Date().toISOString().slice(0, 10);
+/** Data de hoje no fuso de Brasília (UTC-3, sem horário de verão). Em UTC, depois das 21h já seria "amanhã". */
+export function hoje(agora: Date = new Date()): string {
+  return new Date(agora.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
 }
 
 export function mesAtual(): string {
@@ -86,4 +87,15 @@ export function dentroDoPeriodo(inicio: string, fim: string | null, competencia:
   if (competencia < inicio.slice(0, 7)) return false;
   if (fim && competencia > fim.slice(0, 7)) return false;
   return true;
+}
+
+const REGRAS_PLURAL: [RegExp, string][] = [[/ão$/, "ões"], [/ês$/, "eses"], [/m$/, "ns"], [/([rz])$/, "$1es"], [/s$/, "s"], [/$/, "s"]];
+/** plural(1, "fatura paga") → "1 fatura paga"; plural(3, "fatura paga") → "3 faturas pagas". */
+export function plural(n: number | string, palavras: string): string {
+  if (Math.abs(Number(n)) === 1) return `${n} ${palavras}`;
+  return `${n} ${palavras.split(" ").map((p) => { const [de, para] = REGRAS_PLURAL.find(([r]) => r.test(p))!; return p.replace(de, para); }).join(" ")}`;
+}
+/** Acerta os "dia(s)" de textos que vêm de modelos: "5 dia(s)" → "5 dias". */
+export function acertarPlurais(texto: string): string {
+  return texto.replace(/(\d+) ([A-Za-zÀ-ú]+(?:\((?:s|es|ões)\))(?: [A-Za-zÀ-ú]+\((?:s|es|ões)\))*)/g, (_, n: string, p: string) => plural(n, p.replace(/\((?:s|es|ões)\)/g, "")));
 }

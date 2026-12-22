@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { naArea } from "./financeiro.ts";
-import { brl, dataBR } from "./util.ts";
+import { acertarPlurais, brl, dataBR, mesPorExtenso } from "./util.ts";
 import { normalizarDocumento } from "./formatos.ts";
 import { gerarPix, type DadosPix } from "./pix.ts";
 export { MODELOS_PADRAO, type ModelosCobranca } from "./config.ts";
@@ -89,10 +89,10 @@ export function montarMensagem(modelo: string, item: ItemCobranca, pix: string |
   const primeiroNome = cpf ? item.cliente.trim().split(/\s+/)[0] : item.cliente.trim();
   const troca: Record<string, string> = {
     nome: primeiroNome, cliente: item.cliente, descricao: item.descricao, valor: brl(item.valor_centavos),
-    vencimento: dataBR(item.vencimento), dias: String(Math.max(0, item.dias)), competencia: item.competencia,
+    vencimento: dataBR(item.vencimento), dias: String(Math.max(0, item.dias)), competencia: mesPorExtenso(item.competencia),
     pix: pix ? `\n\nPix copia e cola:\n${pix}` : "",
   };
-  return modelo.replace(/\{(\w+)\}/g, (m, k: string) => (k in troca ? troca[k] : m));
+  return acertarPlurais(modelo.replace(/\{(\w+)\}/g, (m, k: string) => (k in troca ? troca[k] : m)));
 }
 
 export function registrarContato(db: DB, faturaId: number, u: { id: number; nome: string } | null, canal: string, observacao: string | null) {

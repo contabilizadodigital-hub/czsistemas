@@ -1,3 +1,4 @@
+import { plural } from "./util.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -224,7 +225,7 @@ export function fazerBackup(db: DB, motivo: string, agora = new Date(), base = p
       }
     }
     const apagados = limparAntigos(c.pasta, c.manter);
-    if (apagados) avisos.push(`${apagados} backup(s) antigo(s) apagado(s)`);
+    if (apagados) avisos.push(`${plural(apagados, "backup antigo apagado")}`);
     r = { ok: true, arquivo: destino, tamanho: pacote.length, avisos };
   } catch (e) {
     r = { ok: false, avisos, erro: (e as Error).message };
@@ -250,7 +251,7 @@ export function situacaoBackup(db: DB, agora = new Date()): Situacao {
   else if (!ultimo) alerta = lerConfigBackup(db).ligado ? "Nenhum backup feito ainda." : "Backup automático desligado.";
   else {
     const horas = (agora.getTime() - new Date(ultimo.criado_em.replace(" ", "T") + "Z").getTime()) / 3_600_000;
-    if (horas > 48) alerta = `Último backup há ${Math.floor(horas / 24)} dia(s).`;
+    if (horas > 48) alerta = `Último backup há ${plural(Math.floor(horas / 24), "dia")}.`;
   }
   return { ultimo, ultimaTentativa, alerta };
 }

@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { BotaoConfirmar } from "@/components/acoes";
+import { BotaoConfirmar, BotaoJanela, MenuMais } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
 import { pode } from "@/lib/usuarios";
-import { brl, dataBR } from "@/lib/util";
+import { brl, dataBR, hoje } from "@/lib/util";
 import { listaOrcamentos, mensagemOrcamento, tabelaDePrecos, type Orcamento } from "@/lib/vendas";
 import { Aviso } from "@/components/ui";
 import { PedidoTexto } from "@/components/documentos";
@@ -30,7 +30,7 @@ export default async function Avulsos({ searchParams }: { searchParams: SP }) {
   const clientes = db.prepare(`SELECT id, nome FROM clientes WHERE ativo = 1 ORDER BY nome`).all() as { id: number; nome: string }[];
   const sel = sp.o ? listaOrcamentos(db).find((o) => String(o.id) === sp.o) : undefined;
   const zap = Boolean(sistemaZapflow(db));
-  const venc = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  const venc = new Date(Date.parse(`${hoje()}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
 
   return (
     <>
@@ -46,11 +46,21 @@ export default async function Avulsos({ searchParams }: { searchParams: SP }) {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>Orçamentos</h2>
           <div className="abas" style={{ margin: 0 }}>
             <Link className={!todos ? "ativa" : ""} href="/oportunidades/avulsos">Aguardando</Link>
-            <Link className={todos ? "ativa" : ""} href="/oportunidades/avulsos?ver=todos">Ver todos</Link>
+            <Link className={todos ? "ativa" : ""} href="/oportunidades/avulsos?ver=todos">Todos</Link>
           </div>
+          {editar && <BotaoJanela rotulo="+ Novo orçamento" titulo="Novo orçamento" classe=""><form action={criarOrcamentoAcao}><div className="linha campos">
+            <label>Cliente<select name="cliente_id" required defaultValue="">
+              <option value="" disabled>escolha</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select></label>
+            <label>Serviço<select name="servico_id" defaultValue="">
+              <option value="">outro (escrever)</option>{precos.map((s) => <option key={s.id} value={s.id}>{s.nome} · {brl(s.valor_centavos)}</option>)}
+            </select></label>
+            <label>Descrição<input name="descricao" maxLength={120} placeholder="se for outro serviço" /></label>
+            <label>Valor (R$)<input name="valor" inputMode="decimal" placeholder="da tabela" style={{ width: 110 }} /></label>
+            <label>Pedido veio por<select name="origem" defaultValue="central"><option value="central">Central</option><option value="zapflow">ZapFlow</option><option value="portal">Portal</option></select></label></div>
+            <div className="acoes janela-pe"><button type="submit">Criar orçamento</button></div></form></BotaoJanela>}
         </div>
         {lista.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhum orçamento {todos ? "" : "aguardando"}.</p> : (
           <div className="tabela"><table>
@@ -67,33 +77,21 @@ export default async function Avulsos({ searchParams }: { searchParams: SP }) {
                 {editar && <td>{o.status === "aberto" && (
                   <div className="acoes">
                     <Link className="btn mini sec" href={`/oportunidades/avulsos?o=${o.id}`}>Mandar</Link>
-                    <form action={aprovarOrcamentoAcao} className="linha">
+                    <form action={aprovarOrcamentoAcao}>
                       <input type="hidden" name="id" value={o.id} />
-                      <input type="date" name="vencimento" defaultValue={venc} aria-label="Vencimento da fatura" style={{ width: 150 }} />
                       <BotaoConfirmar rotulo="Aprovar" classe="mini" perigo={false} titulo="Aprovar orçamento" confirmar="Aprovar e criar fatura"
-                        texto={`Cria a fatura avulsa de ${brl(o.valor_centavos)} para ${o.cliente}. Nada é enviado ao cliente; a nota fiscal sai pelo Faturamento.`} />
+                        texto={<><p style={{ marginTop: 0 }}>Cria a fatura avulsa de {brl(o.valor_centavos)} para {o.cliente}. Nada é enviado ao cliente; a nota fiscal sai pelo Faturamento.</p>
+                          <label className="campo">Vencimento da fatura<input type="date" name="vencimento" defaultValue={venc} /></label></>} />
                     </form>
-                    <form action={recusarOrcamentoAcao}><input type="hidden" name="id" value={o.id} />
-                      <BotaoConfirmar rotulo="Recusado" classe="mini sec" titulo="Cliente recusou" confirmar="Marcar recusado" texto="O orçamento sai da lista de aguardando." /></form>
+                    <MenuMais rotulo={`Mais ações: ${o.cliente}`}>
+                      <form action={recusarOrcamentoAcao}><input type="hidden" name="id" value={o.id} />
+                        <BotaoConfirmar rotulo="Cliente recusou…" classe="mini sec" titulo="Cliente recusou" confirmar="Marcar recusado" texto="O orçamento sai da lista de aguardando." /></form>
+                    </MenuMais>
                   </div>
                 )}</td>}
               </tr>))}
             </tbody>
           </table></div>
-        )}
-        {editar && (
-          <form action={criarOrcamentoAcao} className="linha campos" style={{ marginTop: 12 }}>
-            <label>Cliente<select name="cliente_id" required defaultValue="">
-              <option value="" disabled>escolha</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            </select></label>
-            <label>Serviço<select name="servico_id" defaultValue="">
-              <option value="">outro (escrever)</option>{precos.map((s) => <option key={s.id} value={s.id}>{s.nome} · {brl(s.valor_centavos)}</option>)}
-            </select></label>
-            <label>Descrição<input name="descricao" maxLength={120} placeholder="se for outro serviço" /></label>
-            <label>Valor (R$)<input name="valor" inputMode="decimal" placeholder="da tabela" style={{ width: 110 }} /></label>
-            <label>Pedido veio por<select name="origem" defaultValue="central"><option value="central">Central</option><option value="zapflow">ZapFlow</option><option value="portal">Portal</option></select></label>
-            <button type="submit">Criar orçamento</button>
-          </form>
         )}
       </div>
 

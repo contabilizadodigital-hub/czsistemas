@@ -1,5 +1,6 @@
 "use server";
 
+import { plural } from "@/lib/util";
 import fs from "node:fs";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
@@ -85,7 +86,7 @@ export async function testarBackupAcao(f: FormData) {
   const t = testarBackup(arquivo, senha!);
   if (t.ok) marcarTestado(db, arquivo);
   auditar(db, "backup_testado", { usuarioId: u.id, email: u.email, detalhe: `${path.basename(arquivo)}: ${t.ok ? "ok" : t.erro}` });
-  await voltar(t.ok ? `Backup ${path.basename(arquivo)} conferido: abre com a senha, banco íntegro, ${t.clientes} cliente(s), ${t.itens} arquivo(s).` : `Erro no teste de ${path.basename(arquivo)}: ${t.erro}`);
+  await voltar(t.ok ? `Backup ${path.basename(arquivo)} conferido: abre com a senha, banco íntegro, ${plural(t.clientes ?? 0, "cliente")}, ${plural(t.itens ?? 0, "arquivo")}.` : `Erro no teste de ${path.basename(arquivo)}: ${t.erro}`);
 }
 
 export async function restaurarBackupAcao(f: FormData) {

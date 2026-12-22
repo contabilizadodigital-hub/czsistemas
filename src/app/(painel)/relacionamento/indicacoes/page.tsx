@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { sistemaZapflow } from "@/lib/fechados";
-import { BotaoConfirmar } from "@/components/acoes";
+import { BotaoConfirmar, BotaoJanela, MenuMais } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
@@ -57,9 +57,8 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
       {selP && <Pedir c={selP} editar={editar} voltar={aqui} />}
 
       {editar && (
-        <details className="card" style={{ marginBottom: 16 }} open={ind.length === 0}>
-          <summary><strong>Registrar indicação</strong></summary>
-          <form action={novaIndicacao} className="linha" style={{ marginTop: 12 }}>
+        <div className="acoes" style={{ justifyContent: "flex-end", marginBottom: 12 }}>
+          <BotaoJanela rotulo="+ Registrar indicação" titulo="Registrar indicação" classe="" largura={820}><form action={novaIndicacao}><div className="linha campos">
             <input type="hidden" name="voltar" value={aqui} />
             <label>Quem indicou<select name="indicador" required defaultValue="">
               <option value="" disabled>Escolha…</option>
@@ -76,11 +75,11 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
             <label>Telefone<input name="indicado_telefone" size={14} /></label>
             <label>Data<input type="date" name="data" defaultValue={d} /></label>
             <label>Situação<select name="situacao">{Object.entries(SITUACOES).map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>
-            <label style={{ flex: 1, minWidth: 200 }}>Observação<input name="observacao" /></label>
-            <button type="submit">Registrar</button>
-          </form>
-          <p className="muted" style={{ margin: "8px 0 0" }}>Se o indicado já é cliente cadastrado, escolha o nome dele: a indicação já conta como “virou cliente”.</p>
-        </details>
+            <label style={{ flex: 1, minWidth: 200 }}>Observação<input name="observacao" /></label></div>
+            <div className="acoes janela-pe"><button type="submit">Registrar</button></div></form>
+            <p className="muted" style={{ margin: "8px 0 0" }}>Se o indicado já é cliente cadastrado, escolha o nome dele: a indicação já conta como “virou cliente”.</p>
+          </BotaoJanela>
+        </div>
       )}
 
       <div className="abas">
@@ -101,7 +100,7 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
                   {verFin && <td className="num">{r.mensal ? `${brl(r.mensal)}/mês` : "—"}</td>}
                   <td>{r.agradecidoEm ? <>{dataBR(r.agradecidoEm)}<div className="muted">{FORMAS[r.agradecidoForma ?? ""] ?? r.agradecidoForma}</div></> : <span className="muted">nunca</span>}
                     {r.aAgradecer > 0 && <div><span className="tag warn">{r.aAgradecer} a agradecer</span></div>}</td>
-                  <td><Link className={`btn ${r.aAgradecer ? "" : "sec"}`} style={{ padding: "5px 11px", fontSize: 13 }} href={`/relacionamento/indicacoes?ag=${encodeURIComponent(r.chave)}`}>Agradecer</Link></td>
+                  <td><Link className={`btn mini ${r.aAgradecer ? "" : "sec"}`} href={`/relacionamento/indicacoes?ag=${encodeURIComponent(r.chave)}`}>Agradecer</Link></td>
                 </tr>
               ))}
             </tbody>
@@ -120,15 +119,24 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
                     {i.indicado_telefone && <div className="muted">{i.indicado_telefone}</div>}{i.observacao && <div className="muted">{i.observacao}</div>}</td>
                   <td><span className={`tag ${TAG[i.situacao]}`}>{SITUACOES[i.situacao]}</span>{verFin && i.mensal > 0 && <div className="muted">{brl(i.mensal)}/mês</div>}</td>
                   {editar && <td>
-                    <form action={mudarIndicacao} className="acoes" style={{ flexWrap: "nowrap" }}>
-                      <input type="hidden" name="id" value={i.id} /><input type="hidden" name="voltar" value={aqui} />
-                      <select name="situacao" defaultValue={i.situacao} aria-label="Situação">{Object.entries(SITUACOES).map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select>
-                      {!i.indicado_cliente_id && <select name="indicado_cliente_id" defaultValue="" aria-label="Ligar ao cliente cadastrado">
-                        <option value="">ligar ao cadastro…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>}
-                      <button className="mini sec" type="submit" name="acao" value="salvar">Salvar</button>
-                      <BotaoConfirmar rotulo="Excluir" name="acao" value="excluir" titulo="Excluir indicação" confirmar="Excluir"
-                        texto={<>A indicação de <strong>{i.indicado}</strong> sai do registro e do ranking.</>} />
-                    </form>
+                    <div className="acoes" style={{ justifyContent: "flex-end" }}>
+                      <BotaoJanela rotulo="Editar" titulo={`Indicação de ${i.indicado}`} classe="mini sec">
+                        <form action={mudarIndicacao}>
+                          <input type="hidden" name="id" value={i.id} /><input type="hidden" name="voltar" value={aqui} />
+                          <div className="linha campos">
+                            <label>Situação<select name="situacao" defaultValue={i.situacao}>{Object.entries(SITUACOES).map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>
+                            {!i.indicado_cliente_id && <label>Ligar ao cliente cadastrado<select name="indicado_cliente_id" defaultValue="">
+                              <option value="">—</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>}
+                          </div>
+                          <div className="acoes janela-pe"><button type="submit" name="acao" value="salvar">Salvar</button></div>
+                        </form>
+                      </BotaoJanela>
+                      <MenuMais rotulo={`Mais ações: ${i.indicado}`}>
+                        <form action={mudarIndicacao}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="voltar" value={aqui} />
+                          <BotaoConfirmar rotulo="Excluir…" name="acao" value="excluir" titulo="Excluir indicação" confirmar="Excluir"
+                            texto={<>A indicação de <strong>{i.indicado}</strong> sai do registro e do ranking.</>} /></form>
+                      </MenuMais>
+                    </div>
                   </td>}
                 </tr>
               ))}
@@ -152,7 +160,7 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
                     {verFin && <td className="num">{brl(c.mensal)}</td>}
                     <td>{c.jaIndicou ? `${c.jaIndicou}×` : <span className="muted">—</span>}</td>
                     <td className="muted">{c.pedidoEm ? dataBR(c.pedidoEm) : "nunca"}</td>
-                    <td><Link className="btn" style={{ padding: "5px 11px", fontSize: 13 }} href={`/relacionamento/indicacoes?aba=pedir&p=${c.id}`}>Pedir</Link></td>
+                    <td><Link className="btn mini" href={`/relacionamento/indicacoes?aba=pedir&p=${c.id}`}>Pedir</Link></td>
                   </tr>
                 ))}
               </tbody>

@@ -10,7 +10,7 @@ import {
   removerDocEmpresa, tirarDoAr, trocarToken,
 } from "@/lib/portal-cliente";
 import { auditar } from "@/lib/usuarios";
-import { brl, dataBR, hoje } from "@/lib/util";
+import { brl, dataBR, hoje, plural } from "@/lib/util";
 
 /**
  * Portal do cliente (C4): tudo no clique. Publicar no site, trocar o link, tirar do ar, documentos da empresa,
@@ -99,8 +99,8 @@ export async function publicarGuiasAcao(f: FormData) {
   let msg: string;
   try {
     const r = await publicarGuias(db, canalDoSite(db), lista, u.nome, hoje());
-    msg = `${lista.length} guia(s) publicada(s) no Portal de ${r.publicados} cliente(s).${r.erros.length ? ` Erro: ${r.erros.join("; ")}` : ""}`;
-    auditar(db, "guias_publicadas", { usuarioId: u.id, email: u.email, detalhe: `${lista.length} guia(s)` });
+    msg = `${plural(lista.length, "guia publicada")} no Portal de ${plural(r.publicados, "cliente")}.${r.erros.length ? ` Erro: ${r.erros.join("; ")}` : ""}`;
+    auditar(db, "guias_publicadas", { usuarioId: u.id, email: u.email, detalhe: `${plural(lista.length, "guia")}` });
   } catch (e) { msg = `Erro: ${(e as Error).message}`; }
   voltar(aqui, msg);
 }
@@ -142,6 +142,6 @@ export async function enviarAvisosAcao(f: FormData) {
     });
     if (r.ok) { registrarAviso(db, g.id); ok++; } else erros.push(`${g.cliente}: ${r.erro}`);
   }
-  auditar(db, "avisos_guias", { usuarioId: u.id, email: u.email, detalhe: `${ok} aviso(s)` });
-  voltar(aqui, `${ok} aviso(s) enviado(s) pelo ZapFlow.${erros.length ? ` Erro: ${erros.join("; ")}` : ""}`);
+  auditar(db, "avisos_guias", { usuarioId: u.id, email: u.email, detalhe: `${plural(ok, "aviso")}` });
+  voltar(aqui, `${plural(ok, "aviso enviado")} pelo ZapFlow.${erros.length ? ` Erro: ${erros.join("; ")}` : ""}`);
 }

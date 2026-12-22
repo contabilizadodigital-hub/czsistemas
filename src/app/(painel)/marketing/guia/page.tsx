@@ -54,7 +54,7 @@ export default async function GuiaMarketing({ searchParams }: { searchParams: Pr
       {aba === "postar" && (
         <section>
           <p className="muted">Próximos 30 dias. Copie a legenda, baixe a imagem e poste você mesmo. Depois marque como postado.
-            <Ajuda texto="Os lembretes saem dos prazos reais da tabela de obrigações (3 dias antes). Com o site conectado, entram também as pautas do que as pessoas estão buscando. Nada é publicado pela Central." /></p>
+            <Ajuda texto="Os lembretes saem dos prazos da agenda da Receita, já ajustados para dia útil (3 dias antes). Com o site conectado, entram também as pautas do que as pessoas estão buscando. Nada é publicado pela Central." /></p>
           {lista.length === 0 && <div className="card muted">Nada para postar agora. {posts.length > 0 && <Link href="/marketing/guia?todas=1">Ver as já postadas</Link>}</div>}
           <div className="posts">
             {lista.map((p) => (
@@ -62,6 +62,7 @@ export default async function GuiaMarketing({ searchParams }: { searchParams: Pr
                 <div className="post-topo">
                   <span className="tag info">{semana(p.data)} {dataBR(p.data)}</span>
                   <span className={`tag ${p.origem === "prazo" ? "warn" : "ok"}`}>{p.origem === "prazo" ? "Lembrete de prazo" : "Pauta"}</span>
+                  {p.conferir && <span className="tag bad" title="Este prazo cai em fim de semana ou feriado e a regra não foi conferida em fonte oficial. Confira a data antes de postar.">Confira a data</span>}
                   {p.postadoEm && <span className="tag inativo">Postado</span>}
                 </div>
                 {p.imagem && <div className="post-arte" dangerouslySetInnerHTML={{ __html: arteSvg(p.imagem, cor, escritorio) }} />}

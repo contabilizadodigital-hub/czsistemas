@@ -1,5 +1,6 @@
 "use server";
 
+import { plural } from "@/lib/util";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
@@ -27,7 +28,7 @@ export async function gerarListaDocumentos(f: FormData) {
   const mes = txt(f, "mes");
   if (!mesOk(mes)) voltar("/documentos", "Erro: mês inválido.");
   const n = gerarListaDoMes(getDb(), mes);
-  voltar(`/documentos?mes=${mes}`, n ? `${n} documento(s) a pedir na lista do mês.` : "Nada novo: a lista deste mês já existe ou nenhum cliente tem documentos marcados (aba Clientes).");
+  voltar(`/documentos?mes=${mes}`, n ? `${plural(n, "documento")} a pedir na lista do mês.` : "Nada novo: a lista deste mês já existe ou nenhum cliente tem documentos marcados (aba Clientes).");
 }
 
 export async function statusDocumento(f: FormData) {
@@ -41,7 +42,7 @@ export async function statusDocumento(f: FormData) {
 export async function recebiTudo(f: FormData) {
   const u = await exigirPermissao("obrigacoes.editar");
   const n = marcarTudoRecebido(getDb(), num(f, "cliente_id")!, txt(f, "mes"), u.nome);
-  voltar(destino(f), `${n} documento(s) marcado(s) como recebido(s).`);
+  voltar(destino(f), `${plural(n, "documento marcado")} como ${n === 1 ? "recebido" : "recebidos"}.`);
 }
 
 /** Registra que a pessoa pediu os documentos (depois de enviar pelo WhatsApp, ligar etc.). */
@@ -102,8 +103,8 @@ export async function buscarArquivosAcao() {
   let msg: string;
   try {
     const r = await buscarArquivosZapflow(db, mesAtual());
-    msg = `${r.novos} arquivo(s) novo(s) do WhatsApp.${r.repetidos ? ` ${r.repetidos} já estava(m) aqui.` : ""}${r.erros.length ? ` Erro em ${r.erros.length}: ${r.erros.join("; ")}` : ""}`;
-    auditar(db, "arquivos_buscados", { usuarioId: u.id, email: u.email, detalhe: `${r.novos} novo(s)` });
+    msg = `${plural(r.novos, "arquivo novo")} do WhatsApp.${r.repetidos ? ` ${r.repetidos} já estava(m) aqui.` : ""}${r.erros.length ? ` Erro em ${r.erros.length}: ${r.erros.join("; ")}` : ""}`;
+    auditar(db, "arquivos_buscados", { usuarioId: u.id, email: u.email, detalhe: `${plural(r.novos, "novo")}` });
   } catch (e) { msg = `Erro: ${(e as Error).message}`; }
   voltar(ARQ, msg.slice(0, 900));
 }
@@ -119,14 +120,14 @@ export async function arquivosLoteAcao(f: FormData) {
   const db = getDb();
   if (txt(f, "acao") === "descartar") {
     const n = descartarArquivos(db, ids);
-    auditar(db, "arquivos_descartados", { usuarioId: u.id, email: u.email, detalhe: `${n} arquivo(s)` });
-    voltar(ARQ, `${n} arquivo(s) descartado(s).`);
+    auditar(db, "arquivos_descartados", { usuarioId: u.id, email: u.email, detalhe: `${plural(n, "arquivo")}` });
+    voltar(ARQ, `${plural(n, "arquivo descartado")}.`);
   }
   const r = await confirmarArquivos(db, ids.map((id) => ({
     id, cliente_id: num(f, `cliente_${id}`) || null, tipo: txt(f, `tipo_${id}`) in TIPOS_ARQUIVO ? txt(f, `tipo_${id}`) : null, item_id: num(f, `item_${id}`) || null,
   })), u.nome, hoje());
-  auditar(db, "arquivos_confirmados", { usuarioId: u.id, email: u.email, detalhe: `${r.feitos} arquivo(s), ${r.guias} guia(s)` });
-  voltar(ARQ, `${r.feitos} arquivo(s) confirmado(s).${r.guias ? ` ${r.guias} guia(s) foram para Obrigações › Guias, para conferir.` : ""}${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
+  auditar(db, "arquivos_confirmados", { usuarioId: u.id, email: u.email, detalhe: `${plural(r.feitos, "arquivo")}, ${plural(r.guias, "guia")}` });
+  voltar(ARQ, `${plural(r.feitos, "arquivo confirmado")}.${r.guias ? ` ${plural(r.guias, "guia")} ${r.guias === 1 ? "foi" : "foram"} para Obrigações › Guias, para conferir.` : ""}${r.problemas.length ? ` Erro, ficaram para conferir: ${r.problemas.join("; ")}` : ""}`.slice(0, 900));
 }
 
 /** Traz do site o que os clientes enviaram pelo Portal (e as demais respostas dos links). Só no clique. */
@@ -142,7 +143,7 @@ export async function buscarPortalAcao() {
   try {
     const r = await buscarERegistrar(db, canal!, hoje());
     const depois = (db.prepare(`SELECT COUNT(*) AS n FROM arquivos_recebidos WHERE origem = 'portal'`).get() as { n: number }).n;
-    msg = `${depois - antes} arquivo(s) novo(s) do Portal.${r.erros.length ? ` Não aplicados: ${r.erros.join("; ")}` : ""}`;
+    msg = `${plural(depois - antes, "arquivo novo")} do Portal.${r.erros.length ? ` Não aplicados: ${r.erros.join("; ")}` : ""}`;
     const { auditar } = await import("@/lib/usuarios");
     auditar(db, "arquivos_buscados", { usuarioId: u.id, email: u.email, detalhe: `portal: ${depois - antes}` });
   } catch (e) { msg = `Erro: ${(e as Error).message}`; }

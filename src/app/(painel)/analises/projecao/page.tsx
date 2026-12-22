@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 import { infoCredenciaisInter } from "@/lib/inter/servico";
 import { lancamentosAnuais, MESES_INADIMPLENCIA, resumoProjecao, type Cenarios, type PremissasProjecao } from "@/lib/projecao";
 import { pode } from "@/lib/usuarios";
-import { brl, dataBR, nomeMes, paraCentavos } from "@/lib/util";
+import { brl, dataBR, nomeMes, paraCentavos, plural } from "@/lib/util";
 import { Ajuda, Aviso, GraficoSaldo, Kpi } from "@/components/ui";
 import { Simulador } from "@/components/simulador";
 import { lerCache } from "@/lib/crescimento";
@@ -66,7 +66,7 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
 
       {l0.qtdSemFatura > 0 && (
         <div className="aviso">
-          {l0.qtdSemFatura} assinatura(s) sem fatura em {nomeMes(l0.competencia)}: {brl(l0.previstasSemFatura)} entram como previstas (fatura não gerada).{" "}
+          {plural(l0.qtdSemFatura, "assinatura")} sem fatura em {nomeMes(l0.competencia)}: {brl(l0.previstasSemFatura)} entram como previstas (fatura não gerada).{" "}
           <Link href="/faturamento">Gerar faturas</Link>
         </div>
       )}
@@ -107,7 +107,7 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
         <Kpi rot={`Saldo em ${nomeMes(r.linhas.at(-1)!.competencia)}`} val={brl(r.final)} tom={r.final >= 0 ? "pos" : "neg"} det={`${p.meses} meses · ${NOMES[cenario].toLowerCase()}`} />
         <Kpi rot="Menor saldo do período" val={brl(r.menor.valor)} tom={r.menor.valor < 0 || (r.reserva > 0 && r.menor.valor < r.reserva) ? "neg" : undefined} det={nomeMes(r.menor.competencia)} />
         <div className="card kpi">
-          <div className="rot">Retirada possível por mês <Ajuda texto={`Quanto dá para tirar todo mês sem o saldo ficar abaixo da reserva (${brl(r.reserva)} = ${cfg.reserva_meses.toLocaleString("pt-BR")} mês(es) de despesa fixa de ${brl(r.despesaFixa)}) em nenhum mês do período.`} /></div>
+          <div className="rot">Retirada possível por mês <Ajuda texto={`Quanto dá para tirar todo mês sem o saldo ficar abaixo da reserva (${brl(r.reserva)} = ${plural(cfg.reserva_meses.toLocaleString("pt-BR"), "mês")} de despesa fixa de ${brl(r.despesaFixa)}) em nenhum mês do período.`} /></div>
           <div className={`val ${r.retiradaPossivel > 0 ? "pos" : "neg"}`}>{brl(r.retiradaPossivel)}</div>
           <div className="det">{p.retirada ? `planejada ${brl(p.retirada)}` : l0.retirada ? `lançada como despesa ${brl(l0.retirada)}` : "nenhuma retirada planejada"}</div>
         </div>

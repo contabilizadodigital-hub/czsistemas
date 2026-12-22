@@ -4,7 +4,7 @@ import { rentabilidade } from "@/lib/analise";
 import { todasConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { pode } from "@/lib/usuarios";
-import { brl } from "@/lib/util";
+import { brl, plural } from "@/lib/util";
 import { Aviso, Kpi } from "@/components/ui";
 import { salvarHorasCliente, salvarMetas } from "../../acoes";
 import { CampoHoras } from "@/components/cadastro";
@@ -31,7 +31,7 @@ export default async function Rentabilidade({ searchParams }: { searchParams: Pr
 
       <div className="grid kpis">
         <Kpi rot="Honorários por mês" val={brl(r.total)} det={`${r.linhas.length} clientes`} />
-        <Kpi rot="Horas por mês" val={r.horasTotal ? `${r.horasTotal.toLocaleString("pt-BR")} h` : "—"} det={[semHoras ? `${semHoras} sem horas` : "", estimadas ? `${estimadas} estimada(s) pelo regime` : ""].filter(Boolean).join(" · ") || "todos informados"} />
+        <Kpi rot="Horas por mês" val={r.horasTotal ? `${r.horasTotal.toLocaleString("pt-BR")} h` : "—"} det={[semHoras ? `${semHoras} sem horas` : "", estimadas ? `${plural(estimadas, "estimada")} pelo regime` : ""].filter(Boolean).join(" · ") || "todos informados"} />
         <Kpi rot="Sua hora, em média" val={r.porHoraMedio ? brl(r.porHoraMedio) : "—"}
              det={cfg.valor_hora_meta ? `meta ${brl(cfg.valor_hora_meta * 100)}/h` : "defina uma meta abaixo"}
              tom={r.porHoraMedio && cfg.valor_hora_meta ? (r.porHoraMedio >= cfg.valor_hora_meta * 100 ? "pos" : "neg") : undefined} />

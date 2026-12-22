@@ -4,7 +4,7 @@ import { usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { receberGuia, type ResultadoEnvioGuia } from "@/lib/guias";
 import { auditar, pode } from "@/lib/usuarios";
-import { hoje } from "@/lib/util";
+import { hoje, plural } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
@@ -35,8 +35,8 @@ export async function POST(req: Request) {
   const res: ResultadoEnvioGuia[] = [];
   for (const a of arquivos) res.push(await receberGuia(db, { nome: a.name, pdf: Buffer.from(await a.arrayBuffer()) }, u.nome, hoje(), cliente));
   const ok = res.filter((r) => r.ok).length;
-  auditar(db, "guias_enviadas", { usuarioId: u.id, email: u.email, detalhe: `${ok} de ${res.length} guia(s) lida(s)${cliente ? ` · cliente ${cliente}` : ""}` });
+  auditar(db, "guias_enviadas", { usuarioId: u.id, email: u.email, detalhe: `${ok} de ${plural(res.length, "guia lida")}${cliente ? ` · cliente ${cliente}` : ""}` });
   const falhas = res.filter((r) => !r.ok).map((r) => `${r.nome}: ${r.motivo}`);
-  const msg = `${ok} guia(s) lida(s) para conferir.${falhas.length ? ` Erro em ${falhas.length}: ${falhas.join("; ")}` : ""}`;
+  const msg = `${plural(ok, "guia lida")} para conferir.${falhas.length ? ` Erro em ${falhas.length}: ${falhas.join("; ")}` : ""}`;
   return volta(msg.slice(0, 900));
 }

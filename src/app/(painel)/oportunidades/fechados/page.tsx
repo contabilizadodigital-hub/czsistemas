@@ -6,7 +6,7 @@ import { buscarFechados, sistemaZapflow, type LeadFechado } from "@/lib/fechados
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
 import { propostasPorLead } from "@/lib/propostas";
 import { pode } from "@/lib/usuarios";
-import { brl, dataBR, hoje } from "@/lib/util";
+import { brl, dataBR, hoje, plural } from "@/lib/util";
 import { Aviso } from "@/components/ui";
 import { cadastrarLeadFechado, ignorarLeadFechado, mostrarIgnorados } from "../../acoes";
 import { CampoDocumento } from "@/components/cadastro";
@@ -118,7 +118,7 @@ export default async function Fechados({ searchParams }: { searchParams: Promise
 
       {editar && ocultos > 0 && (
         <form action={mostrarIgnorados} style={{ marginTop: 16 }}>
-          <span className="muted">{ocultos} lead(s) fechado(s) já cadastrados ou marcados como “não cadastrar”. </span>
+          <span className="muted">{plural(ocultos, "lead fechado")} já cadastrados ou marcados como “não cadastrar”. </span>
           <button className="mini sec" type="submit">Mostrar de novo os que marquei “não cadastrar”</button>
         </form>
       )}

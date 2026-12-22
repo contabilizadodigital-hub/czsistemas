@@ -11,7 +11,7 @@ import {
 } from "@/lib/propostas";
 import { buscarERegistrar, canalDoSite, publicarPropostas } from "@/lib/links-publicos";
 import { auditar } from "@/lib/usuarios";
-import { hoje, paraCentavos } from "@/lib/util";
+import { hoje, paraCentavos, plural } from "@/lib/util";
 
 /** Propostas e assinatura eletrônica (gov.br ou ZapSign): tudo no clique, com confirmação. O token da ZapSign nunca volta para a tela. */
 
@@ -156,7 +156,7 @@ export async function buscarRespostasAcao() {
   let msg = "";
   try {
     const r = await buscarERegistrar(db, canal, hoje());
-    msg = r.aplicadas || r.erros.length ? `${r.aplicadas} resposta(s) nova(s) do site.${r.erros.length ? ` ${r.erros.length} não aplicada(s): ${r.erros.slice(0, 2).join(" · ")}` : ""}` : "Nenhuma resposta nova no site.";
+    msg = r.aplicadas || r.erros.length ? `${plural(r.aplicadas, "resposta nova")} do site.${r.erros.length ? ` ${r.erros.length} não aplicada(s): ${r.erros.slice(0, 2).join(" · ")}` : ""}` : "Nenhuma resposta nova no site.";
     auditar(db, "proposta", { usuarioId: u.id, email: u.email, detalhe: `respostas do site: ${r.aplicadas}` });
   } catch (e) { msg = `Erro: ${(e as Error).message}`; }
   voltar(PROPOSTAS, msg);

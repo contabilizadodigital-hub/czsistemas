@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { DB } from "./db.ts";
 import { transacao } from "./db.ts";
 import type { Sistema } from "./financeiro.ts";
-import { paraCentavos } from "./util.ts";
+import { hoje, mesAtual, paraCentavos } from "./util.ts";
 import { normalizarDocumento } from "./formatos.ts";
 import { aplicarEventoCz, ehEventoCz, semArquivos } from "./fechamento.ts";
 import { receberArquivo } from "./arquivos-recebidos.ts";
@@ -190,7 +190,7 @@ export function aplicarEvento(db: DB, sistemaId: number, evento: string, dados: 
       upsertAssinatura(db, sistemaId, dados); return;
     case "assinatura.cancelada": {
       exigir(dados, "id");
-      const r = db.prepare(`UPDATE assinaturas SET status='cancelada', fim = COALESCE(?, date('now')) WHERE sistema_id=? AND externo_id=?`)
+      const r = db.prepare(`UPDATE assinaturas SET status='cancelada', fim = COALESCE(?, date('now','-3 hours')) WHERE sistema_id=? AND externo_id=?`)
         .run(str(dados.fim), sistemaId, String(dados.id));
       if (!r.changes) throw new Error(`Assinatura externa ${dados.id} não encontrada`);
       return;
@@ -221,7 +221,7 @@ export function aplicarEvento(db: DB, sistemaId: number, evento: string, dados: 
       exigir(dados, "nome", "base64");
       const r = receberArquivo(db, { origem: slug, externo_id: str(dados.id), nome: String(dados.nome), mime: String(dados.mime ?? ""),
         conteudo: Buffer.from(String(dados.base64), "base64"), telefone: str(dados.telefone), documento: str(dados.documento),
-        legenda: str(dados.legenda), recebido_em: str(dados.recebido_em) }, new Date().toISOString().slice(0, 7));
+        legenda: str(dados.legenda), recebido_em: str(dados.recebido_em) }, mesAtual());
       if (!r.ok) throw new Error(`Arquivo recusado: ${r.motivo}`);
       return;
     }
@@ -229,7 +229,7 @@ export function aplicarEvento(db: DB, sistemaId: number, evento: string, dados: 
       if (ehEventoCz(evento)) {
         const slug = (db.prepare(`SELECT slug FROM sistemas WHERE id = ?`).get(sistemaId) as { slug: string } | undefined)?.slug;
         if (slug !== "contabil") throw new Error(`Evento ${evento} só é aceito do sistema contábil (Cz)`);
-        aplicarEventoCz(db, sistemaId, evento, dados, new Date().toISOString().slice(0, 10));
+        aplicarEventoCz(db, sistemaId, evento, dados, hoje());
         return;
       }
       throw new Error(`Evento desconhecido: ${evento}`);

@@ -7,10 +7,11 @@ import { chaveApiPortal, CORES_DESTAQUE, lerConfig, PADRAO, todasConfig } from "
 import { getDb } from "@/lib/db";
 import { ssoAtivo } from "@/lib/sso";
 import { pode } from "@/lib/usuarios";
-import { dataBR } from "@/lib/util";
+import { dataBR, plural } from "@/lib/util";
 import { Ajuda, Aviso, Tag } from "@/components/ui";
 import { gerarChaveApi, restaurarCenarios, revogarChaveApi, salvarConfiguracoes, sincronizarTudoAgora } from "../acoes-config";
 import { BarraSalvar, CampoChips } from "@/components/campos";
+import { AbasLocais } from "@/components/abas-locais";
 import { SecaoFiscal } from "./fiscal";
 import { SecaoInter } from "./inter";
 import { SecaoAssinatura } from "./assinatura";
@@ -51,20 +52,13 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
   const usuarios = db.prepare(`SELECT SUM(ativo) a, SUM(CASE WHEN papel='admin' AND ativo=1 THEN 1 ELSE 0 END) adm FROM usuarios`).get() as { a: number; adm: number };
   const nomesCen = { pessimista: "Pessimista", base: "Base", otimista: "Otimista" } as const;
 
-  const atalhos = [
-    { href: "/usuarios", titulo: "Usuários e acessos", desc: "Equipe, papéis, sistemas liberados, bloqueio e registro de acessos." },
-    { href: "/sistemas", titulo: "Sistemas", desc: "Portal, Contábil e Minhas Finanças: situação, endereço e login unificado." },
-    { href: "/integracoes", titulo: "Integrações e site", desc: "Conectar o site, baixar o central-config.php e sincronizar." },
-    { href: "/zapflow", titulo: "ZapFlow", desc: "Painel e conexão do atendimento (fica separado do escritório)." },
-  ];
-
   const ver = versaoAtual();
   const diag: [string, boolean, string][] = [
     ["Versão da Central", true, `${ver.versao}${ver.data ? ` · gerada em ${dataBR(ver.data.slice(0, 10))}` : ""}`],
     ["Segredo da sessão (SESSION_SECRET)", Boolean(process.env.SESSION_SECRET), process.env.SESSION_SECRET ? "definido" : "usando o padrão de desenvolvimento: defina no config.env"],
     ["Login unificado (SSO_SECRET)", ssoAtivo(), ssoAtivo() ? "ligado" : "desligado: defina SSO_SECRET"],
     ["Chave da API do Portal", temChave, temChave ? (chaveDoEnv ? "vinda do .env" : "gerada aqui") : "não gerada"],
-    ["Administradores ativos", Number(usuarios.adm) > 0, `${usuarios.adm ?? 0} administrador(es), ${usuarios.a ?? 0} usuário(s) ativo(s)`],
+    ["Administradores ativos", Number(usuarios.adm) > 0, `${plural(usuarios.adm ?? 0, "administrador")}, ${plural(usuarios.a ?? 0, "usuário ativo")}`],
     ["Sincronização automática", c.sync_intervalo_min > 0, c.sync_intervalo_min > 0 ? `a cada ${c.sync_intervalo_min} min` : "desligada"],
     ["Backup", !situacaoBackup(db).alerta, situacaoBackup(db).alerta ?? "em dia"],
     ["Erros de integração (24h)", ultErro.length === 0, ultErro.length ? `${ultErro[0].nome ?? "—"}: ${ultErro[0].mensagem}` : "nenhum"],
@@ -73,25 +67,11 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
   return (
     <>
       <h1>Configurações</h1>
-      <p className="sub">Tudo o que ajusta a Central num lugar só. As mudanças valem na hora, para todos.</p>
+      <p className="sub">O que ajusta a Central. As mudanças valem na hora.</p>
       <Aviso msg={msg} />
 
-      <div className="grid kpis" style={{ marginBottom: 20 }}>
-        {atalhos.map((a) => (
-          <Link key={a.href} href={a.href} className="card" style={{ color: "var(--text)", textDecoration: "none" }}>
-            <strong>{a.titulo} →</strong>
-            <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>{a.desc}</p>
-          </Link>
-        ))}
-      </div>
-
-      <div className="abas">
-        {[["escritorio", "Escritório"], ["financeiro", "Financeiro"], ["fiscal", "Fiscal"], ["inter", "Banco Inter"], ["assinatura", "Assinatura eletrônica"], ["projecao", "Projeção"], ["sincronizacao", "Sincronização"],
-          ["seguranca", "Segurança"], ["api", "API do Portal"], ["backup", "Backup"], ["diagnostico", "Diagnóstico"]].map(([id, nome]) => (
-          <a key={id} href={`#${id}`}>{nome}</a>
-        ))}
-      </div>
-
+      <AbasLocais grupos={[
+        { id: "escritorio", nome: "Escritório", ancoras: ["escritorio", "seguranca"], conteudo: <>
       <Secao id="escritorio" titulo="Escritório" desc="Nome que aparece no menu, no login e na aba do navegador.">
         <div className="linha campos">
           <label style={{ flex: 1, minWidth: 220 }}>Nome<input form="cfg" name="nome" defaultValue={c.escritorio_nome} maxLength={60} required /></label>
@@ -109,7 +89,15 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           </div>
         </div>
       </Secao>
-
+      <Secao id="seguranca" titulo="Segurança">
+        <div className="linha campos">
+          <label>Sessão expira em (horas)<input form="cfg" type="number" name="sessao" min={1} max={72} defaultValue={c.sessao_horas} style={{ width: 110 }} /></label>
+          <label>Bloquear login após (tentativas erradas)<input form="cfg" type="number" name="tentativas" min={3} max={20} defaultValue={c.login_max_tentativas} style={{ width: 110 }} /></label>
+        </div>
+        <p className="muted" style={{ margin: "10px 0 0" }}>O bloqueio dura 15 minutos para aquele e-mail naquele computador. Para encerrar as sessões de uma pessoa, use <Link href="/usuarios">Usuários e acessos</Link>.</p>
+      </Secao>
+        </> },
+        { id: "financeiro", nome: "Financeiro", ancoras: ["financeiro", "projecao"], conteudo: <>
       <Secao id="financeiro" titulo="Financeiro" desc="Valores usados ao cadastrar clientes, assinaturas e despesas.">
         <div className="linha campos" style={{ alignItems: "flex-start" }}>
           <label>Dia de vencimento padrão<input form="cfg" type="number" name="dia" min={1} max={28} defaultValue={c.dia_vencimento_padrao} style={{ width: 90 }} /></label>
@@ -131,13 +119,6 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           </fieldset>
         </div>
       </Secao>
-
-      <SecaoFiscal db={db} />
-
-      <SecaoInter db={db} />
-
-      <SecaoAssinatura db={db} />
-
       <Secao id="projecao" titulo="Cenários da projeção" desc="Como a Projeção monta os cenários Pessimista, Base e Otimista.">
         <div className="linha campos" style={{ marginBottom: 12 }}>
           <label>Base dos cenários <Ajuda texto="Histórico: crescimento, cancelamentos e inadimplência saem dos últimos 6 a 12 meses reais (precisa de 3 meses ou mais). Fixo: usa a tabela abaixo." />
@@ -166,7 +147,27 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         <form action={restaurarCenarios} style={{ marginTop: 8 }}><BotaoConfirmar rotulo="Voltar ao padrão" classe="sec mini" perigo={false} titulo="Voltar os cenários ao padrão" confirmar="Voltar ao padrão"
           texto="Os percentuais dos três cenários voltam aos valores padrão. Os seus valores atuais são perdidos." /></form>
       </Secao>
-
+        </> },
+        { id: "fiscal", nome: "Fiscal", ancoras: ["fiscal"], conteudo: <>
+      <SecaoFiscal db={db} />
+        </> },
+        { id: "inter", nome: "Banco Inter", ancoras: ["inter"], conteudo: <>
+      <SecaoInter db={db} />
+        </> },
+        { id: "assinatura", nome: "Assinatura", ancoras: ["assinatura"], conteudo: <>
+      <SecaoAssinatura db={db} />
+        </> },
+        { id: "sistema", nome: "Sistema", ancoras: ["diagnostico", "backup", "sincronizacao", "api"], conteudo: <>
+      <Secao id="diagnostico" titulo="Diagnóstico">
+        <div className="tabela"><table><tbody>
+          {diag.map(([nome, ok, det]) => (
+            <tr key={nome}><td>{nome}</td><td>{ok ? <span className="tag ok">Certo</span> : <span className="tag warn">Atenção</span>}</td><td className="muted">{det}</td></tr>
+          ))}
+        </tbody></table></div>
+        <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Node {process.version} · padrão de sincronização: {PADRAO.sync_intervalo_min} min</p>
+        <AtualizarCentral />
+      </Secao>
+      <SecaoBackup db={db} />
       <Secao id="sincronizacao" titulo="Sincronização" desc="De quanto em quanto tempo a Central busca os dados do site, do Minhas Finanças e do ZapFlow. 0 desliga.">
         <div className="linha campos">
           <label>Intervalo (minutos)<input form="cfg" type="number" name="intervalo" min={0} max={1440} defaultValue={c.sync_intervalo_min} style={{ width: 110 }} /></label>
@@ -183,15 +184,6 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         </table></div>
         <form action={sincronizarTudoAgora} style={{ marginTop: 10 }}><button className="sec" type="submit">Sincronizar tudo agora</button></form>
       </Secao>
-
-      <Secao id="seguranca" titulo="Segurança">
-        <div className="linha campos">
-          <label>Sessão expira em (horas)<input form="cfg" type="number" name="sessao" min={1} max={72} defaultValue={c.sessao_horas} style={{ width: 110 }} /></label>
-          <label>Bloquear login após (tentativas erradas)<input form="cfg" type="number" name="tentativas" min={3} max={20} defaultValue={c.login_max_tentativas} style={{ width: 110 }} /></label>
-        </div>
-        <p className="muted" style={{ margin: "10px 0 0" }}>O bloqueio dura 15 minutos para aquele e-mail naquele computador. Para encerrar as sessões de uma pessoa, use <Link href="/usuarios">Usuários e acessos</Link>.</p>
-      </Secao>
-
       <Secao id="api" titulo="API do Portal" desc="Chave que a área do cliente e o admin do site usam para consultar a Central (/api/v1).">
         {chaveNova && (
           <div className="aviso">Nova chave (aparece só agora, por 1 minuto): <code style={{ fontSize: 13, wordBreak: "break-all" }}>{chaveNova}</code></div>
@@ -203,18 +195,8 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
             texto="A área do cliente e o admin do site param de consultar a Central até você gerar uma chave nova e colocá-la no site." /></form>}
         </div>
       </Secao>
-
-      <SecaoBackup db={db} />
-
-      <Secao id="diagnostico" titulo="Diagnóstico">
-        <div className="tabela"><table><tbody>
-          {diag.map(([nome, ok, det]) => (
-            <tr key={nome}><td>{nome}</td><td>{ok ? <span className="tag ok">Certo</span> : <span className="tag warn">Atenção</span>}</td><td className="muted">{det}</td></tr>
-          ))}
-        </tbody></table></div>
-        <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>Node {process.version} · padrão de sincronização: {PADRAO.sync_intervalo_min} min</p>
-        <AtualizarCentral />
-      </Secao>
+        </> },
+      ]} />
 
       <form id="cfg" action={salvarConfiguracoes} data-aviso-saida="" hidden />
       <BarraSalvar form="cfg" />

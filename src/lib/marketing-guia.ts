@@ -1,6 +1,7 @@
 import type { DB } from "./db.ts";
 import type { Snapshot } from "./crescimento.ts";
 import { competenciaComPrazoEm, prazoDe, type TipoObrigacao } from "./obrigacoes.ts";
+import { comPrazoOficial, diaUtil } from "./prazos.ts";
 import { dataBR, somarMeses } from "./util.ts";
 
 /**
@@ -16,7 +17,7 @@ export const SCHEMA_MARKETING = `CREATE TABLE IF NOT EXISTS marketing_postagens 
 export type Postagem = {
   chave: string; data: string; canal: "instagram" | "site"; origem: "prazo" | "pauta";
   titulo: string; legenda: string; imagem: { topo: string; titulo: string; rodape: string } | null;
-  roteiro?: string[]; postadoEm: string | null;
+  roteiro?: string[]; /** o prazo cai em dia não útil e a regra não foi conferida */ conferir?: boolean; postadoEm: string | null;
 };
 
 const ANTES = 3; // o lembrete sai 3 dias antes do prazo
@@ -27,7 +28,8 @@ const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 export function prazosProximos(db: DB, hojeISO: string, dias = 30): { sigla: string; nome: string; prazo: string; clientes: number }[] {
   const tipos = db.prepare(`SELECT t.*, (SELECT COUNT(*) FROM obrigacoes_cliente oc JOIN clientes c ON c.id = oc.cliente_id
       WHERE oc.tipo_id = t.id AND c.ativo = 1) AS clientes FROM obrigacoes_tipos t WHERE t.ativo = 1 ORDER BY t.ordem`).all() as (TipoObrigacao & { clientes: number })[];
-  const usados = tipos.some((t) => t.clientes > 0) ? tipos.filter((t) => t.clientes > 0) : tipos;
+  // o lembrete é público: usa o prazo oficial, mesmo que o cadastro do escritório esteja diferente
+  const usados = (tipos.some((t) => t.clientes > 0) ? tipos.filter((t) => t.clientes > 0) : tipos).map(comPrazoOficial);
   const limite = new Date(Date.parse(`${hojeISO}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
   const out: { sigla: string; nome: string; prazo: string; clientes: number }[] = [];
   const mes = hojeISO.slice(0, 7);
@@ -65,7 +67,7 @@ export function proximasPostagens(db: DB, hojeISO: string, escritorio: string, s
         `${escritorio} · #contabilidade #prazos #empreendedor`,
       ].join("\n"),
       imagem: { topo: "LEMBRETE", titulo: lista.length === 1 ? lista[0].nome : nomes.slice(0, 3).join(" · "), rodape: `vence em ${dataBR(prazo)}` },
-      postadoEm: feitos.get(chave) ?? null,
+      conferir: !diaUtil(prazo), postadoEm: feitos.get(chave) ?? null,
     });
   }
   // calendário de pautas do painel do site (o que as pessoas estão buscando)

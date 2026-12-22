@@ -1,5 +1,6 @@
 "use server";
 
+import { plural } from "@/lib/util";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
@@ -24,7 +25,7 @@ export async function importarArquivoExtrato(f: FormData) {
   let msg: string;
   try {
     const r = importarExtrato(getDb(), arq.name, decodificar(await arq.arrayBuffer()), u.nome);
-    msg = `${r.lidos} lançamento(s) lido(s) do ${r.formato.toUpperCase()}: ${r.novos} novo(s)` + (r.repetidos ? `, ${r.repetidos} já importado(s) antes.` : ".");
+    msg = `${plural(r.lidos, "lançamento lido")} do ${r.formato.toUpperCase()}: ${plural(r.novos, "novo")}` + (r.repetidos ? `, ${r.repetidos} já importados antes.` : ".");
   } catch (e) {
     msg = `Não foi possível importar: ${(e as Error).message}`;
   }
@@ -56,7 +57,7 @@ export async function acaoConciliacao(f: FormData) {
     } catch (e) { erros.push((e as Error).message); }
   }
   if (!ok && !erros.length) voltar(destino, "Marque ao menos um lançamento.");
-  voltar(destino, `${ok} lançamento(s) conciliado(s), ${baixas} baixa(s) dada(s).${erros.length ? ` Não conciliados: ${erros.join("; ")}.` : ""}`);
+  voltar(destino, `${plural(ok, "lançamento conciliado")}, ${plural(baixas, "baixa dada")}.${erros.length ? ` Não conciliados: ${erros.join("; ")}.` : ""}`);
 }
 
 /** "Lançar como despesa": cria a despesa já paga com a data e o valor do extrato e concilia o lançamento. */

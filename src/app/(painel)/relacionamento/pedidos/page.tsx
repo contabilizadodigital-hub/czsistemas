@@ -4,7 +4,7 @@ import { INTENCOES, pedidosParaResponder, sugerirResposta, type Pedido } from "@
 import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
 import { pode } from "@/lib/usuarios";
-import { dataBR, hoje } from "@/lib/util";
+import { dataBR, hoje, plural } from "@/lib/util";
 import { Ajuda, Aviso } from "@/components/ui";
 import { BotaoConfirmar, MenuMais } from "@/components/acoes";
 import { buscarPedidosAcao, responderPedidoAcao } from "../../acoes-pedidos";
@@ -32,7 +32,7 @@ export default async function Pedidos({ searchParams }: { searchParams: SP }) {
       <Aviso msg={sp.msg} />
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: lista.length ? 8 : 0 }}>
-          <h2 style={{ margin: 0 }}>{lista.length ? `Responder ${lista.length} pedido(s)` : "Nenhum pedido para responder"} <Ajuda texto={AJUDA} /></h2>
+          <h2 style={{ margin: 0 }}>{lista.length ? `Responder ${plural(lista.length, "pedido")}` : "Nenhum pedido para responder"} <Ajuda texto={AJUDA} /></h2>
           {editar && <form action={buscarPedidosAcao}><button type="submit" className={lista.length ? "sec" : ""}>Buscar no WhatsApp</button></form>}
         </div>
         {lista.map((p) => <Item key={p.id} p={p} sugestao={sugerirResposta(db, p, d)} clientes={clientes} editar={editar} />)}

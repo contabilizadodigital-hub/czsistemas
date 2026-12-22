@@ -1,5 +1,6 @@
 "use client";
 
+import { plural } from "@/lib/util";
 import { EnviarZapflow, type DadosZap } from "./zapflow";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -246,7 +247,7 @@ export function EmitirLote({ form }: { form: string }) {
           )}
           {!resultados && prontas.length > 0 && (
             <button type="button" className={producaoLote ? "perigo" : ""} onClick={confirmar} disabled={enviando || !confirmacaoValida(producaoLote ? "1" : "2", palavra)}>
-              {enviando ? "Enviando…" : `Confirmar emissão de ${prontas.length} nota(s) · ${brl(total)}`}
+              {enviando ? "Enviando…" : `Confirmar emissão de ${plural(prontas.length, "nota")} · ${brl(total)}`}
             </button>
           )}
         </div>

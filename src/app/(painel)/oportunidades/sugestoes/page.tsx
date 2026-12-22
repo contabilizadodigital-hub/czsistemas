@@ -1,3 +1,4 @@
+import { MenuMais } from "@/components/acoes";
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
@@ -60,22 +61,21 @@ export default async function Sugestoes({ searchParams }: { searchParams: SP }) 
                 <td className="muted">{o.motivo}</td>
                 <td className="num">{o.valor_centavos ? brl(o.valor_centavos) : <span className="muted">—</span>}</td>
                 <td>
-                  <div className="acoes">
+                  <div className="acoes" style={{ justifyContent: "flex-end" }}>
                     <Link className="btn mini" href={link({ o: o.chave })}>Oferecer</Link>
-                    {o.servico_id && (
-                      <form action={criarOrcamentoAcao}>
-                        <input type="hidden" name="cliente_id" value={o.cliente_id} /><input type="hidden" name="servico_id" value={o.servico_id} />
-                        <input type="hidden" name="voltar" value="/oportunidades/sugestoes" />
-                        <button className="mini sec" type="submit">Criar orçamento</button>
-                      </form>
-                    )}
-                    <form action={dispensarOportunidadeAcao} className="linha">
-                      <input type="hidden" name="chave" value={o.chave} />
-                      <select name="meses" defaultValue="3" aria-label="Dispensar por quantos meses" style={{ width: 90 }}>
-                        <option value="1">1 mês</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="12">12 meses</option>
-                      </select>
-                      <button className="mini sec" type="submit">Dispensar</button>
-                    </form>
+                    <MenuMais rotulo={`Mais ações: ${o.cliente}`}>
+                      {o.servico_id && (
+                        <form action={criarOrcamentoAcao}>
+                          <input type="hidden" name="cliente_id" value={o.cliente_id} /><input type="hidden" name="servico_id" value={o.servico_id} />
+                          <input type="hidden" name="voltar" value="/oportunidades/sugestoes" />
+                          <button className="mini sec" type="submit">Criar orçamento</button>
+                        </form>
+                      )}
+                      {[["1", "1 mês"], ["3", "3 meses"], ["12", "1 ano"]].map(([m, r]) => (
+                        <form key={m} action={dispensarOportunidadeAcao}><input type="hidden" name="chave" value={o.chave} /><input type="hidden" name="meses" value={m} />
+                          <button className="mini sec" type="submit">Dispensar por {r}</button></form>
+                      ))}
+                    </MenuMais>
                   </div>
                 </td>
               </tr>))}

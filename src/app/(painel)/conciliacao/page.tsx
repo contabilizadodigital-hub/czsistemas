@@ -7,7 +7,7 @@ import { alvoDe, candidatos, confianca, contagem, lancamentos, sugestaoDespesa, 
 import { lerConfig } from "@/lib/config";
 import { resumoInter } from "@/lib/inter/servico";
 import { pode, temEquipe } from "@/lib/usuarios";
-import { brl, dataBR } from "@/lib/util";
+import { brl, dataBR, plural } from "@/lib/util";
 import { Aviso, Kpi } from "@/components/ui";
 import { EscolhaAlvo, MarcarSugestoes } from "@/components/conciliacao";
 import { acaoConciliacao, importarArquivoExtrato, lancarDespesaExtrato } from "../acoes-conciliacao";
@@ -61,7 +61,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
       <Aviso msg={sp.msg} />
       {inter.confirmados.length > 0 && (
         <div className="aviso" role="status" style={{ marginBottom: 16 }}>
-          O Banco Inter já confirmou {inter.confirmados.length} pagamento(s) de boleto/Pix
+          O Banco Inter já confirmou {plural(inter.confirmados.length, "pagamento")} de boleto/Pix
           ({brl(inter.confirmados.reduce((t, x) => t + x.valor_centavos, 0))}). Dê a baixa por lá, com a data e a forma vindas do banco:{" "}
           <Link href="/faturamento#inter">ver no Faturamento</Link>. Depois, ao importar o extrato, o crédito aparece aqui ligado à fatura já paga.
         </div>
@@ -97,8 +97,8 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
         {ABAS.map(([k, r]) => <Link key={k} className={aba === k ? "ativa" : ""} href={`/conciliacao?${new URLSearchParams({ ...(k !== "pendente" ? { aba: k } : {}), ...(tipo ? { tipo } : {}) })}`}>{r} ({cont[k as keyof typeof cont].n})</Link>)}
       </div>
       <div className="barra">
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {TIPOS.map(([k, r]) => <Link key={k} className={`btn ${tipo === k ? "" : "sec"}`} style={{ padding: "5px 11px", fontSize: 13 }} href={qs({ tipo: k })}>{r}</Link>)}
+        <div className="alternar">
+          {TIPOS.map(([k, r]) => <Link key={k} className={tipo === k ? "ativa" : ""} href={qs({ tipo: k })}>{r}</Link>)}
         </div>
       </div>
 
@@ -163,7 +163,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
                     </td>
                     <td>{conf ? <span className={`tag ${CONF[conf][0]}`}>{CONF[conf][1]}</span> : "—"}{c.length > 1 && <div className="muted">{c.length} opções</div>}</td>
                     {editar && <td style={{ whiteSpace: "nowrap" }}>
-                      {l.valor_centavos < 0 && <Link className="btn sec" style={{ padding: "5px 11px", fontSize: 13, marginRight: 6 }} href={qs({ lancar: String(l.id) })}>Lançar como despesa</Link>}
+                      {l.valor_centavos < 0 && <Link className="btn sec mini" href={qs({ lancar: String(l.id) })}>Lançar como despesa</Link>}
                       <button className="mini sec" name="ignorar" value={l.id}>Ignorar</button>
                     </td>}
                   </tr>

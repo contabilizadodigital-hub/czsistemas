@@ -268,12 +268,9 @@ export default async function Crescimento({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <div className="topo">
-        <div>
-          <p className="sub">Redes, site, Google, WhatsApp e anúncios, com o diagnóstico do escritório. Dados do Painel de crescimento do site.</p>
-        </div>
-        <div className="acoes" style={{ alignItems: "center" }}>
-          <span className="pilula">{l.buscadoEm ? `atualizado ${quando(l.buscadoEm)}` : "sem dados ainda"}</span>
+      <div className="barra">
+        <span className="muted">Dados do painel do site {l.buscadoEm ? `· atualizado ${quando(l.buscadoEm)}` : "· ainda não lidos"}</span>
+        <div className="acoes">
           {o && <a className="btn sec" href={new URL("/painel/", o.url).toString()} target="_blank" rel="noopener noreferrer">Abrir painel ↗</a>}
           <form action={atualizarCrescimento}>
             <input type="hidden" name="p" value={p} /><input type="hidden" name="aba" value={aba} />
@@ -286,22 +283,24 @@ export default async function Crescimento({ searchParams }: { searchParams: Prom
       {!l.configurado && (
         <div className="aviso">
           Para ver redes, site e Google aqui, conecte o site em <Link href="/integracoes">Configurações → Integrações e site</Link> e
-          envie a pasta <code>painel</code> para o <code>public_html</code>. O diagnóstico financeiro abaixo já usa os dados da Central.
+          envie a pasta <code>painel</code> para o <code>public_html</code>. A aba Diagnóstico já usa os dados financeiros da Central.
         </div>
       )}
 
-      <div className="abas">
-        {ABAS.map(([k, nome]) => <Link key={k} href={`/marketing/crescimento?p=${p}&aba=${k}`} className={k === aba ? "ativa" : undefined}>{nome}</Link>)}
-      </div>
-      {aba !== "diagnostico" && aba !== "fontes" && aba !== "tendencias" && (
-        <div className="abas" style={{ marginTop: -8 }}>
-          {Object.entries(PERIODOS).map(([k, nome]) => <Link key={k} href={`/marketing/crescimento?p=${k}&aba=${aba}`} className={k === p ? "ativa" : undefined}>{nome}</Link>)}
+      <div className="barra">
+        <div className="abas" style={{ margin: 0 }}>
+          {ABAS.map(([k, nome]) => <Link key={k} href={`/marketing/crescimento?p=${p}&aba=${k}`} className={k === aba ? "ativa" : undefined}>{nome}</Link>)}
         </div>
-      )}
+        {d && !["diagnostico", "fontes", "tendencias"].includes(aba) && (
+          <div className="alternar">
+            {Object.entries(PERIODOS).map(([k, nome]) => <Link key={k} href={`/marketing/crescimento?p=${k}&aba=${aba}`} className={k === p ? "ativa" : undefined}>{nome}</Link>)}
+          </div>
+        )}
+      </div>
       {d && <p className="muted" style={{ margin: "-6px 0 14px", fontSize: 13 }}>{d.periodo.nome}: {dataBR(d.periodo.de)} a {dataBR(d.periodo.ate)}, comparado com {dataBR(d.periodo.de_ant)} a {dataBR(d.periodo.ate_ant)}.</p>}
 
       {aba === "diagnostico" ? <Diagnostico areas={areas} />
-        : !d ? <div className="card muted">Ainda não há números do painel. {l.configurado ? "Clique em Atualizar agora." : ""}</div>
+        : !d ? (l.erro ? null : <div className="card muted">Ainda não há números do painel.{l.configurado ? " Clique em Atualizar agora." : ""}</div>)
         : aba === "conteudo" ? <Conteudo d={d} />
         : aba === "tendencias" ? <Tendencias d={d} />
         : aba === "fontes" ? <Fontes d={d} />

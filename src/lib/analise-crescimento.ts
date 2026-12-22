@@ -1,3 +1,4 @@
+import { plural } from "./util.ts";
 import type { DB } from "./db.ts";
 import type { Numeros, Snapshot } from "./crescimento.ts";
 import type { LinhaOrigem } from "./origem.ts";
@@ -122,7 +123,7 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
       let nivel: Nivel = c.fechados > 0 ? "ok" : "warn";
       if (c.gasto > 0 && c.fechados === 0) {
         nivel = "bad";
-        add({ nivel: "bad", area: "Vendas", titulo: `${nomeCanal(c.canal)}: gasto sem nenhum cliente`, conta: `${reais(c.gasto)} gastos, ${c.leads} contato(s), 0 fechado(s).`, acao: "Pause ou mude esse canal; concentre no que já fecha.", href: "/marketing/origem" });
+        add({ nivel: "bad", area: "Vendas", titulo: `${nomeCanal(c.canal)}: gasto sem nenhum cliente`, conta: `${reais(c.gasto)} gastos, ${plural(c.leads, "contato")}, nenhum cliente fechado.`, acao: "Pause ou mude esse canal; concentre no que já fecha.", href: "/marketing/origem" });
       } else if (cac !== null && local.ticketMedio > 0 && cac > LIMITES.cacTickets * local.ticketMedio) {
         nivel = "warn";
         add({ nivel: "warn", area: "Vendas", titulo: `${nomeCanal(c.canal)}: cliente caro`, conta: `Custo por cliente ${reais(cac)} = ${n0(cac / local.ticketMedio)}× o honorário mensal médio (${reais(local.ticketMedio)}). Referência: até ${LIMITES.cacTickets}×.`, acao: "Reveja o anúncio ou a oferta desse canal.", href: "/marketing/origem" });
@@ -142,7 +143,7 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
   if (fecha !== null && decididas >= LIMITES.minPropostas && fecha < LIMITES.propostaFecha)
     add({ nivel: "bad", area: "Vendas", titulo: `Propostas quase não fecham (${pct(fecha)})`, conta: `${local.propostasAceitas} aceitas de ${decididas} decididas. Referência: ${pct(LIMITES.propostaFecha)} ou mais.`, acao: "Revise preço e escopo; ligue para quem recusou e pergunte o motivo.", href: "/oportunidades/propostas" });
   if (local.propostasSemResposta > 0)
-    add({ nivel: "warn", area: "Vendas", titulo: `${local.propostasSemResposta} proposta(s) sem resposta há mais de ${LIMITES.semResposta} dias`, conta: "Abertas, ainda válidas e sem movimento.", acao: "Mande uma mensagem hoje.", href: "/oportunidades/propostas" });
+    add({ nivel: "warn", area: "Vendas", titulo: `${plural(local.propostasSemResposta, "proposta")} sem resposta há mais de ${LIMITES.semResposta} dias`, conta: "Abertas, ainda válidas e sem movimento.", acao: "Mande uma mensagem hoje.", href: "/oportunidades/propostas" });
   const saldo = local.novos.mrr - local.perdidos.mrr;
   if (local.perdidos.mrr > 0 && saldo < 0)
     add({ nivel: "bad", area: "Carteira", titulo: "O escritório encolheu no período", conta: `Entrou ${reais(local.novos.mrr)}/mês, saiu ${reais(local.perdidos.mrr)}/mês: saldo ${reais(saldo)}/mês.`, acao: "Veja os clientes em risco antes que saiam.", href: "/relacionamento/risco" });

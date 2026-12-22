@@ -627,6 +627,11 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: colunas("assinaturas", [["contrato_data", "TEXT"], ["vigencia_meses", "INTEGER"], ["renova_auto", "INTEGER NOT NULL DEFAULT 1"], ["proposta_id", "INTEGER"]]).desce,
   },
+  {
+    id: "026-ajuste-prazos",
+    descricao: "O que fazer quando o prazo de uma obrigação cai em dia não útil (mantém, antecipa, próximo ou n-ésimo dia útil). Começa em 'mantém', como já era",
+    ...colunas("obrigacoes_tipos", [["ajuste", "TEXT NOT NULL DEFAULT 'nenhum'"]]),
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

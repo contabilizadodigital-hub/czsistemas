@@ -3,7 +3,7 @@ import { Ajuda } from "@/components/ui";
 import { arquivosConfirmados, arquivosParaConferir, itensPendentes, TIPOS_ARQUIVO, type ArquivoRecebido } from "@/lib/arquivos-recebidos";
 import { getDb } from "@/lib/db";
 import { sistemaZapflow } from "@/lib/fechados";
-import { dataBR } from "@/lib/util";
+import { dataBR, plural } from "@/lib/util";
 import { arquivosLoteAcao, buscarArquivosAcao, buscarPortalAcao } from "../acoes-documentos";
 import { siteConectado } from "@/lib/links-publicos";
 import { buscarNfeAcao } from "../acoes-fiscal";
@@ -34,7 +34,7 @@ export function AbaArquivos({ editar, mes }: { editar: boolean; mes: string }) {
   return (<>
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="barra" style={{ marginBottom: fila.length ? 8 : 0 }}>
-        <h2 style={{ margin: 0 }}>{fila.length ? `Conferir ${fila.length} arquivo(s)` : "Nada para conferir"} <Ajuda texto="Arquivos que os clientes mandaram pelo WhatsApp (ZapFlow) ou pelo Portal. A Central sugere o cliente (pelo CNPJ ou telefone), o tipo e o item do checklist do mês. Ao confirmar, o item fica recebido; guia vai para Obrigações › Guias (para conferir); extrato fica disponível para a conciliação do Cz." /></h2>
+        <h2 style={{ margin: 0 }}>{fila.length ? `Conferir ${plural(fila.length, "arquivo")}` : "Nada para conferir"} <Ajuda texto="Arquivos que os clientes mandaram pelo WhatsApp (ZapFlow) ou pelo Portal. A Central sugere o cliente (pelo CNPJ ou telefone), o tipo e o item do checklist do mês. Ao confirmar, o item fica recebido; guia vai para Obrigações › Guias (para conferir); extrato fica disponível para a conciliação do Cz." /></h2>
         {editar && (zap || site) && <span className="acoes">
           {zap && <form action={buscarArquivosAcao}><button type="submit" className={fila.length ? "sec" : ""}>Buscar no WhatsApp</button></form>}
           {site && <form action={buscarPortalAcao}><button type="submit" className="sec">Buscar no Portal</button></form>}
@@ -56,10 +56,10 @@ export function AbaArquivos({ editar, mes }: { editar: boolean; mes: string }) {
     {comCert.length > 0 && (
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>NF-e da SEFAZ · {referencia.slice(5)}/{referencia.slice(0, 4)} {amb === "2" && <span className="tag warn">Homologação</span>} <Ajuda texto={`Notas eletrônicas dos ${comCert.length} cliente(s) que deram o certificado A1 (Distribuição DF-e da SEFAZ, gratuita). Só busca quando você clica. Depois de buscar, a SEFAZ pede 1 hora antes da próxima consulta do mesmo cliente. Ao chegar nota, o item de notas do mês fica recebido no checklist. As notas de produção ficam disponíveis para o Cz Fiscal. Ambiente: ${NOME_AMBIENTE_NFE[amb]} (troca em Configurações › Fiscal).`} /></h2>
+          <h2 style={{ margin: 0 }}>NF-e da SEFAZ · {referencia.slice(5)}/{referencia.slice(0, 4)} {amb === "2" && <span className="tag warn">Homologação</span>} <Ajuda texto={`Notas eletrônicas dos ${plural(comCert.length, "cliente")} que deram o certificado A1 (Distribuição DF-e da SEFAZ, gratuita). Só busca quando você clica. Depois de buscar, a SEFAZ pede 1 hora antes da próxima consulta do mesmo cliente. Ao chegar nota, o item de notas do mês fica recebido no checklist. As notas de produção ficam disponíveis para o Cz Fiscal. Ambiente: ${NOME_AMBIENTE_NFE[amb]} (troca em Configurações › Fiscal).`} /></h2>
           {editar && <form action={buscarNfeAcao}>
             <BotaoConfirmar rotulo="Buscar NF-e na SEFAZ" classe="" perigo={false} titulo="Buscar NF-e na SEFAZ"
-              texto={<>Consultar a SEFAZ agora para {comCert.length} cliente(s): {comCert.map((c) => c.nome).join(", ")}. Usa o certificado A1 de cada um. Nada é emitido nem manifestado.</>} confirmar="Buscar" />
+              texto={<>Consultar a SEFAZ agora para {plural(comCert.length, "cliente")}: {comCert.map((c) => c.nome).join(", ")}. Usa o certificado A1 de cada um. Nada é emitido nem manifestado.</>} confirmar="Buscar" />
           </form>}
         </div>
         {notas.length ? (

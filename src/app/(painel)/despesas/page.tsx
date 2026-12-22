@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { MenuMais } from "@/components/acoes";
+import { MenuMais, BotaoJanela } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { lerConfig } from "@/lib/config";
 import { pode } from "@/lib/usuarios";
 import { naArea, naAreaOuGeral } from "@/lib/financeiro";
-import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses } from "@/lib/util";
+import { brl, dataBR, hoje, mesAtual, nomeMes, somarMeses, plural } from "@/lib/util";
 import { AcaoStatus, Aviso, Kpi, SeletorMes, Tag } from "@/components/ui";
 import { alternarRecorrente, lancarDespesas, novaDespesa, novaDespesaRecorrente, statusDespesa } from "../acoes";
 
@@ -50,9 +50,29 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
     <>
       <div className="barra">
         <div><h1>Despesas</h1><p className="sub" style={{ margin: 0 }}>Custos por sistema e da empresa.</p></div>
-        {aba === "mes" && (
-          <SeletorMes caminho="/despesas" competencia={comp} />
-        )}
+        <div className="acoes">
+          {editar && (aba === "mes"
+            ? <BotaoJanela rotulo="+ Nova despesa" titulo="Nova despesa" classe=""><form action={novaDespesa}><div className="linha campos">
+            <label>Descrição<input name="descricao" required /></label>
+            <label>Categoria<select name="categoria">{CATEGORIAS.map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label>Sistema<select name="sistema_id">{optsSistema}</select></label>
+            <label>Fornecedor<input name="fornecedor" /></label>
+            <label>Valor (R$)<input name="valor" inputMode="decimal" required size={9} placeholder="0,00" /></label>
+            <label>Vencimento<input type="date" name="vencimento" defaultValue={`${comp}-05`} required /></label>
+            <label>Já paga?<select name="paga"><option value="0">Não</option><option value="1">Sim</option></select></label></div>
+            <div className="acoes janela-pe"><button type="submit">Registrar</button></div></form></BotaoJanela>
+            : <BotaoJanela rotulo="+ Nova recorrente" titulo="Nova despesa recorrente" classe=""><form action={novaDespesaRecorrente}><div className="linha campos">
+            <label>Descrição<input name="descricao" required placeholder="Servidor VPS, salário…" /></label>
+            <label>Categoria<select name="categoria">{CATEGORIAS.map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label>Sistema<select name="sistema_id">{optsSistema}</select></label>
+            <label>Fornecedor<input name="fornecedor" /></label>
+            <label>Valor/mês (R$)<input name="valor" inputMode="decimal" required size={9} /></label>
+            <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={5} style={{ width: 70 }} /></label>
+            <label>Início<input type="date" name="inicio" defaultValue={hoje()} /></label>
+            <label>Fim (opcional)<input type="date" name="fim" /></label></div>
+            <div className="acoes janela-pe"><button type="submit">Cadastrar</button></div></form></BotaoJanela>)}
+          {aba === "mes" && <SeletorMes caminho="/despesas" competencia={comp} />}
+        </div>
       </div>
       <Aviso msg={sp.msg} />
       <div className="abas">
@@ -62,33 +82,10 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
 
       {aba === "mes" ? (<>
         <div className="grid kpis">
-          <Kpi rot="Total do mês" val={brl(total)} det={`${validas.length} lançamento(s)`} />
+          <Kpi rot="Total do mês" val={brl(total)} det={`${plural(validas.length, "lançamento")}`} />
           <Kpi rot="Pago" val={brl(validas.filter((x) => x.status === "paga").reduce((t, x) => t + x.valor_centavos, 0))} />
           <Kpi rot="A pagar" val={brl(validas.filter((x) => x.status === "a_pagar").reduce((t, x) => t + x.valor_centavos, 0))} />
           <Kpi rot="Vencido" tom="neg" val={brl(validas.filter((x) => x.status === "a_pagar" && x.vencimento < d).reduce((t, x) => t + x.valor_centavos, 0))} />
-        </div>
-
-        <div className="grid duas" style={{ marginBottom: 16 }}>
-          <div className="card">
-            <h2>Por sistema</h2>
-            {[...porSistema].sort((a, b) => b[1].v - a[1].v).map(([k, { cor, v }]) => (
-              <div key={k} style={{ marginBottom: 10 }}>
-                <div className="barra" style={{ margin: "0 0 4px" }}><span>{k}</span><span className="num">{brl(v)}</span></div>
-                <div className="bar-h"><span style={{ width: `${(v / (total || 1)) * 100}%`, background: cor }} /></div>
-              </div>
-            ))}
-            {!porSistema.size && <p className="muted">Sem lançamentos.</p>}
-          </div>
-          <div className="card">
-            <h2>Por categoria</h2>
-            {[...porCategoria].sort((a, b) => b[1] - a[1]).map(([k, v]) => (
-              <div key={k} style={{ marginBottom: 10 }}>
-                <div className="barra" style={{ margin: "0 0 4px" }}><span>{k}</span><span className="num">{brl(v)}</span></div>
-                <div className="bar-h"><span style={{ width: `${(v / (total || 1)) * 100}%`, background: "var(--primary)" }} /></div>
-              </div>
-            ))}
-            {!porCategoria.size && <p className="muted">Sem lançamentos.</p>}
-          </div>
         </div>
 
         <div className="card" style={{ marginBottom: 16 }}>
@@ -114,7 +111,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
                   <td className="num">{brl(x.valor_centavos)}</td>
                   <td>
 {editar && (<>
-                    <div className="acoes">
+                    <div className="acoes" style={{ justifyContent: "flex-end" }}>
                       {x.status === "a_pagar" && <AcaoStatus action={statusDespesa} id={x.id} status="paga" rotulo="Pagar" voltar={voltar} />}
                       <MenuMais rotulo={`Mais ações: ${x.descricao}`}>
                         {x.status === "a_pagar"
@@ -133,21 +130,29 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
           </table></div>
         </div>
 
-{editar && (<>
-        <div className="card">
-          <h2>Nova despesa avulsa</h2>
-          <form action={novaDespesa} className="linha">
-            <label>Descrição<input name="descricao" required /></label>
-            <label>Categoria<select name="categoria">{CATEGORIAS.map((c) => <option key={c}>{c}</option>)}</select></label>
-            <label>Sistema<select name="sistema_id">{optsSistema}</select></label>
-            <label>Fornecedor<input name="fornecedor" /></label>
-            <label>Valor (R$)<input name="valor" inputMode="decimal" required size={9} placeholder="0,00" /></label>
-            <label>Vencimento<input type="date" name="vencimento" defaultValue={`${comp}-05`} required /></label>
-            <label>Já paga?<select name="paga"><option value="0">Não</option><option value="1">Sim</option></select></label>
-            <button type="submit">Registrar</button>
-          </form>
+
+        <div className="grid duas" style={{ marginBottom: 16 }}>
+          <div className="card">
+            <h2>Por sistema</h2>
+            {[...porSistema].sort((a, b) => b[1].v - a[1].v).map(([k, { cor, v }]) => (
+              <div key={k} style={{ marginBottom: 10 }}>
+                <div className="barra" style={{ margin: "0 0 4px" }}><span>{k}</span><span className="num">{brl(v)}</span></div>
+                <div className="bar-h"><span style={{ width: `${(v / (total || 1)) * 100}%`, background: cor }} /></div>
+              </div>
+            ))}
+            {!porSistema.size && <p className="muted">Sem lançamentos.</p>}
+          </div>
+          <div className="card">
+            <h2>Por categoria</h2>
+            {[...porCategoria].sort((a, b) => b[1] - a[1]).map(([k, v]) => (
+              <div key={k} style={{ marginBottom: 10 }}>
+                <div className="barra" style={{ margin: "0 0 4px" }}><span>{k}</span><span className="num">{brl(v)}</span></div>
+                <div className="bar-h"><span style={{ width: `${(v / (total || 1)) * 100}%`, background: "var(--primary)" }} /></div>
+              </div>
+            ))}
+            {!porCategoria.size && <p className="muted">Sem lançamentos.</p>}
+          </div>
         </div>
-</>)}
       </>) : (<>
         <div className="grid kpis">
           <Kpi rot="Custo fixo mensal" val={brl(custoMensalRec)} det="Soma das recorrentes ativas" />
@@ -156,7 +161,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
           <div className="tabela"><table>
             <thead><tr><th>Descrição</th><th>Categoria</th><th>Sistema</th><th>Dia</th><th>Vigência</th><th className="num">Valor/mês</th><th></th></tr></thead>
             <tbody>
-              {recorrentes.length === 0 && <tr><td colSpan={7} className="muted">Cadastre servidores, licenças, salários etc.</td></tr>}
+              {recorrentes.length === 0 && <tr><td colSpan={7} className="muted">Nenhuma ainda. Use “+ Nova recorrente” para servidores, licenças, salários etc.</td></tr>}
               {recorrentes.map((r) => (
                 <tr key={r.id} style={{ opacity: r.ativa ? 1 : 0.5 }}>
                   <td>{r.descricao}{r.fornecedor && <div className="muted">{r.fornecedor}</div>}</td>
@@ -174,23 +179,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
             </tbody>
           </table></div>
         </div>
-{editar && (<>
-        <div className="card">
-          <h2>Nova despesa recorrente</h2>
-          <form action={novaDespesaRecorrente} className="linha">
-            <label>Descrição<input name="descricao" required placeholder="Servidor VPS, salário…" /></label>
-            <label>Categoria<select name="categoria">{CATEGORIAS.map((c) => <option key={c}>{c}</option>)}</select></label>
-            <label>Sistema<select name="sistema_id">{optsSistema}</select></label>
-            <label>Fornecedor<input name="fornecedor" /></label>
-            <label>Valor/mês (R$)<input name="valor" inputMode="decimal" required size={9} /></label>
-            <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={5} style={{ width: 70 }} /></label>
-            <label>Início<input type="date" name="inicio" defaultValue={hoje()} /></label>
-            <label>Fim (opcional)<input type="date" name="fim" /></label>
-            <button type="submit">Cadastrar</button>
-          </form>
-        </div>
-
-</>)}      </>)}
+      </>)}
     </>
   );
 }

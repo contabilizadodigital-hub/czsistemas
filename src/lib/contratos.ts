@@ -1,3 +1,4 @@
+import { plural } from "./util.ts";
 import type { DB } from "./db.ts";
 
 /**
@@ -59,12 +60,12 @@ export function situacaoContrato(c: BaseContrato, hoje: string): SituacaoContrat
     let k = 1;
     while (fim < hoje) fim = somarMesesData(base, c.vigencia_meses * ++k);
     const dias = diasEntre(hoje, fim);
-    return dias <= 30 ? { rot: `Renova em ${dias} dia(s)`, tom: "warn", venceEm: fim, dias, aniversario, atencao: true }
+    return dias <= 30 ? { rot: `Renova em ${plural(dias, "dia")}`, tom: "warn", venceEm: fim, dias, aniversario, atencao: true }
       : { rot: "Vigente", tom: "ok", venceEm: fim, dias, aniversario, atencao: false };
   }
   const dias = diasEntre(hoje, fim);
-  if (dias < 0) return { rot: `Vencido há ${-dias} dia(s)`, tom: "bad", venceEm: fim, dias, aniversario, atencao: true };
-  if (dias <= AVISO_DIAS) return { rot: `Vence em ${dias} dia(s)`, tom: "warn", venceEm: fim, dias, aniversario, atencao: true };
+  if (dias < 0) return { rot: `Vencido há ${plural(-dias, "dia")}`, tom: "bad", venceEm: fim, dias, aniversario, atencao: true };
+  if (dias <= AVISO_DIAS) return { rot: `Vence em ${plural(dias, "dia")}`, tom: "warn", venceEm: fim, dias, aniversario, atencao: true };
   return { rot: "Vigente", tom: "ok", venceEm: fim, dias, aniversario, atencao: false };
 }
 

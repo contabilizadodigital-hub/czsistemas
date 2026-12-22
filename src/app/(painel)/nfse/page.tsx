@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { brl, dataBR, nomeMes } from "@/lib/util";
+import { brl, dataBR, nomeMes, plural } from "@/lib/util";
 import { Ajuda } from "@/components/ui";
 import {
   contarNotas, ESTADO_NOTA, filaParaEmitir, lerFiscal, listarNotas, resumoNotas, type FiltroNotas,
@@ -47,7 +47,7 @@ export default async function NotasFiscais({ searchParams }: { searchParams: SP 
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="barra">
             <div><h2 style={{ margin: 0 }}>Notas para emitir</h2>
-              <p className="muted" style={{ margin: "4px 0 0" }}>{fila.length} fatura(s) sem nota · {brl(fila.reduce((t, f) => t + f.valor_centavos, 0))}</p></div>
+              <p className="muted" style={{ margin: "4px 0 0" }}>{plural(fila.length, "fatura")} sem nota · {brl(fila.reduce((t, f) => t + f.valor_centavos, 0))}</p></div>
             <Link className="btn" href="/faturamento#fila">Conferir e emitir</Link>
           </div>
         </div>

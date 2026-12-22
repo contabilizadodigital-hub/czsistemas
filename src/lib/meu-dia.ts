@@ -3,7 +3,7 @@ import { lerConfig } from "./config.ts";
 import { situacaoBackup } from "./backup.ts";
 import { alertasGoverno, ORGAOS } from "./governo.ts";
 import { listaDoMes } from "./documentos.ts";
-import { dataBR } from "./util.ts";
+import { dataBR, plural } from "./util.ts";
 import { diasAte, listaVencimentos, TIPOS_VENCIMENTO } from "./vencimentos.ts";
 import { guiasParaAvisar } from "./portal-cliente.ts";
 
@@ -15,7 +15,7 @@ export type ItemDia = {
   impacto: number; urgencia: number; acao: string; tom?: "neg";
 };
 
-const prazoTexto = (dias: number) => (dias < 0 ? `atrasada há ${-dias} dia(s)` : dias === 0 ? "vence hoje" : `vence em ${dias} dia(s)`);
+const prazoTexto = (dias: number) => (dias < 0 ? `atrasada há ${plural(-dias, "dia")}` : dias === 0 ? "vence hoje" : `vence em ${plural(dias, "dia")}`);
 
 /** Obrigações em aberto atrasadas ou vencendo em até 3 dias, documentos atrasados e vencimentos em até 30 dias. */
 export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
@@ -39,15 +39,15 @@ export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
   if (hojeISO > prazo) {
     for (const c of listaDoMes(db, mes).filter((x) => x.pendentes > 0)) {
       itens.push({ grupo: "Documentos", chave: `doc${c.cliente_id}`, href: `/documentos?mes=${mes}`, nome: c.nome,
-        motivo: `${c.pendentes} documento(s) faltando · prazo era ${dataBR(prazo)}${c.pedidos ? ` · já pedido ${c.pedidos}x` : ""}`,
-        valor: `${c.pendentes} faltam`, impacto: 0, urgencia: diasAte(prazo, hojeISO), acao: "Pedir" });
+        motivo: `${plural(c.pendentes, "documento")} faltando · prazo era ${dataBR(prazo)}${c.pedidos ? ` · já pedido ${c.pedidos}x` : ""}`,
+        valor: c.pendentes === 1 ? "falta 1" : `faltam ${c.pendentes}`, impacto: 0, urgencia: diasAte(prazo, hojeISO), acao: "Pedir" });
     }
   }
 
   for (const v of listaVencimentos(db, hojeISO, { dias: 30 })) {
     if (v.tipo === "contrato") continue; // reajuste já aparece em "Para decidir"
     itens.push({ grupo: "Vencimentos", chave: `ven-${v.chave}`, href: v.href, nome: `${v.cliente ?? "Escritório"} · ${TIPOS_VENCIMENTO[v.tipo]}`,
-      motivo: `${v.descricao} · ${v.dias < 0 ? `venceu há ${-v.dias} dia(s)` : v.dias === 0 ? "vence hoje" : `vence em ${v.dias} dia(s)`}`,
+      motivo: `${v.descricao} · ${v.dias < 0 ? `venceu há ${plural(-v.dias, "dia")}` : v.dias === 0 ? "vence hoje" : `vence em ${plural(v.dias, "dia")}`}`,
       valor: dataBR(v.vence_em), impacto: 0, urgencia: v.dias, acao: v.origem === "cadastro" ? "Renovar" : "Atualizar", tom: v.dias <= 7 ? "neg" : undefined });
   }
   // contrato pelo gov.br: o cliente pediu ajuda pelo link (some quando você marca como atendido ou ele devolve assinado)
@@ -68,27 +68,27 @@ export function itensMeuDia(db: DB, hojeISO: string): ItemDia[] {
   for (const g of gov.porOrgao) {
     const nunca = g.lista.filter((c) => c.dias === null).length;
     itens.push({ grupo: "Governo", chave: `gc-${g.orgao}`, href: "/obrigacoes?aba=governo", nome: `Caixa postal · ${ORGAOS[g.orgao]}`,
-      motivo: `${g.lista.length} cliente(s) sem conferir há ${g.lista[0].frequencia} dia(s) ou mais${nunca ? ` (${nunca} nunca conferido)` : ""}`,
-      valor: `${g.lista.length} cliente(s)`, impacto: 0, urgencia: 0, acao: "Conferir" });
+      motivo: `${plural(g.lista.length, "cliente")} sem conferir há ${plural(g.lista[0].frequencia, "dia")} ou mais${nunca ? ` (${nunca} nunca conferido)` : ""}`,
+      valor: `${plural(g.lista.length, "cliente")}`, impacto: 0, urgencia: 0, acao: "Conferir" });
   }
   // arquivos que clientes mandaram (WhatsApp/Portal) esperando conferência
   const fila = (db.prepare(`SELECT COUNT(*) AS n, MIN(recebido_em) AS desde FROM arquivos_recebidos WHERE status = 'conferir'`).get() as { n: number; desde: string | null });
   if (fila.n) {
     itens.push({ grupo: "Documentos", chave: "arquivos-recebidos", href: "/documentos?aba=arquivos", nome: "Arquivos recebidos",
-      motivo: `${fila.n} arquivo(s) de clientes para conferir desde ${dataBR(fila.desde!.slice(0, 10))}`, valor: `${fila.n}`, impacto: 0, urgencia: 1, acao: "Conferir" });
+      motivo: `${plural(fila.n, "arquivo")} de clientes para conferir desde ${dataBR(fila.desde!.slice(0, 10))}`, valor: `${fila.n}`, impacto: 0, urgencia: 1, acao: "Conferir" });
   }
   // guias que vencem em até 3 dias sem aviso ao cliente (C4)
   let avisos = 0;
   try { avisos = guiasParaAvisar(db, hojeISO).filter((g) => !g.aviso_em && g.telefone).length; } catch { /* antes da migração 021 */ }
   if (avisos) {
     itens.push({ grupo: "Obrigações", chave: "avisos-guias", href: "/obrigacoes?aba=guias", nome: "Avisar vencimento de guias",
-      motivo: `${avisos} guia(s) vencem em até 3 dias e o cliente ainda não foi avisado`, valor: `${avisos}`, impacto: 0, urgencia: 2, acao: "Avisar" });
+      motivo: `${plural(avisos, "guia")} ${avisos === 1 ? "vence" : "vencem"} em até 3 dias e o cliente ainda não foi avisado`, valor: `${avisos}`, impacto: 0, urgencia: 2, acao: "Avisar" });
   }
   let pedidos = 0;
   try { pedidos = (db.prepare(`SELECT COUNT(*) AS n FROM pedidos_whatsapp WHERE status = 'sugerido'`).get() as { n: number }).n; } catch { /* antes da migração 022 */ }
   if (pedidos) {
     itens.push({ grupo: "WhatsApp", chave: "pedidos-whatsapp", href: "/relacionamento/pedidos", nome: "Pedidos do WhatsApp",
-      motivo: `${pedidos} pedido(s) com resposta sugerida para você conferir e enviar`, valor: `${pedidos}`, impacto: 0, urgencia: 1, acao: "Responder" });
+      motivo: `${plural(pedidos, "pedido")} com resposta sugerida para você conferir e enviar`, valor: `${pedidos}`, impacto: 0, urgencia: 1, acao: "Responder" });
   }
   // backup: mais de 2 dias sem backup, a última tentativa falhou, ou o automático está desligado
   const bk = situacaoBackup(db);

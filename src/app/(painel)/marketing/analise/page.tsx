@@ -4,21 +4,22 @@ import { getDb } from "@/lib/db";
 import { LIMITES, lerAnalise } from "@/lib/analise-crescimento";
 import { brl, hoje } from "@/lib/util";
 import { Ajuda } from "@/components/ui";
-import { Funil, ListaAlertas, Saldo, tomNota } from "@/components/crescimento-analise";
+import { Funil, ListaAlertas, notaTela, Saldo } from "@/components/crescimento-analise";
 
 export const dynamic = "force-dynamic";
 
 export default async function AnaliseCrescimento() {
   await exigirLogin("financeiro.ver");
   const a = await lerAnalise(getDb(), hoje());
+  const nota = notaTela(a), siteErro = a.erros.some((e) => e.startsWith("Site")), zapErro = a.erros.some((e) => e.startsWith("ZapFlow"));
   const ruins = a.alertas.filter((x) => x.nivel === "bad").length, atencao = a.alertas.filter((x) => x.nivel === "warn").length;
   return (
     <>
       <div className="grid kpis">
         <div className="card kpi"><div className="rot">Nota do período <Ajuda texto="Começa em 10: cada ponto ruim tira 2 e cada ponto de atenção tira 0,5." /></div>
-          <div className={`val nota ${tomNota(a.nota)}`}>{a.nota.toLocaleString("pt-BR")}</div><div className="det">{a.periodo}{!a.temSite || !a.temZap ? " · parcial" : ""}</div></div>
-        <div className="card kpi"><div className="rot">Ruim</div><div className={`val ${ruins ? "neg" : ""}`}>{ruins}</div><div className="det">precisa mudar</div></div>
-        <div className="card kpi"><div className="rot">Atenção</div><div className="val">{atencao}</div><div className="det">acompanhar</div></div>
+          <div className={`val nota ${nota.tom}`}>{nota.val}{nota.val !== "—" && <small>/10</small>}</div><div className="det">{nota.det || a.periodo}</div></div>
+        <div className="card kpi"><div className="rot">Precisa mudar</div><div className={`val ${ruins ? "neg" : ""}`}>{ruins}</div><div className="det">pontos ruins</div></div>
+        <div className="card kpi"><div className="rot">Acompanhar</div><div className="val">{atencao}</div><div className="det">pontos de atenção</div></div>
         <div className="card kpi"><div className="rot">Carteira no período</div><Saldo s={a.saldo} /></div>
       </div>
 
@@ -26,9 +27,8 @@ export default async function AnaliseCrescimento() {
         <h2>Do Instagram ao cliente <Ajuda texto="Cada número é do mesmo período. O percentual entre as caixas é quantos passaram para a etapa seguinte. ▲▼ compara com o período anterior." /></h2>
         <Funil etapas={a.funil} />
         {(!a.temSite || !a.temZap) && <p className="muted" style={{ marginTop: 8 }}>
-          {!a.temSite && <>Sem o site conectado, as três primeiras etapas ficam vazias. </>}
-          {!a.temZap && <>Sem o ZapFlow, os contatos do WhatsApp ficam vazios. </>}
-          <Link href="/integracoes#conectar">Conectar</Link></p>}
+          {!a.temSite && (siteErro ? <>O painel do site não respondeu: as três primeiras etapas ficam vazias. <Link href="/marketing/crescimento">Ver o erro</Link>. </> : <>Sem o site conectado, as três primeiras etapas ficam vazias. <Link href="/integracoes#conectar">Conectar site</Link>. </>)}
+          {!a.temZap && (zapErro ? <>O ZapFlow não respondeu: confira se ele está ligado.</> : <>Sem o ZapFlow, os contatos do WhatsApp ficam vazios. <Link href="/zapflow">Conectar ZapFlow</Link>.</>)}</p>}
       </div>
 
       <div className="card">
@@ -55,7 +55,7 @@ export default async function AnaliseCrescimento() {
           </table>
         </div>
       )}
-      {a.erros.length > 0 && <p className="muted">Não foi possível ler: {a.erros.join(" · ")}</p>}
+      
     </>
   );
 }

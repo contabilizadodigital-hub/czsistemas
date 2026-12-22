@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { BotaoJanela } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { lerConfig, todasConfig } from "@/lib/config";
 import { pode } from "@/lib/usuarios";
 import { naArea, naAreaOuGeral } from "@/lib/financeiro";
-import { brl, valorMensal } from "@/lib/util";
+import { brl, valorMensal, plural } from "@/lib/util";
 import { FALTAS, faltasDoCliente, type ClienteCadastro, type Falta } from "@/lib/cadastro";
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
 import { avaliarRisco } from "@/lib/risco";
@@ -41,8 +42,8 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
       s.nome AS origem, s.cor,
       (SELECT COUNT(*) FROM obrigacoes_cliente o WHERE o.cliente_id = c.id) AS obrigacoes,
       (SELECT COUNT(*) FROM assinaturas a WHERE a.cliente_id = c.id AND a.status = 'ativa') AS ass_ativas,
-      (SELECT COALESCE(SUM(valor_centavos),0) FROM faturas f WHERE f.cliente_id = c.id AND f.status='pendente' AND f.vencimento < date('now')) AS atraso,
-      (SELECT f.id FROM faturas f WHERE f.cliente_id = c.id AND f.status='pendente' AND f.vencimento < date('now') ORDER BY f.vencimento LIMIT 1) AS fatura_atrasada
+      (SELECT COALESCE(SUM(valor_centavos),0) FROM faturas f WHERE f.cliente_id = c.id AND f.status='pendente' AND f.vencimento < '${hoje()}' AND ${naArea("escritorio", "f.sistema_id")}) AS atraso,
+      (SELECT f.id FROM faturas f WHERE f.cliente_id = c.id AND f.status='pendente' AND f.vencimento < '${hoje()}' AND ${naArea("escritorio", "f.sistema_id")} ORDER BY f.vencimento LIMIT 1) AS fatura_atrasada
     FROM clientes c LEFT JOIN sistemas s ON s.id = c.sistema_origem_id
     WHERE ${naAreaOuGeral("escritorio", "c.sistema_origem_id")} AND (? = '' OR c.nome LIKE ? OR c.documento LIKE ? OR c.email LIKE ?)
     ORDER BY c.ativo DESC, c.nome LIMIT 500`).all(q, `%${q}%`, `%${q.replace(/\D/g, "") || q}%`, `%${q}%`) as Record<string, any>[])
@@ -54,7 +55,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
     atencao: (c: (typeof base)[number]) => c.sit.atencao,
     atraso: (c: (typeof base)[number]) => c.sit.rot === "Em atraso",
     incompleto: (c: (typeof base)[number]) => c.faltas.length > 0,
-    risco: (c: (typeof base)[number]) => c.sit.rot === "Em risco",
+    risco: (c: (typeof base)[number]) => Boolean(c.ativo) && emRisco.has(c.id),
     todos: (c: (typeof base)[number]) => Boolean(c.ativo),
     inativos: (c: (typeof base)[number]) => !c.ativo,
   };
@@ -69,13 +70,39 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
   const comQ = q ? `&q=${encodeURIComponent(q)}` : "";
   const cols = 5 + (verFin ? 2 : 0) + (editar ? 1 : 0);
 
+  const formNovo = (
+        <form action={novoCliente} className="grid" style={{ gap: 14 }}>
+          <div className="linha">
+            <label style={{ flex: 2, minWidth: 220 }}>Nome / razão social<input name="nome" required /></label>
+            <CampoDocumento />
+            <label>E-mail<input type="email" name="email" size={24} /></label>
+            <CampoTelefone />
+          </div>
+          <div className="linha">
+            <label>Regime<select name="regime" defaultValue=""><option value="">—</option>{optsRegime}</select></label>
+            <label style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-end" }}><input type="checkbox" name="aplicar_obrigacoes" value="1" defaultChecked /> Marcar as obrigações do regime</label>
+            <label>Horas/mês<input name="horas_mes" inputMode="decimal" size={5} placeholder="estimativa" /></label>
+          </div>
+          <div className="linha"><CamposEndereco /></div>
+          <div className="linha">
+            <label>Sistema<select name="sistema_id">{optsSistema}</select></label>
+            <label>Plano (opcional)<input name="plano" /></label>
+            <label>Valor (R$)<input name="valor" inputMode="decimal" size={9} /></label>
+            <label>Ciclo<select name="ciclo"><option>mensal</option><option>trimestral</option><option>anual</option></select></label>
+            <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={diaPadrao} style={{ width: 70 }} /></label>
+            <button type="submit" style={{ alignSelf: "flex-end" }}>Cadastrar</button>
+          </div>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>O endereço completo, o CPF/CNPJ e o e-mail são usados na nota fiscal. O CEP preenche o endereço sozinho; confira antes de salvar.</p>
+        </form>
+  );
+
   return (
     <>
       <div className="barra">
-        <div><h1>Clientes e assinaturas</h1><p className="sub" style={{ margin: 0 }}>Base unificada dos clientes de todos os sistemas.</p></div>
+        <div><h1>Clientes</h1><p className="sub" style={{ margin: 0 }}>{plural(conta.todos, "cliente ativo")} de todos os sistemas.</p></div>
         <div className="acoes">
           <form className="linha" action="/clientes">{falta && <input type="hidden" name="falta" value={falta} />}<input name="q" placeholder="Nome, CPF/CNPJ ou e-mail" defaultValue={q} /><button className="sec">Buscar</button></form>
-          {editar && <a className="btn" href="#novo">+ Novo cliente</a>}
+          {editar && <BotaoJanela rotulo="+ Novo cliente" titulo="Novo cliente" classe="" largura={860}>{formNovo}</BotaoJanela>}
         </div>
       </div>
       <Aviso msg={sp.msg} />
@@ -112,13 +139,13 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
           <div className="tabela"><table>
             <thead><tr>{editar && <th style={{ width: 28 }}></th>}<th>Cliente</th><th className="so-pc">CPF/CNPJ</th><th className="so-pc">Regime</th>{verFin && <><th className="num so-pc">Receita mensal</th><th className="num so-pc">Em atraso</th></>}<th>Situação <Ajuda texto="Em atraso: tem fatura vencida. Em risco: sinais de que pode sair (veja Clientes em risco). Cadastro incompleto: falta regime, WhatsApp, obrigações, horas ou dados para nota." /></th><th className="so-pc">Próximo passo</th></tr></thead>
             <tbody>
-              {clientes.length === 0 && <tr><td colSpan={cols} className="muted">{ver !== "todos" ? "Nenhum cliente aqui. 🎉" : "Nenhum cliente. Cadastre abaixo ou sincronize o Portal em Integrações."}</td></tr>}
+              {clientes.length === 0 && <tr><td colSpan={cols} className="muted">{ver !== "todos" ? "Nenhum cliente aqui. 🎉" : "Nenhum cliente. Clique em “+ Novo cliente” ou sincronize o Portal em Integrações."}</td></tr>}
               {clientes.map((c) => (
                 <tr key={c.id} style={{ opacity: c.ativo ? 1 : 0.55 }}>
                   {editar && <td><input type="checkbox" name="ids" value={c.id} aria-label={`Selecionar ${c.nome}`} /></td>}
                   <td><Link href={`/clientes?id=${c.id}`}>{c.nome}</Link><div className="muted so-pc">{c.origem ? <><span className="dot" style={{ background: c.cor }} />{c.origem.split(" (")[0]}</> : "Manual"}{c.email && <> · {c.email}</>}</div></td>
-                  <td className="so-pc">{doc(c.documento)}</td>
-                  <td className="so-pc">{c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : <span className="muted">—</span>}<div className="muted" style={{ whiteSpace: "nowrap" }}>{c.ass_ativas} assinatura(s)</div></td>
+                  <td className="so-pc nq">{doc(c.documento)}</td>
+                  <td className="so-pc">{c.regime ? REGIMES_OBRIG[c.regime] ?? c.regime : <span className="muted">—</span>}<div className="muted" style={{ whiteSpace: "nowrap" }}>{plural(c.ass_ativas, "assinatura")}</div></td>
                   {verFin && <>
                     <td className="num so-pc">{brl(mrrCliente.get(c.id) ?? 0)}</td>
                     <td className={`num so-pc ${c.atraso ? "neg" : "muted"}`}>{c.atraso ? brl(c.atraso) : "—"}</td>
@@ -131,34 +158,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
           </table></div>
         </form>
       </div>
-{editar && (<>
-      <div className="card" id="novo" style={{ scrollMarginTop: 16 }}>
-        <h2>Novo cliente</h2>
-        <form action={novoCliente} className="grid" style={{ gap: 14 }}>
-          <div className="linha">
-            <label style={{ flex: 2, minWidth: 220 }}>Nome / razão social<input name="nome" required /></label>
-            <CampoDocumento />
-            <label>E-mail<input type="email" name="email" size={24} /></label>
-            <CampoTelefone />
-          </div>
-          <div className="linha">
-            <label>Regime<select name="regime" defaultValue=""><option value="">—</option>{optsRegime}</select></label>
-            <label style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-end" }}><input type="checkbox" name="aplicar_obrigacoes" value="1" defaultChecked /> Marcar as obrigações do regime</label>
-            <label>Horas/mês<input name="horas_mes" inputMode="decimal" size={5} placeholder="estimativa" /></label>
-          </div>
-          <div className="linha"><CamposEndereco /></div>
-          <div className="linha">
-            <label>Sistema<select name="sistema_id">{optsSistema}</select></label>
-            <label>Plano (opcional)<input name="plano" /></label>
-            <label>Valor (R$)<input name="valor" inputMode="decimal" size={9} /></label>
-            <label>Ciclo<select name="ciclo"><option>mensal</option><option>trimestral</option><option>anual</option></select></label>
-            <label>Dia venc.<input type="number" name="dia_vencimento" min={1} max={31} defaultValue={diaPadrao} style={{ width: 70 }} /></label>
-            <button type="submit" style={{ alignSelf: "flex-end" }}>Cadastrar</button>
-          </div>
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>O endereço completo, o CPF/CNPJ e o e-mail são usados na nota fiscal. O CEP preenche o endereço sozinho; confira antes de salvar.</p>
-        </form>
-      </div>
-</>)}
+
     </>
   );
 }

@@ -57,7 +57,7 @@ test("governo: mensagem com prazo, anexo conferido pelo conteúdo e Meu dia", ()
   assert.equal(excluirMensagem(db, id), true);
   // caixa atrasada vira um item por órgão
   const gov2 = itensMeuDia(db, "2027-01-10").filter((i) => i.grupo === "Governo");
-  assert.match(gov2.map((i) => i.motivo).join(), /1 cliente\(s\) sem conferir há 7 dia\(s\)/);
+  assert.match(gov2.map((i) => i.motivo).join(), /1 cliente sem conferir há 7 dias/);
   assert.equal(tipoDoAnexo(Buffer.from("%PDF-1.7")), "application/pdf");
   assert.equal(tipoDoAnexo(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), "image/jpeg");
 });

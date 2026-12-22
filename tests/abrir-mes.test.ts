@@ -42,7 +42,7 @@ test("abrir o mês: cria os quatro de uma vez, igual à prévia, e não duplica"
   assert.equal(contar(db, "despesas"), 1);
   assert.equal(contar(db, "obrigacoes"), p.tarefas);
   assert.equal(contar(db, "documentos_itens"), p.documentos);
-  assert.match(textoResultado(r), /^Mês aberto: 1 fatura\(s\), 1 despesa\(s\) recorrente\(s\), \d+ tarefa\(s\) de obrigações, lista de documentos de 1 cliente\(s\)\.$/);
+  assert.match(textoResultado(r), /^Mês aberto: 1 fatura, 1 despesa recorrente, \d+ tarefas de obrigações, lista de documentos de 1 cliente\.$/);
   // de novo: nada novo, e o card some
   const r2 = abrirMes(db, MES, tudo, null);
   assert.equal(textoResultado(r2), "Nada novo: o mês já estava aberto.");
@@ -59,7 +59,7 @@ test("abrir o mês: só a parte que o perfil pode e notas na fila com 'ao gerar'
   const p = previaAbrirMes(db, MES, tudo);
   assert.equal(p.faturas, 1);
   assert.equal(p.notasNaFila, 1);
-  assert.match(textoResultado(abrirMes(db, MES, tudo, null)), /1 nota\(s\) entraram na fila para você emitir/);
+  assert.match(textoResultado(abrirMes(db, MES, tudo, null)), /1 nota entrou na fila para você emitir/);
 });
 
 test("transação dentro de transação vira savepoint e desfaz só a parte que falhou", () => {
