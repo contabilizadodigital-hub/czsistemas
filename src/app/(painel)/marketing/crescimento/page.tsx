@@ -62,13 +62,13 @@ function Visao({ d }: { d: Snapshot }) {
         <div className="card">
           <h2>Visitas no site × cliques no WhatsApp</h2>
           <Barras rotulos={d.series.dias} rotulo={ddmm} formato={n0}
-            series={[{ nome: "Visitas no site", cor: "#6C63FF", valores: d.series.sessoes }]}
+            series={[{ nome: "Visitas no site", cor: "var(--primary)", valores: d.series.sessoes }]}
             linha={{ nome: "Cliques no WhatsApp", cor: "#22c55e", valores: d.series.wa }} />
         </div>
         <div className="card">
           <h2>Seguidores novos por dia</h2>
           <Barras rotulos={d.series.dias} rotulo={ddmm} formato={n0} empilhar={[["Instagram", "TikTok"]]}
-            series={[{ nome: "Instagram", cor: "#e1306c", valores: d.series.seg_ig }, { nome: "TikTok", cor: "#25f4ee", valores: d.series.seg_tt }]} />
+            series={[{ nome: "Instagram", cor: "#e1306c", valores: d.series.seg_ig }, { nome: "TikTok", cor: "#0E1420", valores: d.series.seg_tt }]} />
         </div>
       </div>
 

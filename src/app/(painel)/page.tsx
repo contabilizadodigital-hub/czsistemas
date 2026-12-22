@@ -15,6 +15,7 @@ import { onboardingsAbertos, oportunidades, TIPOS_OPORTUNIDADE } from "@/lib/ven
 import { diasAte } from "@/lib/vencimentos";
 import { lerConfig, todasConfig } from "@/lib/config";
 import { brl, dataBR, hoje, mesAtual, mesPorExtenso, nomeMes, plural, valorMensal } from "@/lib/util";
+import { Icone, type NomeIcone } from "@/components/icones";
 import { Barras, Kpi, Tag } from "@/components/ui";
 import { situacaoSync } from "@/lib/situacao-sync";
 import { linkAbrir } from "@/lib/sso";
@@ -72,7 +73,7 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
                 <th className="num">{g.total > 0 ? brl(g.total) : ""}</th>{comAcao && <th />}
               </tr>
               {g.lista.slice(0, POR_GRUPO).map((x) => (
-                <tr key={x.chave}>
+                <tr key={x.chave} className={x.tom === "neg" ? "urgente" : undefined}>
                   <td className="at-nome"><Link href={x.href} style={{ color: "var(--text)" }}>{x.nome}</Link><div className="muted">{x.motivo}</div></td>
                   <td className={`num ${x.tom ?? ""}`} style={{ whiteSpace: "nowrap" }}>{x.valor}</td>
                   {comAcao && <td className="col-acao">{x.acao && <Link className="btn mini sec" href={x.href}>{x.acao}</Link>}</td>}
@@ -223,13 +224,13 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       <Aviso msg={msg} />
 
       <div className="grid kpis">
-        <Kpi rot="Receita do mês" val={brl(r.mrr)} det={`${r.clientesAtivos} clientes ativos · faturado ${brl(r.faturado)}`}
+        <Kpi solido icone="faturamento" rot="Receita do mês" val={brl(r.mrr)} det={`${r.clientesAtivos} clientes ativos · faturado ${brl(r.faturado)}`}
              ajuda="Receita recorrente das assinaturas ativas. O faturado é a soma das faturas da competência, sem as canceladas, estornadas e dispensadas." />
-        <Kpi rot="A receber" val={brl(r.aReceber)} det={`recebido ${brl(r.recebido)}`}
+        <Kpi icone="relogio" rot="A receber" val={brl(r.aReceber)} det={`recebido ${brl(r.recebido)}`}
              ajuda="Faturas pendentes da competência que ainda não venceram. Fatura sem informação de pagamento entra como pendente até você conferir." />
-        <Kpi rot="Em atraso" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined} det={`${plural(r.faturasAtrasadas, "fatura")}`}
+        <Kpi icone="alerta" rot="Em atraso" val={brl(r.atrasadoTotal)} tom={r.atrasadoTotal ? "neg" : undefined} det={`${plural(r.faturasAtrasadas, "fatura")}`}
              ajuda="Todas as faturas pendentes com vencimento passado, de qualquer mês." />
-        <Kpi rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado >= 0 ? "pos" : "neg"} det={`despesas ${brl(r.despesasTotal)} · a pagar ${brl(r.despesasAPagar)}`}
+        <Kpi icone="projecao" rot="Resultado do mês" val={brl(r.resultado)} tom={r.resultado >= 0 ? "pos" : "neg"} det={`despesas ${brl(r.despesasTotal)} · a pagar ${brl(r.despesasAPagar)}`}
              ajuda="Faturado menos despesas da competência. Despesa sem informação de pagamento conta como custo. O saldo projetado em 12 meses fica em Análises › Projeção." />
       </div>
 
@@ -261,6 +262,16 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         <BlocoAtencao titulo="Meu dia" sub="O que fazer hoje, do mais urgente para o menos."
           vazio="Nada para hoje: sem atrasos, prazos, documentos, vencimentos, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
         <div className="grid" style={{ gap: 16 }}>
+        <div className="card">
+          <h2>Acesso rápido</h2>
+          <div className="atalhos">
+            {([
+              pode(u, "cadastros.ver") && ["/clientes", "clientes", "Clientes"], ["/faturamento", "faturamento", "Faturamento"], ["/cobranca", "cobranca", "Cobrança"],
+              pode(u, "obrigacoes.ver") && ["/obrigacoes", "obrigacoes", "Obrigações"], pode(u, "obrigacoes.ver") && ["/documentos", "documentos", "Documentos"],
+              ["/oportunidades/propostas", "fechados", "Propostas"],
+            ].filter(Boolean) as [string, NomeIcone, string][]).map(([href, ic, rot]) => <Link key={href} href={href}><span><Icone n={ic} /></span>{rot}</Link>)}
+          </div>
+        </div>
         <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair, preço e oportunidades."
           vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
       <div className="card">

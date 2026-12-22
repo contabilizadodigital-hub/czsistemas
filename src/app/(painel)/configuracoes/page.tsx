@@ -84,7 +84,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           <div className="cores" role="radiogroup" aria-label="Cor de destaque">
             {Object.entries(CORES_DESTAQUE).map(([k, v]) => (
               <label key={k}><input form="cfg" type="radio" name="cor" value={k} defaultChecked={c.cor_destaque === k} />
-                <span className="dot" style={{ background: v.cor, width: 14, height: 14, margin: 0 }} />{v.nome}</label>
+                <span className="dot" style={{ background: v.tela, width: 14, height: 14, margin: 0 }} />{v.nome}</label>
             ))}
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { Icone, type NomeIcone } from "./icones";
 import { CampoMes } from "./campos";
 import { BotaoConfirmar } from "./acoes";
 import Link from "next/link";
@@ -18,12 +19,19 @@ export function Ajuda({ texto, rotulo = "Ajuda" }: { texto: string; rotulo?: str
   );
 }
 
-export function Kpi({ rot, val, det, tom, ajuda }: { rot: string; val: string; det?: string; tom?: "pos" | "neg"; ajuda?: string }) {
-  return (
-    <div className="card kpi">
+export function Kpi({ rot, val, det, tom, ajuda, icone, solido }: {
+  rot: string; val: string; det?: string; tom?: "pos" | "neg"; ajuda?: string; icone?: NomeIcone; /** cartão principal, na cor de destaque */ solido?: boolean;
+}) {
+  const corpo = (
+    <div>
       <div className="rot">{rot}{ajuda && <> <Ajuda texto={ajuda} rotulo={rot} /></>}</div>
       <div className={`val ${tom ?? ""}`}>{val}</div>
       {det && <div className="det">{det}</div>}
+    </div>
+  );
+  return (
+    <div className={`card kpi${icone ? " com-icone" : ""}${solido ? " solido" : ""}`}>
+      {icone && <span className="kpi-ic"><Icone n={icone} /></span>}{corpo}
     </div>
   );
 }

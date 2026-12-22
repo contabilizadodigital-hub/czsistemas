@@ -3,21 +3,82 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Icone } from "./icones";
+import { Icone, type NomeIcone } from "./icones";
 import { abaAtual, type Grupo } from "@/lib/menu-grupos";
 
-/** Item do menu lateral, no mesmo estilo do admin do site (marca o item da página aberta). */
-export function ItemMenu({ href, icone, rotulo, cont, tom = "bad", extra }: {
-  href: string; icone: string; rotulo: string; cont?: number; tom?: "bad" | "warn"; extra?: string[];
-}) {
+/** Telas que não estão no menu, mas pertencem a um módulo. */
+const FORA_DO_MENU: Record<string, string> = { "/sistemas": "config", "/inter": "config", "/oportunidades": "vendas" };
+const dentro = (atual: string, h: string) => atual === h || atual.startsWith(h + "/");
+
+function grupoAtual(grupos: Grupo[], atual: string): Grupo | null {
+  const a = abaAtual(grupos, atual);
+  if (a) return a.grupo;
+  const id = Object.entries(FORA_DO_MENU).find(([h]) => dentro(atual, h))?.[1];
+  return grupos.find((g) => g.id === id) ?? null;
+}
+
+/** Nome do módulo aberto, no topo da página. */
+export function TituloModulo({ grupos }: { grupos: Grupo[] }) {
+  return <span className="t-modulo">{grupoAtual(grupos, usePathname() ?? "/")?.rot ?? ""}</span>;
+}
+
+/** Item solto do menu (ex.: conectar uma integração). */
+export function ItemMenu({ href, icone, rotulo }: { href: string; icone: NomeIcone; rotulo: string }) {
+  return <Link href={href} className="sb-item" title={rotulo}><Icone n={icone} /><span className="sb-rot">{rotulo}</span></Link>;
+}
+
+/**
+ * Menu lateral: módulos com as suas telas embaixo. O módulo da página atual fica aberto; clicar no nome leva à primeira
+ * tela e a seta só abre ou fecha. No celular o menu inteiro abre pelo botão "Menu".
+ */
+export function MenuLateral({ grupos, topo, pe }: { grupos: Grupo[]; topo: React.ReactNode; pe: React.ReactNode }) {
   const atual = usePathname() ?? "/";
-  const marca = (h: string) => (h === "/" ? atual === "/" : atual === h || atual.startsWith(h + "/"));
-  const on = marca(href) || (extra ?? []).some(marca);
+  const aba = abaAtual(grupos, atual)?.aba.href;
+  const modulo = grupoAtual(grupos, atual)?.id;
+  const [trocados, setTrocados] = useState<Record<string, boolean>>({});
+  const [aberto, setAberto] = useState(false);
+  useEffect(() => { setAberto(false); setTrocados({}); }, [atual]);
+  useEffect(() => {
+    if (!aberto) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAberto(false); };
+    const fora = (e: MouseEvent) => { if (!(e.target as Element).closest(".side")) setAberto(false); };
+    document.addEventListener("keydown", esc);
+    document.addEventListener("mousedown", fora);
+    return () => { document.removeEventListener("keydown", esc); document.removeEventListener("mousedown", fora); };
+  }, [aberto]);
   return (
-    <Link href={href} className={on ? "sb-item on" : "sb-item"} aria-current={on ? "page" : undefined} title={rotulo}>
-      <Icone n={icone} /><span className="sb-rot">{rotulo}</span>
-      {cont ? <span className={`sb-cont ${tom}`} aria-label={`${cont} precisam de atenção`}>{cont > 99 ? "99+" : cont}</span> : null}
-    </Link>
+    <nav className={aberto ? "side aberto" : "side"} aria-label="Menu">
+      <div className="sb-topo">
+        {topo}
+        <button type="button" className="sb-abrir" aria-expanded={aberto} aria-controls="menu-corpo" onClick={() => setAberto(!aberto)}>{aberto ? "Fechar" : "Menu"}</button>
+      </div>
+      <div className="sb-corpo" id="menu-corpo">
+        <div className="sb-lista">
+          {grupos.map((g) => {
+            const on = g.id === modulo, varias = g.abas.length > 1, mostra = varias && (trocados[g.id] ?? on);
+            return (
+              <div key={g.id}>
+                {g.id === "config" && <div className="sb-sep" role="separator" />}
+                <div className={`sb-linha${on ? " on" : ""}${varias ? "" : " so"}`}>
+                  <Link href={g.abas[0].href} className={on ? "sb-item on" : "sb-item"} aria-current={on && !varias ? "page" : undefined} title={g.rot}
+                    onClick={() => setAberto(false)}>
+                    <Icone n={g.icone} /><span className="sb-rot">{g.rot}</span>
+                    {g.cont ? <span className={`sb-cont ${g.tom ?? "bad"}`} aria-label={`${g.cont} precisam de atenção`}>{g.cont > 99 ? "99+" : g.cont}</span> : null}
+                  </Link>
+                  {varias && <button type="button" className="sb-seta" aria-expanded={mostra} aria-controls={`telas-${g.id}`} aria-label={`${mostra ? "Fechar" : "Abrir"} as telas de ${g.rot}`}
+                    onClick={() => setTrocados({ ...trocados, [g.id]: !mostra })}>{mostra ? "▾" : "▸"}</button>}
+                </div>
+                {varias && <div className="sb-telas" id={`telas-${g.id}`} hidden={!mostra}>
+                  {g.abas.map((x) => <Link key={x.href} href={x.href} className={x.href === aba ? "on" : ""} aria-current={x.href === aba ? "page" : undefined}
+                    onClick={() => setAberto(false)}>{x.rot}</Link>)}
+                </div>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="sb-bottom">{pe}</div>
+      </div>
+    </nav>
   );
 }
 
@@ -37,37 +98,7 @@ export function RecolherMenu() {
 }
 
 /**
- * Grupo do menu lateral que abre e fecha. Lembra a escolha no navegador (localStorage, com try/catch para
- * navegadores que bloqueiam o armazenamento) e fica sempre aberto quando a página atual está dentro dele.
- */
-export function GrupoMenu({ id, titulo, rotas, children }: { id: string; titulo: string; rotas: string[]; children: React.ReactNode }) {
-  const atual = usePathname() ?? "/";
-  const dentro = rotas.some((r) => atual === r || atual.startsWith(r + "/"));
-  const [aberto, setAberto] = useState(true);
-  useEffect(() => {
-    try {
-      const v = window.localStorage.getItem(`menu:${id}`);
-      if (v === "0") setAberto(false);
-    } catch { /* sem armazenamento: fica aberto */ }
-  }, [id]);
-  const mostrar = aberto || dentro;
-  return (
-    <div className="sb-grupo">
-      <button type="button" className="sb-section sb-alternar" aria-expanded={mostrar} aria-controls={`grupo-${id}`}
-        onClick={() => {
-          const novo = !mostrar;
-          setAberto(novo);
-          try { window.localStorage.setItem(`menu:${id}`, novo ? "1" : "0"); } catch { /* ignora */ }
-        }}>
-        <span className="sb-rot">{titulo}</span><span className="sb-seta" aria-hidden="true">{mostrar ? "▾" : "▸"}</span>
-      </button>
-      <div id={`grupo-${id}`} hidden={!mostrar}>{children}</div>
-    </div>
-  );
-}
-
-/**
- * Abas da seção no topo da página: as telas que antes eram itens do menu.
+ * Abas do módulo no topo da página: só aparecem com o menu recolhido (sem as telas à vista).
  * Mostra o título quando a página não tem o seu próprio.
  */
 export function AbasGrupo({ grupos }: { grupos: Grupo[] }) {

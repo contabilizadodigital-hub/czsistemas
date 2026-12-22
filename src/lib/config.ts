@@ -67,12 +67,15 @@ export const MODELOS_PADRAO: ModelosCobranca = {
   atraso: "Olá, {nome}! Tudo bem? Não identificamos o pagamento da fatura de {descricao}, no valor de {valor}, que venceu em {vencimento} ({dias} dia(s) de atraso).{pix}\n\nSe já pagou, pode me enviar o comprovante? Obrigado!",
 };
 
-/** Cores de destaque (o padrão é o roxo do admin do site) (tela Configurações → Aparência). */
-export const CORES_DESTAQUE: Record<string, { nome: string; cor: string; clara: string; fraca: string }> = {
-  roxo: { nome: "Roxo (igual ao admin)", cor: "#6C63FF", clara: "#A5A0FF", fraca: "rgba(108,99,255,.18)" },
-  azul: { nome: "Azul", cor: "#3b82f6", clara: "#93c5fd", fraca: "rgba(59,130,246,.18)" },
-  verde: { nome: "Verde", cor: "#10b981", clara: "#6ee7b7", fraca: "rgba(16,185,129,.18)" },
-  ambar: { nome: "Âmbar", cor: "#f59e0b", clara: "#fcd34d", fraca: "rgba(245,158,11,.18)" },
+/**
+ * Cores de destaque (Configurações › Escritório). `cor` é a que vai para o Portal, os links públicos e as artes;
+ * as outras são da própria Central: `tela` (botões), `forte` (texto sobre claro), `menu` (texto sobre o menu escuro) e `suave` (fundo).
+ */
+export const CORES_DESTAQUE: Record<string, { nome: string; cor: string; tela: string; forte: string; menu: string; suave: string }> = {
+  roxo: { nome: "Índigo (igual ao Cz sistemas)", cor: "#6C63FF", tela: "#4F46E5", forte: "#3F37C9", menu: "#A5A0FF", suave: "#ECEBFF" },
+  azul: { nome: "Azul", cor: "#3b82f6", tela: "#2563EB", forte: "#1D4ED8", menu: "#93C5FD", suave: "#E8EFFF" },
+  verde: { nome: "Verde", cor: "#10b981", tela: "#15803D", forte: "#166534", menu: "#6EE7B7", suave: "#E7F6EC" },
+  ambar: { nome: "Âmbar", cor: "#f59e0b", tela: "#B45309", forte: "#92400E", menu: "#FCD34D", suave: "#FEF3C7" },
 };
 
 /**
