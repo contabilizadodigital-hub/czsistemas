@@ -24,12 +24,12 @@ export function CampoDocumento({ name = "documento", defaultValue, rotulo = "CPF
 }) {
   const [v, setV] = useState(defaultValue ? formatarDocumento(defaultValue) : "");
   const tipo = tipoDocumento(v);
-  const aviso = tipo ? tipo.toUpperCase() + " válido" : avisoDocumento(v);
+  const aviso = tipo ? null : avisoDocumento(v);
   return (
-    <label>{rotulo}
+    <label><span className="nq">{rotulo}{tipo && <span className="pos" style={{ fontWeight: 600 }} title={`${tipo.toUpperCase()} válido`}> ✓ válido</span>}</span>
       <input name={name} value={v} onChange={(e) => setV(e.target.value.toUpperCase())} size={size} maxLength={20}
         autoCapitalize="characters" spellCheck={false} aria-invalid={!!v && !tipo} />
-      {aviso && <span className={tipo ? "muted" : "neg"} style={{ fontSize: 13 }}>{aviso}</span>}
+      {aviso && <span className="neg" style={{ fontSize: 13 }}>{aviso}</span>}
     </label>
   );
 }

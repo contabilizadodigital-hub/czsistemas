@@ -192,11 +192,36 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="barra" style={{ marginBottom: 8 }}>
-          <span className="linha" style={{ alignItems: "center", gap: 6 }}><Ajuda texto="Você manda o link; o interessado aceita pela página da proposta. Com o aceite, gere o contrato: o cliente assina pelo gov.br (gratuito) e devolve pelo link. Conferido, crie o cliente com um clique." /></span>
-          <div className="abas" style={{ margin: 0, order: -1 }}>
-            <Link className={!todas ? "ativa" : ""} href="/oportunidades/propostas">Em andamento</Link>
-            <Link className={todas ? "ativa" : ""} href="/oportunidades/propostas?ver=todas">Todas</Link>
+          <div className="acoes">
+            <div className="alternar">
+              <Link className={!todas ? "ativa" : ""} href="/oportunidades/propostas">Em andamento</Link>
+              <Link className={todas ? "ativa" : ""} href="/oportunidades/propostas?ver=todas">Todas</Link>
+            </div>
+            <Ajuda texto="Você manda o link; o interessado aceita pela página da proposta. Com o aceite, gere o contrato: o cliente assina pelo gov.br (gratuito) e devolve pelo link. Conferido, crie o cliente com um clique." />
           </div>
+        {editar && <BotaoJanela key={sp.nova || sp.lead || "x"} aberta={Boolean(sp.nova || sp.lead)} rotulo="+ Nova proposta" titulo={sp.lead ? "Nova proposta · dados do ZapFlow" : "Nova proposta"} classe="" largura={860}>
+          <datalist id="planos">{planos.map((p) => <option key={p.plano} value={p.plano}>{`${brl(p.valor_centavos)} · ${plural(p.clientes, "cliente")}`}</option>)}</datalist>
+          <form action={criarPropostaAcao} >
+           <div className="linha campos">
+            {sp.lead && <input type="hidden" name="lead" value={pre("lead", 80)} />}
+            <label style={{ minWidth: 220 }}>Nome / razão social<input name="nome" required maxLength={120} defaultValue={pre("nome")} /></label>
+            <CampoDocumento defaultValue={pre("documento", 20)} />
+            <label>WhatsApp<input name="telefone" inputMode="tel" maxLength={30} defaultValue={pre("telefone", 30)} /></label>
+            <label>E-mail<input type="email" name="email" maxLength={120} defaultValue={pre("email")} /></label>
+            <label>Regime<select name="regime" defaultValue=""><option value="">—</option>{Object.entries(REGIMES_OBRIG).map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>
+            {sistemas.length > 1 ? (
+              <label>Sistema<select name="sistema_id" defaultValue={sistemas[0]?.id}>{sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
+            ) : <input type="hidden" name="sistema_id" value={sistemas[0]?.id ?? ""} />}
+            <label>Plano <Ajuda texto="Os planos que você já cobra aparecem como sugestão, com o valor mais comum." /><input name="plano" list="planos" required maxLength={80} defaultValue={pre("plano", 80)} /></label>
+            <label>Valor (R$)<input name="valor" required inputMode="decimal" placeholder="0,00" style={{ width: 110 }} defaultValue={pre("valor", 15)} /></label>
+            <label>Ciclo<select name="ciclo" defaultValue="mensal"><option value="mensal">Mensal</option><option value="trimestral">Trimestral</option><option value="anual">Anual</option></select></label>
+            <label>Dia de vencimento<input type="number" name="dia_vencimento" min={1} max={28} defaultValue={diaPadrao} style={{ width: 80 }} /></label>
+            <label>Vale até<input type="date" name="valida_ate" required defaultValue={validade} /></label>
+            <label style={{ flexBasis: "100%" }}>O que está incluído<textarea name="escopo" rows={3} maxLength={4000} placeholder="ex.: contabilidade, fiscal e folha até 3 funcionários" /></label>
+           </div>
+            <div className="acoes janela-pe"><button type="submit">Criar proposta</button></div>
+          </form>
+        </BotaoJanela>}
         </div>
         {site && (
           <form action={buscarRespostasAcao} className="linha" style={{ alignItems: "center", gap: 8, margin: "0 0 8px" }}>
@@ -222,31 +247,6 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
           </table></div>
         )}
       </div>
-
-      {editar && (
-        <details className="card" id="nova" open={sp.nova || sp.lead ? true : undefined}>
-          <summary>Nova proposta{sp.lead ? " (dados do lead do ZapFlow)" : ""}</summary>
-          <datalist id="planos">{planos.map((p) => <option key={p.plano} value={p.plano}>{`${brl(p.valor_centavos)} · ${plural(p.clientes, "cliente")}`}</option>)}</datalist>
-          <form action={criarPropostaAcao} className="linha campos" style={{ marginTop: 10 }}>
-            {sp.lead && <input type="hidden" name="lead" value={pre("lead", 80)} />}
-            <label style={{ minWidth: 220 }}>Nome / razão social<input name="nome" required maxLength={120} defaultValue={pre("nome")} /></label>
-            <CampoDocumento defaultValue={pre("documento", 20)} />
-            <label>WhatsApp<input name="telefone" inputMode="tel" maxLength={30} defaultValue={pre("telefone", 30)} /></label>
-            <label>E-mail<input type="email" name="email" maxLength={120} defaultValue={pre("email")} /></label>
-            <label>Regime<select name="regime" defaultValue=""><option value="">—</option>{Object.entries(REGIMES_OBRIG).map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>
-            {sistemas.length > 1 ? (
-              <label>Sistema<select name="sistema_id" defaultValue={sistemas[0]?.id}>{sistemas.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
-            ) : <input type="hidden" name="sistema_id" value={sistemas[0]?.id ?? ""} />}
-            <label>Plano <Ajuda texto="Os planos que você já cobra aparecem como sugestão, com o valor mais comum." /><input name="plano" list="planos" required maxLength={80} defaultValue={pre("plano", 80)} /></label>
-            <label>Valor (R$)<input name="valor" required inputMode="decimal" placeholder="0,00" style={{ width: 110 }} defaultValue={pre("valor", 15)} /></label>
-            <label>Ciclo<select name="ciclo" defaultValue="mensal"><option value="mensal">Mensal</option><option value="trimestral">Trimestral</option><option value="anual">Anual</option></select></label>
-            <label>Dia de vencimento<input type="number" name="dia_vencimento" min={1} max={28} defaultValue={diaPadrao} style={{ width: 80 }} /></label>
-            <label>Vale até<input type="date" name="valida_ate" required defaultValue={validade} /></label>
-            <label style={{ flexBasis: "100%" }}>O que está incluído<textarea name="escopo" rows={3} maxLength={4000} placeholder="ex.: contabilidade, fiscal e folha até 3 funcionários" /></label>
-            <button type="submit">Criar proposta</button>
-          </form>
-        </details>
-      )}
     </>
   );
 }

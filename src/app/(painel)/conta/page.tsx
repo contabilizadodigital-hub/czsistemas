@@ -104,7 +104,7 @@ export default async function Conta({ searchParams }: { searchParams: Promise<{ 
         <div className="tabela"><table>
           <thead><tr><th>Quando</th><th>Evento</th><th>Detalhe</th><th>IP</th></tr></thead>
           <tbody>{acessos.map((a, i) => (
-            <tr key={i}><td>{new Date(a.criado_em + "Z").toLocaleString("pt-BR")}</td><td>{rotuloEvento(a.evento)}</td><td>{a.detalhe ?? ""}</td><td className="muted">{a.ip ?? ""}</td></tr>
+            <tr key={i}><td>{new Date(a.criado_em + "Z").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</td><td>{rotuloEvento(a.evento)}</td><td>{a.detalhe ?? ""}</td><td className="muted">{a.ip ?? ""}</td></tr>
           ))}</tbody>
         </table></div>
       </div>

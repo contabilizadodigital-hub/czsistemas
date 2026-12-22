@@ -56,7 +56,7 @@ export function Barras({ rotulos, series, empilhar = [], linha, formato, rotulo 
   const fmtEixo = formato ?? ((t: number) => (Math.abs(t) >= 100000 ? `${(t / 100000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : brl(t).replace(",00", "")));
   const rot = rotulo ?? nomeMes;
   const passo = Math.max(1, Math.ceil(rotulos.length / 12)); // não amontoa os rótulos em séries diárias
-  const W = 760, H = 240, PAD_L = 64, PAD_B = 26, PAD_T = 10;
+  const W = 640, H = 230, PAD_L = 66, PAD_B = 28, PAD_T = 10;
   const grupos: Serie[][] = empilhar.length
     ? empilhar.map((g) => series.filter((s) => g.includes(s.nome)))
     : series.map((s) => [s]);
@@ -75,7 +75,7 @@ export function Barras({ rotulos, series, empilhar = [], linha, formato, rotulo 
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD_L} x2={W} y1={y(t)} y2={y(t)} stroke="var(--border)" />
-            <text x={PAD_L - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">
+            <text x={PAD_L - 6} y={y(t) + 4} textAnchor="end" fontSize="12" fill="var(--muted)">
               {fmtEixo(t)}
             </text>
           </g>
@@ -97,7 +97,7 @@ export function Barras({ rotulos, series, empilhar = [], linha, formato, rotulo 
                 });
               })}
               {i % passo === 0 && (
-                <text x={PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--muted)">
+                <text x={PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--muted)">
                   {rot(r)}
                 </text>
               )}
@@ -185,7 +185,7 @@ export function GraficoSaldo({ rotulos, saldos, reserva }: { rotulos: string[]; 
         {[0, 0.25, 0.5, 0.75, 1].map((f) => min + (max - min) * f).map((t) => (
           <g key={t}>
             <line x1={PAD_L} x2={W} y1={y(t)} y2={y(t)} stroke="var(--border)" />
-            <text x={PAD_L - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">{eixo(t)}</text>
+            <text x={PAD_L - 6} y={y(t) + 4} textAnchor="end" fontSize="12" fill="var(--muted)">{eixo(t)}</text>
           </g>
         ))}
         {saldos.map((v, i) => {
@@ -194,7 +194,7 @@ export function GraficoSaldo({ rotulos, saldos, reserva }: { rotulos: string[]; 
           return (
             <g key={rotulos[i]}>
               <rect x={x} y={topo} width={bw} height={h} rx="3" fill={cor(v)}><title>{`${nomeMes(rotulos[i])}: ${brl(v)}`}</title></rect>
-              <text x={PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--muted)">{nomeMes(rotulos[i])}</text>
+              <text x={PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--muted)">{nomeMes(rotulos[i])}</text>
             </g>
           );
         })}

@@ -53,6 +53,19 @@ export async function buscarAtividade(db: DB, f: Fetcher = fetch): Promise<{ dad
   }
 }
 
+const guardada = new WeakMap<DB, { em: number; dados: Atividade[] | null }>();
+/** Para telas que não podem esperar (Painel, Clientes, ficha): usa a última leitura por 1 minuto e desiste depois de `esperaMs`. */
+export async function atividadeRapida(db: DB, esperaMs = 2500): Promise<Atividade[] | null> {
+  const g = guardada.get(db);
+  if (g && Date.now() - g.em < 60_000) return g.dados;
+  const limite = new Promise<null>((ok) => { setTimeout(() => ok(null), esperaMs).unref?.(); });
+  const r = await Promise.race([buscarAtividade(db), limite]);
+  // sem resposta (demora ou erro) também fica guardado: não faz cada tela esperar de novo
+  const dados = r?.dados ?? null;
+  guardada.set(db, { em: Date.now(), dados });
+  return dados;
+}
+
 const dias = (de: string, ate: string) => Math.floor((Date.parse(ate.slice(0, 10)) - Date.parse(de.slice(0, 10))) / 86400000);
 
 /** Acha a conversa do cliente: lead que o originou, CPF/CNPJ ou 8 últimos dígitos do telefone. */

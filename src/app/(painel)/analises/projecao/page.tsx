@@ -59,10 +59,10 @@ export default async function Projecao({ searchParams }: { searchParams: SP }) {
         {(Object.keys(NOMES) as (keyof Cenarios)[]).map((k) => (
           <Link key={k} className={cenario === k ? "ativa" : ""} href={manter({ cenario: k })}>{NOMES[k]}</Link>
         ))}
-        <span className="muted" style={{ alignSelf: "center", fontSize: 13 }}>
-          {r.fonte.modo === "historico" ? `baseado em ${r.fonte.meses} meses reais` : r.fonte.motivo}{ajustado ? " · com ajustes seus" : ""}
-        </span>
       </div>
+        <p className="muted" style={{ margin: "-4px 0 12px", fontSize: 13 }}>
+          {r.fonte.modo === "historico" ? `baseado em ${r.fonte.meses} meses reais` : r.fonte.motivo}{ajustado ? " · com ajustes seus" : ""}
+        </p>
 
       {l0.qtdSemFatura > 0 && (
         <div className="aviso">

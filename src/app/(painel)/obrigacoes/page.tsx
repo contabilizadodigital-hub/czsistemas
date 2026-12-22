@@ -81,7 +81,7 @@ export default async function Obrigacoes({ searchParams }: { searchParams: SP })
         {ABAS.map(([k, r]) => <Link key={k} className={(MAE[aba] ?? aba) === k ? "ativa" : ""} href={k === "vencimentos" ? "/obrigacoes?aba=vencimentos" : k ? `/obrigacoes?mes=${mes}&aba=${k}` : `/obrigacoes?mes=${mes}`}>{r}</Link>)}
       </div>
 
-      {(aba === "" || aba === "lista") && <div className="grid kpis">
+      {(aba === "" || aba === "lista") && (todas.length > 0 || esquecidas > 0) && <div className="grid kpis">
         <Kpi rot="Tarefas no mês" val={String(todas.length)} det={`${concluidas} de ${todas.length} resolvidas`} />
         <Kpi rot="Em aberto" val={String(todas.length - concluidas)} det={todas.length ? `${Math.round((concluidas / todas.length) * 100)}% concluído` : "—"} />
         <Kpi rot="Atrasadas" val={String(todas.filter((t) => t.atrasada).length)} tom={todas.some((t) => t.atrasada) ? "neg" : undefined} det="prazo passou e não foi concluída" />

@@ -26,10 +26,11 @@ export function Modal({ aberto, aoFechar, titulo, children, largura = 560 }: {
 }
 
 /** Botão que abre um formulário numa janela. Fecha ao enviar. */
-export function BotaoJanela({ rotulo, titulo, children, classe = "mini sec", largura }: {
+export function BotaoJanela({ rotulo, titulo, children, classe = "mini sec", largura, aberta = false }: {
   rotulo: string; titulo: string; children: React.ReactNode; classe?: string; largura?: number;
+  /** já começa aberta (links com ?nova=1) */ aberta?: boolean;
 }) {
-  const [aberto, setAberto] = useState(false);
+  const [aberto, setAberto] = useState(aberta);
   return (
     <>
       <button type="button" className={classe} onClick={() => setAberto(true)}>{rotulo}</button>

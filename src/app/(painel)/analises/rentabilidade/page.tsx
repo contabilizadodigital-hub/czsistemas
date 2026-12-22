@@ -5,7 +5,7 @@ import { todasConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { pode } from "@/lib/usuarios";
 import { brl, plural } from "@/lib/util";
-import { Aviso, Kpi } from "@/components/ui";
+import { Ajuda, Aviso, Kpi } from "@/components/ui";
 import { salvarHorasCliente, salvarMetas } from "../../acoes";
 import { CampoHoras } from "@/components/cadastro";
 
@@ -26,7 +26,7 @@ export default async function Rentabilidade({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <p className="sub">Quanto rende a sua hora em cada cliente e quem está sem reajuste. Informe as horas que cada cliente toma por mês (salva ao sair do campo). Sem horas próprias, vale a estimativa do regime de Configurações › Financeiro.</p>
+      <p className="sub">Quanto rende a sua hora em cada cliente. <Ajuda texto="Informe as horas que cada cliente toma por mês (salva ao sair do campo). Sem horas próprias, vale a estimativa do regime de Configurações › Financeiro." /></p>
       <Aviso msg={msg} />
 
       <div className="grid kpis">

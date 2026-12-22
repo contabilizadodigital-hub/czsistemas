@@ -7,14 +7,14 @@ const n0 = (v: number) => Math.round(v).toLocaleString("pt-BR");
 const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 export const tomNota = (n: number) => (n >= 8 ? "ok" : n >= 5 ? "warn" : "bad");
 
-export function Funil({ etapas }: { etapas: Etapa[] }) {
+export function Funil({ etapas, compacto = false }: { etapas: Etapa[]; compacto?: boolean }) {
   return (
-    <div className="funil">
+    <div className={`funil${compacto ? " compacto" : ""}`}>
       {etapas.map((e, i) => {
         const v = e.valor !== null && e.anterior !== null ? variacao(e.valor, e.anterior) : null;
         return (
           <div key={e.rot} className="funil-etapa">
-            {i > 0 && <div className="funil-taxa">{e.taxa != null ? pct(e.taxa) : "—"}</div>}
+            {i > 0 && <div className="funil-taxa">{e.taxa != null ? pct(e.taxa) : ""}</div>}
             <div className="funil-caixa">
               <div className="rot">{e.rot}</div>
               <div className="val">{e.valor === null ? <span className="muted">—</span> : n0(e.valor)}</div>

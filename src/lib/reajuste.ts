@@ -44,7 +44,7 @@ export type LinhaReajuste = {
 };
 
 /** Desde quando o valor está igual: último reajuste aplicado, última mudança de valor nas faturas, ou o início. */
-function valorDesde(db: DB, a: { id: number; inicio: string }): string {
+export function valorDesde(db: DB, a: { id: number; inicio: string }): string {
   const r = db.prepare(`SELECT MAX(aplicar_em) AS m FROM reajustes WHERE assinatura_id = ? AND situacao = 'aplicado'`).get(a.id) as { m: string | null };
   const fat = db.prepare(`SELECT competencia, valor_centavos FROM faturas WHERE assinatura_id = ? AND status != 'cancelada' ORDER BY competencia`).all(a.id) as
     { competencia: string; valor_centavos: number }[];

@@ -228,17 +228,16 @@ export default async function Faturamento({ searchParams }: { searchParams: SP }
           </form>
         </div>
         <div className="tabela"><table>
-          <thead><tr><th>Cliente</th><th>Sistema</th><th>Descrição</th><th>Vencimento</th><th>Situação</th><th className="num">Valor</th>{nfse && <th><span className="nota-cel">{editar && <MarcarNotas form="notas" />}Nota</span></th>}<th></th></tr></thead>
+          <thead><tr><th>Cliente</th><th>Descrição</th><th>Vencimento</th><th>Situação</th><th className="num">Valor</th>{nfse && <th><span className="nota-cel">{editar && <MarcarNotas form="notas" />}Nota</span></th>}<th></th></tr></thead>
           <tbody>
-            {faturas.length === 0 && <tr><td colSpan={nfse ? 8 : 7} className="muted">Nenhuma fatura. Use “Gerar faturas do mês”, no topo, para criar as cobranças das assinaturas.</td></tr>}
+            {faturas.length === 0 && <tr><td colSpan={nfse ? 7 : 6} className="muted">Nenhuma fatura. Use “Gerar faturas do mês”, no topo, para criar as cobranças das assinaturas.</td></tr>}
             {faturas.map((f) => {
               const sit = situacaoFatura(f as LinhaFatura, d);
               const principal = acaoPrincipal(f as LinhaFatura, estadoNota(f.id), d);
               return (
                 <tr key={f.id}>
                   <td><Link href={`/clientes?id=${f.cliente_id}`}>{f.cliente}</Link></td>
-                  <td><span className="dot" style={{ background: f.cor }} />{f.sistema.split(" (")[0]}</td>
-                  <td>{f.descricao}{f.externo_id && <div className="muted">ext. #{f.externo_id}</div>}</td>
+                  <td>{f.descricao}<div className="muted"><span className="dot" style={{ background: f.cor }} />{f.sistema.split(" (")[0]}{f.externo_id ? ` · ext. #${f.externo_id}` : ""}</div></td>
                   <td>{dataBR(f.vencimento)}</td>
                   <td><span className={`tag ${sit.tom}`}>{sit.rotulo}</span>
                     {f.status_origem === "sem_informacao" && <> <span className="tag inativo">sem informação</span> <Ajuda rotulo="Sem informação" texto="O sistema de origem não informou a situação desta fatura. A Central não supõe que foi paga: confira e dê baixa se for o caso." /></>}

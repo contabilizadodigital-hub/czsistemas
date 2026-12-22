@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { naArea, naAreaOuGeral } from "./financeiro.ts";
+import { listaReajustes } from "./reajuste.ts";
 import { diferencaMeses, hoje, valorMensal } from "./util.ts";
 
 /**
@@ -126,27 +127,21 @@ export function movimento(db: DB, competencia: string) {
 
 /* -------------------- rentabilidade e reajuste por cliente -------------------- */
 
-/** Meses desde a última mudança de valor nas faturas das assinaturas do cliente (null = sem histórico). */
-function mesesSemReajuste(db: DB, assinaturaIds: number[]): { meses: number; desde: string } | null {
-  if (!assinaturaIds.length) return null;
-  const ph = assinaturaIds.map(() => "?").join(",");
-  const fat = db.prepare(`SELECT competencia, valor_centavos FROM faturas WHERE assinatura_id IN (${ph}) AND status != 'cancelada' ORDER BY competencia`)
-    .all(...assinaturaIds) as { competencia: string; valor_centavos: number }[];
-  if (!fat.length) return null;
-  let desde = fat[0].competencia;
-  for (let i = 1; i < fat.length; i++) if (fat[i].valor_centavos !== fat[i - 1].valor_centavos) desde = fat[i].competencia;
-  return { meses: diferencaMeses(desde, hoje().slice(0, 7)), desde };
-}
-
 export function rentabilidade(db: DB, opts: { valorHoraMeta: number; indicePct: number; horasPadrao?: Record<string, number> }) {
   const cs = carteira(db);
   const total = cs.reduce((t, c) => t + c.mensal, 0);
+  // mesma conta da tela de Reajuste (por assinatura): aqui só é somada por cliente
+  const reajustes = listaReajustes(db, hoje(), opts.indicePct);
   const linhas = cs.map((c) => {
     const proprias = c.horas_mes && c.horas_mes > 0 ? c.horas_mes : null;
     const padrao = c.regime ? opts.horasPadrao?.[c.regime] ?? 0 : 0;
     const horas = proprias ?? (padrao > 0 ? padrao : null);
     const porHora = horas ? Math.round(c.mensal / horas) : null;
-    const semReajuste = mesesSemReajuste(db, c.assinaturas.map((a) => a.id));
+    const minhas = reajustes.filter((r) => r.cliente_id === c.id);
+    const antiga = [...minhas].sort((a, b) => b.meses - a.meses)[0];
+    const semReajuste = antiga ? { meses: antiga.meses, desde: antiga.desde } : null;
+    const aReajustar = minhas.filter((r) => r.situacao === "reajustar");
+    const ganho = aReajustar.reduce((t, r) => t + valorMensal({ ciclo: r.ciclo, valor_centavos: r.sugerido - r.valor }), 0);
     const meta = opts.valorHoraMeta > 0 && horas ? Math.round(opts.valorHoraMeta * 100 * horas) : null;
     return {
       id: c.id, nome: c.nome, regime: c.regime ? REGIMES[c.regime] ?? c.regime : null,
@@ -155,8 +150,8 @@ export function rentabilidade(db: DB, opts: { valorHoraMeta: number; indicePct: 
       abaixoDaMeta: meta !== null && c.mensal < meta, honorarioMeta: meta,
       mesesDeCasa: c.inicio ? diferencaMeses(c.inicio, hoje()) : null,
       semReajuste,
-      reajustar: semReajuste !== null && semReajuste.meses >= 12,
-      sugerido: opts.indicePct > 0 ? Math.round(c.mensal * (1 + opts.indicePct / 100)) : null,
+      reajustar: aReajustar.length > 0,
+      ganho, sugerido: ganho > 0 ? c.mensal + ganho : null,
     };
   });
   const comHoras = linhas.filter((l) => l.horas);
@@ -166,6 +161,6 @@ export function rentabilidade(db: DB, opts: { valorHoraMeta: number; indicePct: 
     horasTotal,
     porHoraMedio: horasTotal ? Math.round(comHoras.reduce((t, l) => t + l.mensal, 0) / horasTotal) : null,
     paraReajustar: linhas.filter((l) => l.reajustar).length,
-    ganhoReajuste: opts.indicePct > 0 ? linhas.filter((l) => l.reajustar).reduce((t, l) => t + ((l.sugerido ?? l.mensal) - l.mensal), 0) : 0,
+    ganhoReajuste: linhas.reduce((t, l) => t + l.ganho, 0),
   };
 }

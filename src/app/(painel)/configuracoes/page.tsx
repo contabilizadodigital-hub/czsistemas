@@ -23,7 +23,7 @@ import { AtualizarCentral } from "./atualizar";
 export const dynamic = "force-dynamic";
 
 function quando(iso: string | null) {
-  return iso ? new Date(iso + "Z").toLocaleString("pt-BR") : "nunca";
+  return iso ? new Date(iso + "Z").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "nunca";
 }
 
 function Secao({ id, titulo, desc, children }: { id: string; titulo: string; desc?: string; children: React.ReactNode }) {
@@ -76,7 +76,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         <div className="linha campos">
           <label style={{ flex: 1, minWidth: 220 }}>Nome<input form="cfg" name="nome" defaultValue={c.escritorio_nome} maxLength={60} required /></label>
           <label style={{ flex: 1, minWidth: 220 }}>Subtítulo<input form="cfg" name="subtitulo" defaultValue={c.escritorio_subtitulo} maxLength={60} /></label>
-          <label>Seu WhatsApp <Ajuda texto="Para o botão “Mandar resumo para o meu WhatsApp” do Painel. Nada é enviado sozinho." />
+          <label><span className="nq">Seu WhatsApp <Ajuda texto="Para o botão “Mandar resumo para o meu WhatsApp” do Painel. Nada é enviado sozinho." /></span>
             <input form="cfg" name="meu_whatsapp" inputMode="tel" defaultValue={c.meu_whatsapp} placeholder="27999990000" style={{ width: 160 }} /></label>
         </div>
         <h2 style={{ margin: "20px 0 8px" }}>Cor de destaque</h2>

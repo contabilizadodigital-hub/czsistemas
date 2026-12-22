@@ -34,9 +34,9 @@ export default async function Dre({ searchParams }: { searchParams: SP }) {
 
   return (
     <>
-      <div className="linha" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+      <div className="barra">
         <SeletorMes caminho="/analises/dre" competencia={c} manter={{ base: sp.base }} />
-        <div className="linha" style={{ alignItems: "center", gap: 6 }}><div className="alternar">
+        <div className="acoes"><div className="alternar">
           <Link className={base === "caixa" ? "ativa" : ""} href={`/analises/dre?competencia=${c}`}>Caixa</Link>
           <Link className={base === "competencia" ? "ativa" : ""} href={`/analises/dre?competencia=${c}&base=competencia`}>Competência</Link></div>
           <Ajuda texto="Caixa: pelo dia em que o dinheiro entrou ou saiu (só o que foi pago). Competência: pelo mês de referência da fatura ou despesa, pago ou não." />
@@ -44,7 +44,7 @@ export default async function Dre({ searchParams }: { searchParams: SP }) {
       </div>
 
       <div className="card">
-        <div className="tabela"><table>
+        <div className="tabela"><table data-matriz="">
           <thead><tr>
             <th>{base === "caixa" ? "Regime de caixa" : "Regime de competência"}</th>
             <th className="num">{nomeMes(c)}</th><th className="num">{nomeMes(somarMeses(c, -1))}</th>

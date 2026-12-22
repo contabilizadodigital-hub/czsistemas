@@ -2,7 +2,7 @@ import { lerAnalise } from "@/lib/analise-crescimento";
 import { Funil, ListaAlertas, notaTela, Saldo } from "@/components/crescimento-analise";
 import Link from "next/link";
 import { listaReajustes } from "@/lib/reajuste";
-import { avaliarRisco } from "@/lib/risco";
+import { atividadeRapida, avaliarRisco } from "@/lib/risco";
 import { getDb } from "@/lib/db";
 import { historico, resumoDoMes, type Sistema } from "@/lib/financeiro";
 import { resumoProjecao } from "@/lib/projecao";
@@ -14,7 +14,7 @@ import { sistemaZapflow } from "@/lib/fechados";
 import { onboardingsAbertos, oportunidades, TIPOS_OPORTUNIDADE } from "@/lib/vendas";
 import { diasAte } from "@/lib/vencimentos";
 import { lerConfig, todasConfig } from "@/lib/config";
-import { brl, dataBR, hoje, mesAtual, mesPorExtenso, nomeMes, plural } from "@/lib/util";
+import { brl, dataBR, hoje, mesAtual, mesPorExtenso, nomeMes, plural, valorMensal } from "@/lib/util";
 import { Barras, Kpi, Tag } from "@/components/ui";
 import { situacaoSync } from "@/lib/situacao-sync";
 import { linkAbrir } from "@/lib/sso";
@@ -53,7 +53,7 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
       total: lista.reduce((t, x) => t + x.impacto, 0), urgencia: Math.min(...lista.map((x) => x.urgencia ?? 0)),
     }))
     .sort((p, q) => p.urgencia - q.urgencia || q.total - p.total);
-  const POR_GRUPO = 4;
+  const POR_GRUPO = 3;
   const comAcao = itens.some((x) => x.acao);
   const verTodos: Record<string, string> = {
     "Cobrança": "/cobranca", "Contas vencidas": "/despesas", "Reajustes": "/analises/reajuste", "Risco de sair": "/relacionamento/risco",
@@ -73,7 +73,7 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
               </tr>
               {g.lista.slice(0, POR_GRUPO).map((x) => (
                 <tr key={x.chave}>
-                  <td style={{ minWidth: 150 }}><Link href={x.href} style={{ color: "var(--text)" }}>{x.nome}</Link><div className="muted">{x.motivo}</div></td>
+                  <td className="at-nome"><Link href={x.href} style={{ color: "var(--text)" }}>{x.nome}</Link><div className="muted">{x.motivo}</div></td>
                   <td className={`num ${x.tom ?? ""}`} style={{ whiteSpace: "nowrap" }}>{x.valor}</td>
                   {comAcao && <td className="col-acao">{x.acao && <Link className="btn mini sec" href={x.href}>{x.acao}</Link>}</td>}
                 </tr>
@@ -123,7 +123,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const hist = historico(db, comp, 6);
   const sistemas = r.sistemas as (Sistema & { mrr: number; assinaturas: number })[];
   const proj = resumoProjecao(db, "base");
-  const analiseCresc = await lerAnalise(db, hoje(), "30d", { esperaMs: 2500 });
+  const [analiseCresc, atividade] = await Promise.all([lerAnalise(db, hoje(), "30d", { esperaMs: 2500 }), atividadeRapida(db)]);
   const d = hoje();
   const hh = await headers();
   const base = `${hh.get("x-forwarded-proto") ?? "http"}://${hh.get("x-forwarded-host") ?? hh.get("host")}`;
@@ -198,8 +198,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     ...listaReajustes(db, d, cfg.indice_reajuste_pct).filter((l) => l.situacao === "reajustar").map((l) => ({ tipo: "gestao" as const, grupo: "Reajustes",
       chave: `r${l.assinatura_id}`, href: `/analises/reajuste?a=${l.assinatura_id}`, nome: l.cliente,
       motivo: `${l.meses} meses sem reajuste${l.avisadoEm ? " · já avisado" : ""}`,
-      valor: l.sugerido !== l.valor ? `+${brl(l.sugerido - l.valor)}/mês` : "—", impacto: Math.max(0, l.sugerido - l.valor) })),
-    ...avaliarRisco(db, d, null).filter((c) => c.nivel === "alto" && !c.tudoCertoAte).map((c) => ({ tipo: "gestao" as const, grupo: "Risco de sair",
+      valor: l.sugerido !== l.valor ? `+${brl(valorMensal({ ciclo: l.ciclo, valor_centavos: l.sugerido - l.valor }))}/mês` : "—", impacto: Math.max(0, valorMensal({ ciclo: l.ciclo, valor_centavos: l.sugerido - l.valor })) })),
+    ...avaliarRisco(db, d, atividade).filter((c) => c.nivel === "alto" && !c.tudoCertoAte).map((c) => ({ tipo: "gestao" as const, grupo: "Risco de sair",
       chave: `k${c.id}`, href: `/relacionamento/risco?c=${c.id}`, nome: c.nome, motivo: c.sinais[0]?.texto ?? "", valor: `${brl(c.mensal)}/mês`, impacto: c.mensal, tom: "neg" as const })),
     ...rent.linhas.filter((l) => l.abaixoDaMeta).map((l) => ({ tipo: "gestao" as const, grupo: "Hora abaixo da meta", chave: `h${l.id}`, href: "/analises/rentabilidade", nome: l.nome,
       motivo: `${brl(l.porHora!)}/h · faltam ${brl((l.honorarioMeta ?? 0) - l.mensal)}/mês para a meta`, valor: `${brl(l.porHora!)}/h`,
@@ -233,23 +233,6 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
              ajuda="Faturado menos despesas da competência. Despesa sem informação de pagamento conta como custo. O saldo projetado em 12 meses fica em Análises › Projeção." />
       </div>
 
-      <div className="grid duas painel-dia">
-        <BlocoAtencao titulo="Meu dia" sub="O que fazer hoje, do mais urgente para o menos."
-          vazio="Nada para hoje: sem atrasos, prazos, documentos, vencimentos, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
-        <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair, preço e oportunidades."
-          vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
-      </div>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="topo" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>Crescimento · {analiseCresc.periodo.toLowerCase()} {notaTela(analiseCresc).val !== "—" && <span className={`tag ${notaTela(analiseCresc).tom}`}>nota {notaTela(analiseCresc).val}{notaTela(analiseCresc).det ? " (parcial)" : ""}</span>}</h2>
-          <Link className="btn sec mini" href="/marketing/analise">Ver análise completa</Link>
-        </div>
-        <Saldo s={analiseCresc.saldo} />
-        {analiseCresc.funil.filter((e) => e.valor !== null).length > 2 && <Funil etapas={analiseCresc.funil.filter((e) => e.valor !== null)} />}
-        <ListaAlertas alertas={analiseCresc.alertas} max={3} />
-      </div>
-
       {previa && !previa.nada && (() => {
         const mesCurto = mesPorExtenso(comp).split(" ")[0];
         const linhas = [
@@ -274,10 +257,29 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         );
       })()}
 
+      <div className="grid duas painel-dia">
+        <BlocoAtencao titulo="Meu dia" sub="O que fazer hoje, do mais urgente para o menos."
+          vazio="Nada para hoje: sem atrasos, prazos, documentos, vencimentos, notas ou erros." itens={atencao.filter((x) => x.tipo === "operacional")} />
+        <div className="grid" style={{ gap: 16 }}>
+        <BlocoAtencao titulo="Para decidir" sub="Caixa, reajuste, risco de sair, preço e oportunidades."
+          vazio="Nada para decidir agora." itens={atencao.filter((x) => x.tipo === "gestao")} />
+      <div className="card">
+        <div className="topo" style={{ marginBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>Crescimento · {analiseCresc.periodo.toLowerCase()} {notaTela(analiseCresc).val !== "—" && <span className={`tag ${notaTela(analiseCresc).tom}`}>nota {notaTela(analiseCresc).val}{notaTela(analiseCresc).det ? " (parcial)" : ""}</span>}</h2>
+          <Link className="btn sec mini" href="/marketing/analise">Ver análise completa</Link>
+        </div>
+        <Saldo s={analiseCresc.saldo} />
+        {analiseCresc.funil.filter((e) => e.valor !== null).length > 2 && <Funil compacto etapas={analiseCresc.funil.filter((e) => e.valor !== null)} />}
+        <ListaAlertas alertas={analiseCresc.alertas} max={3} />
+      </div>
+        </div>
+      </div>
+
+
       {(cadastro.length > 0 || faltaFiscal.length > 0) && (
         <details className="card" style={{ marginBottom: 16 }}>
           <summary className="barra" style={{ marginBottom: 0 }}>
-            <span><strong>Completar cadastro</strong> <span className="muted">· {cadastro.length + (faltaFiscal.length ? 1 : 0)} pendência(s): sem esses dados, Obrigações, Cobrança, Rentabilidade e a nota ficam incompletas</span></span>
+            <span><strong>Completar cadastro</strong> <span className="muted">· {plural(cadastro.length + (faltaFiscal.length ? 1 : 0), "pendência")}: sem esses dados, Obrigações, Cobrança, Rentabilidade e a nota ficam incompletas</span></span>
             <Link className="btn mini sec" href="/clientes?falta=regime">Resolver em lote</Link>
           </summary>
           <ul className="lista-cadastro" style={{ marginTop: 10 }}>
