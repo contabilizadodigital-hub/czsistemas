@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Icone } from "@/components/icones";
-import { AbasGrupo, ItemMenu, RecolherMenu } from "@/components/menu";
+import { AbasGrupo, ItemMenu, MenuLateral, RecolherMenu, TituloModulo } from "@/components/menu";
 import { gruposMenu } from "@/lib/menu-grupos";
-import { Fragment, Suspense } from "react";
+import { Suspense } from "react";
 import { AjusteCelular } from "@/components/ajuste-celular";
 import { contadoresMenu } from "@/lib/menu-contadores";
 import { resumoNotas } from "@/lib/nfse/servico";
@@ -56,11 +56,18 @@ export default async function Painel({ children }: { children: React.ReactNode }
   const cor = CORES_DESTAQUE[lerConfig(db, "cor_destaque")] ?? CORES_DESTAQUE.roxo;
   const nome = lerConfig(db, "escritorio_nome");
   return (
-    <div className="app" style={{ "--primary": cor.cor, "--primary-2": cor.clara, "--primary-weak": cor.fraca } as React.CSSProperties}>
+    <div className="app" style={{ "--primary": cor.tela, "--primary-2": cor.forte, "--primary-weak": cor.suave, "--menu-on": cor.menu } as React.CSSProperties}>
+      <MenuLateral grupos={grupos}
+        topo={<Link href="/" className="sb-logo" title={nome}><span><img src="/logo.png" alt="" /></span>
+          <span className="sb-nome sb-rot"><b>{nome}</b><small>{lerConfig(db, "escritorio_subtitulo")}</small></span></Link>}
+        pe={<>
+          {zap && zapConectado && abrirZap && <a className="sb-item" href={abrirZap} target="_blank" rel="noopener noreferrer" title="Abrir ZapFlow"><Icone n="externo" /><span className="sb-rot">Abrir ZapFlow</span></a>}
+          {/* o que depende de integração fica escondido até conectar: um item só leva para a conexão */}
+          {pode(u, "integracoes") && conectar && <ItemMenu href={conectar.href} icone="externo" rotulo={conectar.rotulo} />}
+          <RecolherMenu />
+        </>} />
       <header className="topbar">
-        <Link href="/" className="t-logo"><img src="/logo.png" alt="" />{nome}</Link>
-        <div className="t-sep" />
-        <span className="t-info">{lerConfig(db, "escritorio_subtitulo")}</span>
+        <TituloModulo grupos={grupos} />
         <div className="t-right">
           {sistemas.map((s) => (
             <a key={s.slug} className="t-btn" href={s.link} target="_blank" rel="noopener noreferrer" title={`Abrir ${s.nome} (já logado)`}>
@@ -74,21 +81,6 @@ export default async function Painel({ children }: { children: React.ReactNode }
           ...(pode(u, "usuarios") ? [{ href: "/usuarios", rotulo: "Usuários e acessos" }] : []),
         ]} />
       </header>
-      <nav className="side" aria-label="Menu">
-        {grupos.map((g) => (
-          <Fragment key={g.id}>
-            {g.id === "config" && <div className="sb-sep" role="separator" />}
-            <ItemMenu href={g.abas[0].href} icone={g.icone} rotulo={g.rot} cont={g.cont} tom={g.tom}
-              extra={[...g.abas.slice(1).map((x) => x.href), ...(g.id === "config" ? ["/sistemas", "/inter"] : []), ...(g.id === "vendas" ? ["/oportunidades"] : [])]} />
-          </Fragment>
-        ))}
-        <div className="sb-bottom">
-          {zap && zapConectado && abrirZap && <a className="sb-item" href={abrirZap} target="_blank" rel="noopener noreferrer"><Icone n="externo" /><span className="sb-rot">Abrir ZapFlow ↗</span></a>}
-          {/* o que depende de integração fica escondido até conectar: um item só leva para a conexão */}
-          {pode(u, "integracoes") && conectar && <ItemMenu href={conectar.href} icone="externo" rotulo={conectar.rotulo} />}
-          <RecolherMenu />
-        </div>
-      </nav>
       <main><Suspense><AjusteCelular /></Suspense><AvisoPrimeiroAcesso /><AbasGrupo grupos={grupos} />{children}</main>
     </div>
   );

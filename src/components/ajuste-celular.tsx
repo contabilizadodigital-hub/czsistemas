@@ -11,7 +11,7 @@ export function AjusteCelular() {
   const caminho = usePathname(), busca = useSearchParams().toString();
   useEffect(() => {
     if (!window.matchMedia("(max-width: 900px)").matches) return;
-    for (const barra of document.querySelectorAll<HTMLElement>(".side, .abas")) {
+    for (const barra of document.querySelectorAll<HTMLElement>(".abas")) {
       const ativa = barra.querySelector<HTMLElement>(".ativa, .ativo, [aria-current=page]");
       if (ativa && barra.scrollWidth > barra.clientWidth) {
         const a = ativa.getBoundingClientRect(), b = barra.getBoundingClientRect();
