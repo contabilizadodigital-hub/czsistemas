@@ -8,7 +8,7 @@ import { naArea, naAreaOuGeral } from "@/lib/financeiro";
 import { brl, valorMensal, plural } from "@/lib/util";
 import { FALTAS, faltasDoCliente, type ClienteCadastro, type Falta } from "@/lib/cadastro";
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
-import { atividadeRapida, avaliarRisco } from "@/lib/risco";
+import { atividadeDoWhatsApp, avaliarRisco } from "@/lib/risco";
 import { situacaoCliente } from "@/lib/clientes-tela";
 import { hoje } from "@/lib/util";
 import { Ajuda, Aviso } from "@/components/ui";
@@ -36,7 +36,7 @@ export default async function Clientes({ searchParams }: { searchParams: SP }) {
 
   const q = (sp.q ?? "").trim();
   const falta = (sp.falta && sp.falta in FALTAS ? sp.falta : "") as Falta | "";
-  const emRisco = new Set(avaliarRisco(db, hoje(), await atividadeRapida(db)).filter((r) => r.nivel !== "baixo" && !r.tudoCertoAte).map((r) => r.id));
+  const emRisco = new Set(avaliarRisco(db, hoje(), atividadeDoWhatsApp(db)).filter((r) => r.nivel !== "baixo" && !r.tudoCertoAte).map((r) => r.id));
   const base = (db.prepare(`
     SELECT c.id, c.nome, c.documento, c.email, c.telefone, c.ativo, c.regime, c.horas_mes, c.cep, c.logradouro, c.numero, c.bairro, c.municipio_ibge,
       s.nome AS origem, s.cor,

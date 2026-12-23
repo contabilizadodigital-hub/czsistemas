@@ -1,6 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { DB } from "../db.ts";
 import { getDb } from "../db.ts";
-import { atualizarSituacao, contato, erroDaMidia, guardarMidia, registrarMensagem } from "./contatos.ts";
+import { aplicarLids, aplicarNomes, atualizarSituacao, contato, erroDaMidia, guardarMidia, registrarHistorico, registrarMensagem } from "./contatos.ts";
 import { LIMITE_MIDIA } from "./mensagens.ts";
 import type { ArquivoEnvio, Fabrica, Motor } from "./motor.ts";
 import { apagarSessao, temSessao } from "./sessao.ts";
@@ -49,7 +51,12 @@ export async function conectarWhatsApp(db: DB, fabrica?: Fabrica): Promise<void>
           ON CONFLICT (id) DO UPDATE SET ligada = 1, numero = excluded.numero, nome = excluded.nome, conectado_em = excluded.conectado_em`).run(numero, nome);
       },
       fechado: (codigo) => { if (atual()) caiu(db, codigo); },
+      // cada evento confere se a ligação ainda é a atual: uma antiga nunca mexe em nada
+      historico: (ms) => { if (atual()) guardarHistorico(db, ms); },
+      lids: (pares) => { if (atual()) try { aplicarLids(db, pares); } catch (err) { console.error("[whatsapp] números ocultos:", (err as Error).message); } },
+      nomes: (l) => { if (atual()) try { aplicarNomes(db, l); } catch { /* só o nome */ } },
       mensagem: async (m, baixar) => {
+        if (!atual()) return;
         try {
           const id = registrarMensagem(db, m);
           if (!id || !m.midia) return;
@@ -57,7 +64,7 @@ export async function conectarWhatsApp(db: DB, fabrica?: Fabrica): Promise<void>
           try { guardarMidia(db, id, await baixar()); } catch { erroDaMidia(db, id, "Não deu para baixar: abra no celular."); }
         } catch (err) { console.error("[whatsapp] não consegui guardar uma mensagem:", (err as Error).message); }
       },
-      situacao: (waId, sit) => { try { atualizarSituacao(db, waId, sit); } catch { /* só a marca de entrega */ } },
+      situacao: (waId, sit) => { if (atual()) try { atualizarSituacao(db, waId, sit); } catch { /* só a marca de entrega */ } },
     });
     if (atual()) s.motor = motor; else motor.fechar(); // desligaram enquanto conectava
   } catch (err) {
@@ -67,17 +74,34 @@ export async function conectarWhatsApp(db: DB, fabrica?: Fabrica): Promise<void>
   }
 }
 
-/** Clique em "Gerar QR Code": começa do zero, sem restos de uma sessão antiga. */
+/** Em lotes, soltando o servidor entre eles: o histórico pode ter milhares de mensagens. */
+function guardarHistorico(db: DB, ms: Parameters<typeof registrarHistorico>[1], de = 0) {
+  if (de >= ms.length) return;
+  try { registrarHistorico(db, ms.slice(de, de + 200)); } catch (err) { console.error("[whatsapp] histórico:", (err as Error).message); }
+  setImmediate(() => { try { guardarHistorico(db, ms, de + 200); } catch { /* banco fechado */ } });
+}
+
+/** Fecha a ligação que existir (aberta, conectando ou esperando para tentar de novo). Os eventos dela passam a ser ignorados. */
+function encerrarLigacao() {
+  const s = e(), motor = s.motor;
+  if (s.timer) { clearTimeout(s.timer); s.timer = null; }
+  s.vez++;
+  Object.assign(s, { status: "desligado", qr: null, motor: null });
+  try { motor?.fechar(); } catch { /* já fechou */ }
+}
+
+/** Clique em "Gerar QR Code": encerra qualquer ligação pendente e começa do zero. Nunca ficam duas vivas. */
 export async function gerarQr(db: DB, fabrica?: Fabrica) {
-  if (e().status !== "desligado") return;
+  if (e().status === "conectado") return;
+  encerrarLigacao();
+  e().tentativas = 0;
   if (!situacaoWhatsApp(db).ligada) apagarSessao(db);
   await conectarWhatsApp(db, fabrica);
 }
 
 function caiu(db: DB, codigo: number | null) {
   const s = e(), ligada = situacaoWhatsApp(db).ligada, eraQr = s.status === "qr";
-  Object.assign(s, { status: "desligado", qr: null, motor: null });
-  s.vez++;
+  encerrarLigacao();
   const desligar = (erro: string, apagar: boolean) => {
     s.erro = erro; s.tentativas = 0;
     db.prepare(`UPDATE wa_conexao SET ligada = 0 WHERE id = 1`).run();
@@ -105,10 +129,18 @@ function religarEm(db: DB, ms: number) {
   s.timer.unref?.();
 }
 
-/** Ao abrir a Central: religa só se você já tinha conectado. */
+/** A Central fechou no meio de um envio: não dá para saber se saiu. Marca para a pessoa conferir antes de repetir. */
+export const fecharEnviosInterrompidos = (db: DB) =>
+  Number(db.prepare(`UPDATE wa_mensagens SET situacao = 'falhou', erro = 'A Central fechou durante o envio. Confira no celular antes de mandar de novo.' WHERE situacao = 'enviando'`).run().changes);
+
+/** Ao abrir a Central: religa sozinho, sem outro QR Code, só se você já tinha conectado. */
 export function religarWhatsApp() {
   try {
+    // versão nova ainda em teste (o iniciador pode voltar à anterior): só liga depois de aprovada
+    const teste = process.env.ESCRITORIO_ATUALIZACAO_TESTE;
+    if (teste && fs.existsSync(path.dirname(teste))) { setTimeout(religarWhatsApp, 1000).unref?.(); return; }
     const db = getDb();
+    if (!e().motor) fecharEnviosInterrompidos(db);
     if (situacaoWhatsApp(db).ligada && (temSessao(db) || simulado())) void conectarWhatsApp(db);
   } catch (err) { console.error("[whatsapp] não religou:", (err as Error).message); }
 }
@@ -129,7 +161,7 @@ export async function desconectarWhatsApp(db: DB) {
 
 /* ------------------------------ envio (sempre no clique) ------------------------------ */
 
-export type ResultadoWa = { ok: true; id: number } | { ok: false; erro: string };
+export type ResultadoWa = { ok: true; id: number } | { ok: false; erro: string; /** nada saiu porque o WhatsApp está desligado */ desconectado?: boolean };
 export const MAX_TEXTO = 4096, MAX_LEGENDA = 1024;
 
 /**
@@ -147,7 +179,7 @@ export async function enviarWhatsApp(db: DB, p: { contatoId: number; texto: stri
   const ja = db.prepare(`SELECT id, situacao, erro FROM wa_mensagens WHERE chave = ?`).get(p.chave) as { id: number; situacao: string; erro: string | null } | undefined;
   if (ja) return ja.situacao === "falhou" ? { ok: false, erro: ja.erro ?? "Não foi enviada." } : { ok: true, id: ja.id };
   const { motor, status } = e();
-  if (!motor || status !== "conectado") return { ok: false, erro: "O WhatsApp não está conectado. Nada foi enviado." };
+  if (!motor || status !== "conectado") return { ok: false, erro: "O WhatsApp não está conectado. Nada foi enviado.", desconectado: true };
 
   const waId = motor.novoId(), agora = new Date().toISOString();
   const id = Number(db.prepare(`INSERT INTO wa_mensagens (contato_id, wa_id, chave, de, tipo, texto, arquivo_nome, mime, tamanho, conteudo, situacao, por, em)

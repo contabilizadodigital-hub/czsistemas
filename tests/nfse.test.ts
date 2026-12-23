@@ -339,3 +339,32 @@ test("NFS-e: provedor fala com a Sefin por mTLS (servidor falso)", async () => {
     server.close();
   }
 });
+
+test("emissão com 2 minutos de margem: dhEmi nunca no futuro e competência nunca depois dela (E0008)", async () => {
+  const { conferirDados, dataHoraBrasilia, montarDps } = await import("../src/lib/nfse/dps.ts");
+  assert.equal(dataHoraBrasilia(new Date("2026-12-23T15:00:00Z")), "2026-12-23T11:58:00-03:00");
+  // meia-noite: 00:01 do dia 24 em Brasília sai como 23:59 do dia 23
+  assert.equal(dataHoraBrasilia(new Date("2026-12-24T03:01:00Z")), "2026-12-23T23:59:00-03:00");
+  assert.equal(dataHoraBrasilia(new Date("2026-12-24T03:02:00Z")), "2026-12-24T00:00:00-03:00");
+  // virada do ano
+  assert.equal(dataHoraBrasilia(new Date("2027-01-01T03:00:30Z")), "2026-12-31T23:58:30-03:00");
+
+  const d = (emissao: string, competencia: string) => ({ ...dadosBase("atual"), emissao: new Date(emissao), competencia });
+  const { xml } = montarDps(d("2026-12-24T03:01:00Z", "2026-12-23"));
+  assert.match(xml, /<dhEmi>2026-12-23T23:59:00-03:00<\/dhEmi>/); assert.match(xml, /<dCompet>2026-12-23<\/dCompet>/);
+  assert.equal(conferirDados(d("2026-12-24T03:01:00Z", "2026-12-23")).length, 0);
+  assert.match(conferirDados(d("2027-01-01T03:01:00Z", "2027-01-01")).join(), /esperar 2 minutos/);   // mês acabou de virar
+  assert.equal(conferirDados(d("2027-01-01T03:02:00Z", "2027-01-01")).length, 0);
+  assert.match(conferirDados(d("2026-12-24T15:00:00Z", "2026-12-25")).join(), /competência no futuro/);
+});
+
+test("emissão perto da meia-noite: a nota do mês sai com a competência no dia da emissão", async () => {
+  for (const [agora, dia] of [["2026-12-24T03:01:00Z", "2026-12-23"], ["2026-12-24T03:03:00Z", "2026-12-24"]] as const) {
+    const { db, fatura } = banco();
+    let xml = "";
+    const p = provedorFalso({ emitir: async (x) => { xml = x; return { tipo: "erro", mensagem: "parou aqui" } as unknown as RespostaEmissao; } });
+    await emitirNota(db, fatura("2026-12"), "Ana", p.p, new Date(agora)).catch(() => {});
+    const comp = /<dCompet>([\d-]+)</.exec(xml)?.[1], emi = /<dhEmi>([\d-]{10})T/.exec(xml)?.[1];
+    assert.equal(emi, dia); assert.ok(comp! <= emi!, `${comp} > ${emi}`);
+  }
+});

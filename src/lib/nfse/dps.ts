@@ -23,10 +23,16 @@ export function pct(v: string | null | undefined): string | null {
   return Number.isFinite(n) ? n.toFixed(2) : null;
 }
 
-/** Data e hora no fuso de Brasília (-03:00), como pede o TSDateTimeUTC: AAAA-MM-DDThh:mm:ss-03:00 */
+/** O relógio deste computador pode estar um pouco adiantado em relação ao da Sefin, que recusa emissão "no futuro" (E0008). */
+export const MARGEM_RELOGIO_MS = 2 * 60_000;
+
+/**
+ * Data e hora no fuso de Brasília (-03:00), como pede o TSDateTimeUTC: AAAA-MM-DDThh:mm:ss-03:00.
+ * Sai 2 minutos antes da hora do computador. A competência (dCompet) usa esta mesma hora, então nunca passa da emissão,
+ * nem na virada do dia ou do mês.
+ */
 export function dataHoraBrasilia(d: Date): string {
-  const t = new Date(d.getTime() - 3 * 3600_000);
-  return t.toISOString().slice(0, 19) + "-03:00";
+  return new Date(d.getTime() - 3 * 3600_000 - MARGEM_RELOGIO_MS).toISOString().slice(0, 19) + "-03:00";
 }
 
 /** Identificador da DPS: "DPS" + cMun(7) + tipo de inscrição(1: CPF, 2: CNPJ) + inscrição(14) + série(5) + nDPS(15). */
@@ -58,7 +64,11 @@ export function conferirDados(d: DadosDps): string[] {
     e.push("endereço completo do cliente (obrigatório quando o tomador tem CNPJ)");
   if (!d.descricao.trim()) e.push("descrição do serviço");
   if (d.valorCentavos <= 0) e.push("valor da fatura");
-  if (d.competencia > dataHoraBrasilia(d.emissao).slice(0, 10)) e.push("competência no futuro (a data de competência não pode ser depois da emissão)");
+  if (d.competencia > dataHoraBrasilia(d.emissao).slice(0, 10)) {
+    // nos 2 primeiros minutos do mês a emissão ainda sai com a data do mês anterior
+    const virou = d.competencia <= dataHoraBrasilia(new Date(d.emissao.getTime() + MARGEM_RELOGIO_MS)).slice(0, 10);
+    e.push(virou ? "esperar 2 minutos: o mês acabou de virar" : "competência no futuro (a data de competência não pode ser depois da emissão)");
+  }
   return e;
 }
 

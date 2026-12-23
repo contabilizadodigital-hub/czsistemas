@@ -311,7 +311,7 @@ export async function etapaFechamentoAcao(f: FormData) {
   voltar(volta, `${etapa === "lancado" ? "Lançado" : "Apurado"} ${txt(f, "desfazer") === "1" ? "desmarcado" : "marcado"}.`);
 }
 
-/** Guia mandada ao cliente fora do ZapFlow (ex.: WhatsApp no celular): registra o envio. Ou desfaz. */
+/** Guia mandada ao cliente fora da Central (ex.: WhatsApp no celular): registra o envio. Ou desfaz. */
 export async function envioGuiaAcao(f: FormData) {
   const u = await exigirPermissao("obrigacoes.editar");
   const { registrarEnvioGuia, desfazerEnvioGuia } = await import("@/lib/fechamento");

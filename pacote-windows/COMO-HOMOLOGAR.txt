@@ -7,7 +7,7 @@ Se der erro, copie a mensagem da tela (ela não mostra senhas nem chaves) e mand
 
 ANTES
 [ ] Faça backup da pasta "dados" (se já usa a Central). Ao atualizar, troque só "app", "node" e o .exe.
-[ ] Abra "Central do Escritorio.exe". O banco é atualizado sozinho (migrações 001 a 009).
+[ ] Abra "Central do Escritorio.exe". O banco é atualizado sozinho .
 [ ] Use clientes de TESTE com o SEU telefone e e-mail. Nunca um cliente real nesta fase.
 
 1. BANCO INTER (sandbox)                                          ~30 min
@@ -25,10 +25,10 @@ ANTES
 [ ] Envie o certificado A1 (.pfx) com a senha. Ambiente: produção restrita.
 [ ] Faturamento: emita a nota de uma fatura paga > baixe DANFSe (PDF) e XML > cancele uma nota.
 
-3. ZAPFLOW (WhatsApp)                                             ~15 min
-[ ] Conecte o WhatsApp por QR Code no ZapFlow (menu Abrir sistemas > ZapFlow).
-[ ] Cobrança > Enviar pelo ZapFlow para um cliente de teste com o SEU número.
-[ ] Menu da nota > Enviar pelo ZapFlow com "Anexar o DANFSe"; boleto com "Anexar o boleto".
+3. WHATSAPP                                                       ~15 min
+[ ] WhatsApp > Conexão: leia o aviso, marque que entendeu, Gerar QR Code e leia com o celular.
+[ ] Cobrança > Enviar pelo WhatsApp para um cliente de teste com o SEU número.
+[ ] Menu da nota > Enviar pelo WhatsApp com "Anexar o DANFSe"; boleto com "Anexar o boleto".
 
 4. CONTRATO PELO GOV.BR (gratuito)                               ~20 min
 [ ] Configurações > Assinatura eletrônica: "gov.br (gratuito)" (já é o padrão) e escreva as cláusulas.

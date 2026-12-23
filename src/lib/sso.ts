@@ -42,7 +42,7 @@ export function linkAbrir(s: SistemaLink): string | null {
 /** Saída única: avisa cada sistema com login unificado para encerrar as sessões do usuário. */
 export async function sairDosSistemas(db: DB, u: Pessoa) {
   if (!ssoAtivo()) return;
-  const sistemas = db.prepare(`SELECT slug, app_url, sso_endpoint FROM sistemas WHERE sso = 1 AND app_url IS NOT NULL AND app_url != ''`)
+  const sistemas = db.prepare(`SELECT slug, app_url, sso_endpoint FROM sistemas WHERE sso = 1 AND app_url IS NOT NULL AND app_url != '' AND area = 'escritorio'`)
     .all() as { slug: string; app_url: string; sso_endpoint: string | null }[];
   await Promise.allSettled(sistemas.map((s) =>
     fetch(urlSso(s, "sso-logout"), {

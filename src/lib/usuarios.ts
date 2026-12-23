@@ -25,7 +25,7 @@ export const PAPEIS: Record<Papel, { nome: string; descricao: string; permissoes
     permissoes: ["financeiro.ver", "financeiro.editar", "cadastros.ver", "cadastros.editar", "obrigacoes.ver", "obrigacoes.editar"],
   },
   atendimento: {
-    nome: "Atendimento", descricao: "Abre os sistemas liberados (ex.: ZapFlow), consulta clientes e cuida das obrigações. Não vê o financeiro.",
+    nome: "Atendimento", descricao: "Abre os sistemas liberados para a pessoa, consulta clientes e cuida das obrigações. Não vê o financeiro.",
     permissoes: ["cadastros.ver", "obrigacoes.ver", "obrigacoes.editar"],
   },
   leitura: {
@@ -191,7 +191,7 @@ const ROTULOS: Record<string, string> = {
   nfse_emitir: "Emitiu nota", nfse_cancelar: "Cancelou nota", nfe_buscadas: "Buscou NF-e dos clientes",
   baixa_inter: "Deu baixa pelo Inter", inter_cancelada: "Cancelou boleto no Inter", saldo_inter: "Consultou o saldo no Inter",
   desconto_indicacao: "Desconto por indicação", lancamento_anual: "Lançamento anual da projeção", indices_bcb: "Atualizou índices do Banco Central",
-  mensagem_zapflow: "Mensagem pelo ZapFlow", pedido_whatsapp_respondido: "Respondeu pedido do WhatsApp", pedido_whatsapp_descartado: "Descartou pedido do WhatsApp",
+  mensagem_zapflow: "Mensagem pelo WhatsApp", pedido_whatsapp_respondido: "Respondeu pedido do WhatsApp", pedido_whatsapp_descartado: "Descartou pedido do WhatsApp",
   nps: "Pesquisa de satisfação", orcamento: "Orçamento", proposta: "Proposta", servico_avulso: "Tabela de preços", contrato_assinatura: "Contrato",
   portal_publicado: "Publicou no Portal", portal_tirado: "Tirou do Portal", portal_link_trocado: "Trocou o link do Portal",
   config_alterada: "Alterou configurações", assinatura_config: "Configurou a assinatura eletrônica", config_site_baixada: "Baixou a configuração do site",

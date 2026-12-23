@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { BotaoConfirmar, MenuMais } from "@/components/acoes";
+import { EnviarLote } from "@/components/envio";
 import { Ajuda, Aviso, Kpi } from "@/components/ui";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
-import { sistemaZapflow } from "@/lib/fechados";
 import { prefixoLink, siteConectado } from "@/lib/links-publicos";
 import { candidatosNps, categoria, evolucao, mensagemNps, nomeTrimestre, pesquisasDo, trimestreDe } from "@/lib/nps";
 import { pode } from "@/lib/usuarios";
 import { dataBR, hoje, plural } from "@/lib/util";
-import { enviarLoteAcao, marcarEnviadaAcao, prepararLoteAcao, publicarLoteAcao, registrarNotaAcao, tirarDoLoteAcao } from "../../acoes-nps";
+import { enviarPesquisaAcao, marcarEnviadaAcao, prepararLoteAcao, publicarLoteAcao, registrarNotaAcao, tirarDoLoteAcao } from "../../acoes-nps";
 
 type SP = Promise<{ msg?: string }>;
 const TOM: Record<string, string> = { promotor: "ok", neutro: "warn", detrator: "bad" };
@@ -28,13 +28,12 @@ export default async function Satisfacao({ searchParams }: { searchParams: SP })
   const ant = evo.at(-2)!;
   const lote = pesquisasDo(db, t);
   const faltam = candidatosNps(db, t).length;
-  const zap = Boolean(sistemaZapflow(db));
   const h = await headers();
   const { prefixo: base } = prefixoLink(db, "s", `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`);
   const site = Boolean(siteConectado(db));
   const naoPublicadas = site ? lote.filter((p) => p.nota === null && !p.link_publicado_em).length : 0;
   const aEnviar = lote.filter((p) => !p.enviada_em && p.nota === null);
-  const comTel = aEnviar.filter((p) => p.telefone).length;
+  const comTel = aEnviar.filter((p) => telefoneWhatsApp(p.telefone));
   const respostas = lote.filter((p) => p.nota !== null).sort((a, b) => a.nota! - b.nota!);
 
   return (
@@ -59,11 +58,9 @@ export default async function Satisfacao({ searchParams }: { searchParams: SP })
                     texto={`Prepara a pesquisa de ${plural(faltam, "cliente ativo")}. Nada é enviado: você confere e envia depois.`} />
                 </form>
               )}
-              {zap && comTel > 0 && (
-                <form action={enviarLoteAcao}>
-                  <BotaoConfirmar rotulo={`Enviar ${comTel} pelo ZapFlow`} classe="" perigo={false} titulo="Enviar pesquisa" confirmar={`Enviar ${comTel}`}
-                    texto={`Envia uma mensagem para cada um dos ${plural(comTel, "cliente")} abaixo ainda não enviados, pelo ZapFlow. Exemplo: “${aEnviar[0] ? mensagemNps(db, aEnviar[0], base) : ""}”`} />
-                </form>
+              {comTel.length > 0 && (
+                <EnviarLote rotulo={`Enviar ${comTel.length} pelo WhatsApp`} titulo="Enviar pesquisa" explica={`Uma mensagem para cada um dos ${plural(comTel.length, "cliente")} ainda não enviados. Exemplo:`}
+                  exemplo={mensagemNps(db, comTel[0], base)} itens={comTel.map((p) => ({ id: p.id, rotulo: p.cliente }))} enviar={enviarPesquisaAcao} />
               )}
             </div>
           )}
@@ -83,7 +80,7 @@ export default async function Satisfacao({ searchParams }: { searchParams: SP })
               return (
                 <tr key={p.id}>
                   <td><Link href={`/clientes?id=${p.cliente_id}`}>{p.cliente}</Link>{!p.telefone && <div className="muted" style={{ fontSize: 12 }}>sem telefone</div>}</td>
-                  <td>{p.enviada_em ? `${dataBR(p.enviada_em)}${p.enviada_como === "zapflow" ? " · ZapFlow" : ""}` : <span className="muted">não</span>}</td>
+                  <td>{p.enviada_em ? `${dataBR(p.enviada_em)}${p.enviada_como === "zapflow" ? " · pela Central" : ""}` : <span className="muted">não</span>}</td>
                   <td>{p.nota === null ? <span className="muted">—</span> : <span className={`tag ${TOM[categoria(p.nota)]}`}>{p.nota}</span>}
                     {p.resposta_por === "manual" && <div className="muted" style={{ fontSize: 12 }}>registrada por você</div>}</td>
                   <td style={{ maxWidth: 320 }}>{p.comentario ?? ""}</td>

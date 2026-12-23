@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { EnviarZapflow, type DadosZap } from "./zapflow";
+import { EnviarWhats, type DadosEnvio } from "./envio";
 
 /** Botão que copia um texto. Não envia nada. */
 export function Copiar({ texto, rotulo = "Copiar" }: { texto: string; rotulo?: string }) {
@@ -24,7 +24,7 @@ const NOMES: Record<Modelo, string> = { lembrete: "Lembrete (antes do vencimento
  * A mensagem pronta para revisar. "Abrir no WhatsApp" só abre a conversa com o texto escrito:
  * quem aperta enviar é a pessoa, dentro do WhatsApp.
  */
-export function Mensagem({ textos, inicial, telefone, zap }: { textos: Record<Modelo, string>; inicial: Modelo; telefone: string | null; zap?: DadosZap | null }) {
+export function Mensagem({ textos, inicial, telefone, envio }: { textos: Record<Modelo, string>; inicial: Modelo; telefone: string | null; envio?: DadosEnvio | null }) {
   const [modelo, setModelo] = useState<Modelo>(inicial);
   const [texto, setTexto] = useState(textos[inicial]);
   const link = telefone ? `https://wa.me/${telefone}?text=${encodeURIComponent(texto)}` : null;
@@ -42,7 +42,7 @@ export function Mensagem({ textos, inicial, telefone, zap }: { textos: Record<Mo
         {link
           ? <a className="btn" href={link} target="_blank" rel="noopener noreferrer">Abrir no WhatsApp ↗</a>
           : <span className="muted">Sem telefone válido: cadastre o telefone para abrir no WhatsApp.</span>}
-        {zap && <EnviarZapflow texto={texto} telefone={telefone} zap={zap} />}
+        {envio && <EnviarWhats texto={texto} telefone={telefone} envio={envio} />}
         <Copiar texto={texto} rotulo="Copiar mensagem" />
       </div>
     </div>

@@ -13,7 +13,7 @@ import { extrairEntrada, listarZip } from "./zip.ts";
  *    preparada em dados\atualizacao\nova\. Nada muda com a Central aberta.
  * 2. Ao abrir de novo, o iniciador (a versão em uso) guarda uma cópia do banco, troca só os arquivos do programa
  *    (o que sai vai para dados\atualizacao\anterior\) e abre a versão nova "em teste".
- * 3. A versão nova aplica as migrações e se confere (banco íntegro, migrações aplicadas, Central e ZapFlow respondendo).
+ * 3. A versão nova aplica as migrações e se confere (banco íntegro, migrações aplicadas, Central respondendo).
  * 4. Se algo falhar (erro, travou, não respondeu em 3 minutos), o iniciador fecha a nova, devolve os arquivos do programa
  *    e o banco de antes, e abre a versão anterior. O resultado fica em dados\atualizacao\historico.json.
  */
@@ -165,7 +165,7 @@ function moverSeExiste(de: string, para: string) {
 }
 
 /**
- * Copia o banco (Central e ZapFlow) para anterior\banco\ e troca os arquivos do programa pelos de nova\.
+ * Copia o banco (da Central e o que ainda houver do antigo ZapFlow) para anterior\banco\ e troca os arquivos do programa pelos de nova\.
  * O que sai vai para anterior\. Se algo falhar no meio, desfaz o que já trocou e lança o erro.
  */
 export function trocarPrograma(raiz: string, base: string): Troca {
@@ -264,7 +264,7 @@ export function conferirBanco(db: DB, migracoes: { id: string; aplicada_em: stri
 
 function matar(filho: ChildProcess) {
   if (filho.exitCode !== null || filho.signalCode !== null || !filho.pid) return;
-  // no Windows, fecha também a Central e o ZapFlow que a versão nova abriu (senão as portas ficam presas)
+  // no Windows, fecha também a Central que a versão nova abriu (senão a porta fica presa)
   if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(filho.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
   else { try { process.kill(-filho.pid, "SIGTERM"); } catch { filho.kill("SIGTERM"); } }
 }

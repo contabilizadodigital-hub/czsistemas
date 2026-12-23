@@ -7,7 +7,6 @@ import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { lerConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
-import { sistemaZapflow } from "@/lib/fechados";
 import { prefixoLink, siteConectado, ultimaBusca } from "@/lib/links-publicos";
 import { REGIMES_OBRIG } from "@/lib/obrigacoes";
 import {
@@ -42,7 +41,6 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
   const todas = sp.ver === "todas";
   const lista = listaPropostas(db, hj, { encerradas: todas });
   const sel = sp.p ? proposta(db, Number(sp.p)) : null;
-  const zap = Boolean(sistemaZapflow(db));
   const esc = lerConfig(db, "escritorio_nome");
   const assinatura = lerAssinatura(db);
   const govbr = assinatura.provedor === "govbr";
@@ -57,7 +55,7 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
   const planos = planosDaCentral(db);
   const validade = new Date(Date.parse(`${hj}T00:00:00Z`) + 15 * 86_400_000).toISOString().slice(0, 10);
   const diaPadrao = lerConfig(db, "dia_vencimento_padrao");
-  // vindo de "Fazer proposta" (lead fechado no ZapFlow): dados já preenchidos
+  // vindo de "Fazer proposta" (contato fechado no WhatsApp): dados já preenchidos
   const pre = (k: keyof Awaited<SP>, max = 120) => String(sp[k] ?? "").slice(0, max);
 
   return (
@@ -86,7 +84,7 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
 
           {sel.status === "aberta" && (
             <PedidoTexto key={`p${sel.id}`} inicial={mensagemProposta(sel, `${prefixo}${sel.token_publico}`, esc)} telefone={telefoneWhatsApp(sel.telefone)}
-              zap={zap ? { origem: "propostas", nome: sel.nome } : null} />
+              envio={{ origem: "propostas", nome: sel.nome }} />
           )}
 
           {sel.status === "aceita" && editar && (
@@ -105,7 +103,7 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
                   <>
                     {dias > 0 && <p className={lembrar ? "aviso" : "muted"} style={{ margin: "0 0 8px", fontSize: 13 }}>
                       Contrato gerado há {dias} dia{dias > 1 ? "s" : ""}, sem retorno do cliente.{lembrar ? " Mensagem de lembrete pronta abaixo." : ""}</p>}
-                    <PedidoTexto key={`c${sel.id}${lembrar ? "l" : ""}`} telefone={telefoneWhatsApp(sel.telefone)} zap={zap ? { origem: "propostas", nome: sel.nome } : null}
+                    <PedidoTexto key={`c${sel.id}${lembrar ? "l" : ""}`} telefone={telefoneWhatsApp(sel.telefone)} envio={{ origem: "propostas", nome: sel.nome }}
                       inicial={lembrar ? mensagemLembreteContrato(sel, esc, `${prefixo}${sel.token_publico}`) : mensagemContrato(sel, esc, `${prefixo}${sel.token_publico}`)} />
                   </>
                 );
@@ -199,7 +197,7 @@ export default async function Propostas({ searchParams }: { searchParams: SP }) 
             </div>
             <Ajuda texto="Você manda o link; o interessado aceita pela página da proposta. Com o aceite, gere o contrato: o cliente assina pelo gov.br (gratuito) e devolve pelo link. Conferido, crie o cliente com um clique." />
           </div>
-        {editar && <BotaoJanela key={sp.nova || sp.lead || "x"} aberta={Boolean(sp.nova || sp.lead)} rotulo="+ Nova proposta" titulo={sp.lead ? `Nova proposta · dados do ${sp.lead.startsWith("wa:") ? "WhatsApp" : "ZapFlow"}` : "Nova proposta"} classe="" largura={860}>
+        {editar && <BotaoJanela key={sp.nova || sp.lead || "x"} aberta={Boolean(sp.nova || sp.lead)} rotulo="+ Nova proposta" titulo={sp.lead ? `Nova proposta · dados do WhatsApp` : "Nova proposta"} classe="" largura={860}>
           <datalist id="planos">{planos.map((p) => <option key={p.plano} value={p.plano}>{`${brl(p.valor_centavos)} · ${plural(p.clientes, "cliente")}`}</option>)}</datalist>
           <form action={criarPropostaAcao} >
            <div className="linha campos">

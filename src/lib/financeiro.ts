@@ -21,8 +21,8 @@ export type Sistema = {
 const n = (v: unknown) => Number(v ?? 0);
 
 /**
- * A Central separa o ESCRITÓRIO (Portal, Contábil, Minhas Finanças e lançamentos gerais) do ZAPFLOW.
- * Todas as telas do escritório usam area = "escritorio"; o Dashboard ZapFlow usa area = "zapflow".
+ * A Central separa o ESCRITÓRIO (Portal, Contábil, Minhas Finanças e lançamentos gerais) do que veio do antigo ZapFlow (só guardado, sem tela).
+ * Todas as telas usam area = "escritorio".
  * Lançamentos sem sistema (despesas gerais, clientes cadastrados à mão) são do escritório.
  */
 export type Area = "escritorio" | "zapflow";
@@ -39,7 +39,7 @@ export const naAreaOuGeral = (area: Area, col = "sistema_id") =>
 
 /** Cria as faturas da competência a partir das assinaturas ativas. Idempotente. */
 export function gerarFaturasDoMes(db: DB, competencia: string): number {
-  // só o escritório: o ZapFlow gera as próprias cobranças
+  // só o escritório
   const ass = db.prepare(
     `SELECT a.*, s.nome AS sistema_nome FROM assinaturas a JOIN sistemas s ON s.id = a.sistema_id WHERE s.area = 'escritorio'`
   ).all() as unknown as (Assinatura & { sistema_nome: string })[];

@@ -5,25 +5,25 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { buscarPedidosZapflow, pedido, resolverPedido, vincularCliente } from "@/lib/autoatendimento";
+import { buscarPedidos, guardarResposta, pedido, resolverPedido, vincularCliente } from "@/lib/autoatendimento";
 import { auditar } from "@/lib/usuarios";
 
 /**
- * Pedidos do WhatsApp (C5, modo sugestão): buscar os pedidos no ZapFlow, enviar a resposta conferida
+ * Pedidos do WhatsApp (C5, modo sugestão): buscar os pedidos nas conversas, enviar a resposta conferida
  * (só depois do "Enviar" na janela de confirmação) ou descartar. Nada é respondido sozinho.
  */
 
 const AQUI = "/relacionamento/pedidos";
-function voltar(msg: string): never {
+function voltar(msg: string, conectar = false): never {
   revalidatePath("/", "layout");
-  redirect(`${AQUI}?msg=${encodeURIComponent(msg.slice(0, 900))}`);
+  redirect(`${AQUI}?msg=${encodeURIComponent(msg.slice(0, 900))}${conectar ? "&conectar=1" : ""}`);
 }
 
 export async function buscarPedidosAcao() {
   await exigirPermissao("cadastros.editar");
   let msg: string;
   try {
-    const r = await buscarPedidosZapflow(getDb());
+    const r = buscarPedidos(getDb());
     msg = r.novos ? `${plural(r.novos, "pedido novo")} para responder.` : "Nenhum pedido novo no WhatsApp.";
   } catch (e) { msg = `Erro: ${(e as Error).message}`; }
   voltar(msg);
@@ -48,14 +48,14 @@ export async function responderPedidoAcao(f: FormData) {
   }
   const texto = String(f.get("texto") ?? "").replace(/\r\n/g, "\n").trim();
   if (!texto) voltar("Erro: a resposta está vazia.");
-  const { enviarPeloZapflow, dadosDoEnvio } = await import("@/lib/zapflow-envio");
-  const doc = p.cliente_id ? (db.prepare(`SELECT documento FROM clientes WHERE id = ?`).get(p.cliente_id) as { documento: string | null } | undefined)?.documento ?? null : p.documento;
-  const r = await enviarPeloZapflow(db, {
-    telefone: p.telefone, documento: doc, texto, chave: `pedido-${p.id}`, arquivo: null, tipo: "geral",
-    dados: dadosDoEnvio(db, { clienteId: p.cliente_id, nome: p.contato_nome }),
-  });
-  if (!r.ok) voltar(`Erro: ${r.erro}`);
+  const { enviarPeloWhatsApp } = await import("@/lib/whatsapp/envio");
+  const r = await enviarPeloWhatsApp(db, { telefone: p.telefone, nome: p.contato_nome, clienteId: p.cliente_id, texto, chave: `pedido-${p.id}`, por: u.nome });
+  if (!r.ok) {
+    // o texto que a pessoa escreveu volta para a caixa
+    guardarResposta(db, id, texto);
+    voltar(`Erro: ${r.erro}${r.desconectado ? " Seu texto ficou guardado." : ""}`, r.desconectado);
+  }
   resolverPedido(db, id, "enviado", u.email);
   auditar(db, "pedido_whatsapp_respondido", { usuarioId: u.id, email: u.email, detalhe: `pedido ${id} (${p.intencao})` });
-  voltar("Resposta enviada pelo ZapFlow.");
+  voltar("Resposta enviada pelo WhatsApp.");
 }

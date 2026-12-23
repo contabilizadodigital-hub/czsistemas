@@ -1,15 +1,13 @@
 import type { DB } from "./db.ts";
 import { sugerirCliente } from "./arquivos-recebidos.ts";
-import { sistemaZapflow } from "./fechados.ts";
 import { cobrancasPorFatura } from "./inter/servico.ts";
-import type { Fetcher } from "./integracoes.ts";
 import { prefixoLink } from "./links-publicos.ts";
 import { nomeGuia, portalDoCliente } from "./portal-cliente.ts";
 import { TIPOS_CERTIDAO } from "./certidoes.ts";
 import { brl, dataBR } from "./util.ts";
 
 /**
- * C5: autoatendimento no WhatsApp, em MODO SUGESTÃO. O ZapFlow só entrega as mensagens que parecem um pedido padrão
+ * C5: autoatendimento no WhatsApp, em MODO SUGESTÃO. A Central separa as mensagens das conversas que parecem um pedido padrão
  * (2ª via do boleto, guia do mês, documentos que faltam, certidão, informe de rendimentos). A Central monta a resposta
  * com o que já tem (só informação, nada é emitido nem gerado) e você confere, edita se quiser e clica em Enviar.
  * Nada é respondido sozinho.
@@ -36,6 +34,7 @@ export function classificar(texto: string): Intencao | null {
 export type Pedido = {
   id: number; externo_id: string; cliente_id: number | null; cliente: string | null; contato_nome: string | null; telefone: string | null; documento: string | null;
   texto: string; intencao: Intencao; status: "sugerido" | "enviado" | "descartado"; recebido_em: string; resolvido_em: string | null;
+  /** texto que a pessoa escreveu e não saiu */ resposta: string | null;
 };
 const SELECT = `SELECT p.*, c.nome AS cliente FROM pedidos_whatsapp p LEFT JOIN clientes c ON c.id = p.cliente_id`;
 export const pedidosParaResponder = (db: DB) => db.prepare(`${SELECT} WHERE p.status = 'sugerido' ORDER BY p.recebido_em`).all() as Pedido[];
@@ -112,31 +111,23 @@ export function sugerirResposta(db: DB, p: Pick<Pedido, "cliente_id" | "intencao
   return `${oi} Recebemos o seu pedido do informe de rendimentos. Vamos separar e enviamos por aqui.`;
 }
 
-type ItemZap = { id: string; texto?: string; recebido_em?: string; contato_nome?: string | null; telefone?: string | null; documento?: string | null };
+/** Palavras que indicam um pedido padrão. */
+const PEDIDO = /boleto|segunda via|2[ªa]?\s*via|\bguia|\bdas\b|\bdarf\b|imposto|documento|certid|\bcnd\b|informe|rendimento/i;
 
-/** Busca no ZapFlow os pedidos padrão recebidos desde o último guardado. Não responde nada. */
-export async function buscarPedidosZapflow(db: DB, f: Fetcher = fetch): Promise<{ novos: number; ignorados: number }> {
-  const sis = sistemaZapflow(db);
-  if (!sis) throw new Error("ZapFlow não conectado: configure a URL e o token em Integrações.");
-  const ult = (db.prepare(`SELECT MAX(recebido_em) AS m FROM pedidos_whatsapp`).get() as { m: string | null }).m;
-  const base = sis.api_url!.includes("{recurso}") ? sis.api_url!.replace("{recurso}", "pedidos") : `${sis.api_url!.replace(/\/+$/, "")}/central/pedidos`;
-  const url = ult ? `${base}${base.includes("?") ? "&" : "?"}desde=${encodeURIComponent(ult)}` : base;
-  const res = await f(url, { headers: { Authorization: `Bearer ${sis.api_token ?? ""}`, Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
-  if (res.status === 404) throw new Error("Esta versão do ZapFlow ainda não entrega os pedidos. Atualize o ZapFlow.");
-  if (!res.ok) throw new Error(`O ZapFlow respondeu ${res.status}.`);
-  const j = (await res.json()) as { data?: ItemZap[] };
+/** Procura nas conversas do WhatsApp os pedidos padrão que ainda não estão na lista. O histórico antigo não conta. Não responde nada. */
+export function buscarPedidos(db: DB): { novos: number; ignorados: number } {
+  const ms = db.prepare(`SELECT m.id, m.texto, m.em, c.nome, c.telefone, c.documento, c.cliente_id FROM wa_mensagens m JOIN wa_contatos c ON c.id = m.contato_id
+    WHERE m.de = 'contato' AND m.tipo = 'texto' AND m.historico = 0 AND c.tipo <> 'ignorado' AND length(m.texto) <= 1000
+      AND NOT EXISTS (SELECT 1 FROM pedidos_whatsapp p WHERE p.externo_id = 'wa:' || m.id)
+      -- já respondido na conversa: não é mais um pedido em aberto
+      AND NOT EXISTS (SELECT 1 FROM wa_mensagens r WHERE r.contato_id = m.contato_id AND r.de = 'escritorio' AND r.situacao <> 'falhou' AND r.em > m.em)
+    ORDER BY m.em`).all() as { id: number; texto: string; em: string; nome: string | null; telefone: string | null; documento: string | null; cliente_id: number | null }[];
+  const ins = db.prepare(`INSERT OR IGNORE INTO pedidos_whatsapp (externo_id, cliente_id, contato_nome, telefone, documento, texto, intencao, recebido_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
   let novos = 0, ignorados = 0;
-  const ins = db.prepare(`INSERT OR IGNORE INTO pedidos_whatsapp (externo_id, cliente_id, contato_nome, telefone, documento, texto, intencao, recebido_em)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-  for (const it of Array.isArray(j.data) ? j.data : []) {
-    const texto = String(it.texto ?? "").slice(0, 1000);
-    const intencao = classificar(texto);
-    if (!it.id || !intencao) { ignorados++; continue; }
-    const tel = String(it.telefone ?? "").replace(/\D/g, "") || null;
-    const doc = it.documento ? String(it.documento) : null;
-    const r = ins.run(String(it.id), sugerirCliente(db, doc, tel), it.contato_nome ?? null, tel, doc, texto, intencao,
-      it.recebido_em && !Number.isNaN(Date.parse(it.recebido_em)) ? new Date(it.recebido_em).toISOString() : new Date().toISOString());
-    if (r.changes) novos++;
+  for (const m of ms) {
+    const intencao = PEDIDO.test(m.texto) ? classificar(m.texto) : null;
+    if (!intencao) { ignorados++; continue; }
+    if (ins.run(`wa:${m.id}`, m.cliente_id ?? sugerirCliente(db, m.documento, m.telefone), m.nome, m.telefone, m.documento, m.texto, intencao, m.em).changes) novos++;
   }
   return { novos, ignorados };
 }
@@ -145,7 +136,10 @@ export function resolverPedido(db: DB, id: number, status: "enviado" | "descarta
   return db.prepare(`UPDATE pedidos_whatsapp SET status = ?, resolvido_em = datetime('now'), resolvido_por = ? WHERE id = ? AND status = 'sugerido'`).run(status, quem, id).changes;
 }
 
+/** O envio falhou: o texto escrito volta para a caixa em vez da sugestão. */
+export const guardarResposta = (db: DB, id: number, texto: string) => db.prepare(`UPDATE pedidos_whatsapp SET resposta = ? WHERE id = ? AND status = 'sugerido'`).run(texto.slice(0, 4096), id);
+
 /** Troca o cliente de um pedido (quando o telefone não identificou, ou identificou errado). */
 export function vincularCliente(db: DB, id: number, clienteId: number | null) {
-  db.prepare(`UPDATE pedidos_whatsapp SET cliente_id = ? WHERE id = ? AND status = 'sugerido'`).run(clienteId, id);
+  db.prepare(`UPDATE pedidos_whatsapp SET cliente_id = ?, resposta = NULL WHERE id = ? AND status = 'sugerido'`).run(clienteId, id);
 }

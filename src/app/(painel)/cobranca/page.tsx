@@ -1,7 +1,6 @@
 import { BotaoJanela } from "@/components/acoes";
 import Link from "next/link";
 import { cobrancasPorFatura } from "@/lib/inter/servico";
-import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
 import { lerPix } from "@/lib/pix";
 import { historicoContatos, listaParaCobrar, montarMensagem, pixCopiaECola, telefoneWhatsApp, type ItemCobranca } from "@/lib/cobranca";
@@ -36,7 +35,7 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
   const editar = pode(u, "financeiro.editar");
   const sp = await searchParams;
   const db = getDb();
-  /** Boleto do Inter pronto (com linha digitável) e em aberto: pode ir anexado na mensagem do ZapFlow. */
+  /** Boleto do Inter pronto (com linha digitável) e em aberto: pode ir anexado na mensagem do WhatsApp. */
   const boletoInter = (id: number) => { const c = cobrancasPorFatura(db, [id]).get(id); return !!c?.linha_digitavel && ["A_RECEBER", "ATRASADO"].includes(c.situacao); };
   const cfg = todasConfig(db);
   const equipe = temEquipe(db);
@@ -92,10 +91,10 @@ export default async function Cobranca({ searchParams }: { searchParams: SP }) {
               <Mensagem
                 inicial={sel.situacao}
                 telefone={telefoneWhatsApp(sel.telefone)}
-                zap={sistemaZapflow(db) ? {
+                envio={{
                   origem: "cobranca", nome: sel.cliente, clienteId: sel.cliente_id, faturaId: sel.id,
                   anexo: boletoInter(sel.id) ? { tipo: "boleto", id: sel.id, rotulo: "o boleto com Pix do Inter" } : null,
-                } : null}
+                }}
                 textos={{
                   lembrete: montarMensagem(cfg.cobranca_modelos.lembrete, sel, pix),
                   hoje: montarMensagem(cfg.cobranca_modelos.hoje, sel, pix),

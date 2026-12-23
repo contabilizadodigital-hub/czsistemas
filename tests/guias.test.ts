@@ -146,12 +146,15 @@ test("guias: migração 015 desfaz e refaz", () => {
   assert.ok(db.prepare(`SELECT name FROM sqlite_master WHERE name = 'guias'`).get());
 });
 
-test("guias: envio pelo ZapFlow usa o tipo 'guia' e os dados da guia", async () => {
-  const { dadosDoEnvio, tipoDaOrigem } = await import("../src/lib/zapflow-envio.ts");
-  assert.equal(tipoDaOrigem("guias", true), "guia");
-  const { db, cli } = preparar();
+test("guias: o PDF enviado pelo WhatsApp é o guardado, e o envio fica registrado na guia", async () => {
+  const { pdfDaGuia } = await import("../src/lib/guias.ts");
+  const { registrarEnvioGuia } = await import("../src/lib/fechamento.ts");
+  const { db } = preparar();
   const pdf = pdfDeMarkdown(textoDas().split("\n").join("\n\n"));
   const r = await receberGuia(db, { nome: "das.pdf", pdf }, "ana", HOJE);
-  const d = dadosDoEnvio(db, { clienteId: cli, guiaId: r.id });
-  assert.deepEqual([d.nome, d.competencia, d.valor?.replace(/\s/g, " "), d.vencimento], ["Padaria Bom Pão", "novembro de 2026", "R$ 123,45", "22/12/2026"]);
+  assert.ok(Buffer.from(pdfDaGuia(db, r.id!)!.pdf).equals(Buffer.from(pdf)));
+  assert.throws(() => registrarEnvioGuia(db, r.id!, "zapflow", "ana"), /ainda não confirmada/);
+  db.prepare(`UPDATE guias SET status = 'confirmada' WHERE id = ?`).run(r.id!);
+  registrarEnvioGuia(db, r.id!, "zapflow", "ana");
+  assert.equal((db.prepare(`SELECT COUNT(*) AS n FROM guias_envios WHERE guia_id = ?`).get(r.id!) as { n: number }).n, 1);
 });

@@ -9,8 +9,7 @@ Quando um item for aprovado, marque o `[x]` aqui.
 |---|---|---|---|
 | Banco Inter: boleto com Pix, buscar pagamentos, baixa | ✅ | ✅ | ⏳ sandbox |
 | NFS-e: emissão, DANFSe, cancelamento | ✅ | ✅ | ⏳ produção restrita com o A1 |
-| ZapFlow: envio de texto | ✅ | ✅ | ⏳ |
-| ZapFlow: envio de PDF (boleto e DANFSe) | ✅ | ✅ | ⏳ WhatsApp por QR Code |
+| WhatsApp da Central: texto, PDF e lote | ✅ | ✅ (ligação falsa) | ⏳ número do escritório por QR Code |
 | Contrato da proposta assinado pelo gov.br (gratuito) | ✅ | ✅ | ⏳ assinatura real no assinador.iti.br |
 | Links de proposta, contrato e NPS pelo site (PC desligado) | ✅ | ✅ (PHP local) | ⏳ no site de verdade |
 | ZapSign (opcional, pago): contrato, situação, cancelamento | ✅ | ✅ | não usado |
@@ -73,14 +72,16 @@ Antes de tudo: `git pull`, `npm install`, `npm run build` e abra a Central.
 
 ---
 
-## 3. ZapFlow (envio de PDF)
+## 3. WhatsApp da Central
 
-- [ ] Atualizar o ZapFlow (mesmo `git pull`) e reiniciar.
-- [ ] WhatsApp conectado **por QR Code** no ZapFlow.
-- [ ] Menu da nota › **Enviar pelo ZapFlow** › "Anexar o DANFSe" marcado › **Enviar com PDF** → chega no WhatsApp do cliente de teste
-      (use o seu próprio número num cliente de teste).
-- [ ] Cobrança de uma fatura com boleto do Inter › **Enviar pelo ZapFlow** com "Anexar o boleto" → chega o PDF do boleto.
-- [ ] A conversa do contato no ZapFlow mostra "📎 nome-do-arquivo.pdf" enviada por "Central do Escritório".
+- [ ] Primeira abertura da 0.5.0: WhatsApp › Conexão mostra quantos contatos e mensagens vieram do ZapFlow e o que ficou de fora, com o motivo.
+- [ ] WhatsApp › Conexão › ler o aviso, marcar que entendeu › **Gerar QR Code** › ler com o celular do escritório → "Conectado". As conversas dos últimos 30 dias aparecem, sem contar como novas.
+- [ ] Mandar mensagem do seu celular pessoal → aparece na conversa. Nada é respondido.
+- [ ] Menu da nota › **Enviar pelo WhatsApp** com "Anexar o DANFSe" → chega no cliente de teste (use o seu próprio número).
+- [ ] Cobrança de uma fatura com boleto do Inter › **Enviar pelo WhatsApp** com "Anexar o boleto" → chega o PDF.
+- [ ] Na conversa, a situação passa de enviada para entregue e lida.
+- [ ] Desligar a internet e enviar → o erro aparece com o botão **Conectar** e o texto continua na tela.
+- [ ] Fechar e abrir a Central → reconecta sozinha, sem outro QR Code.
 
 ---
 
@@ -106,10 +107,10 @@ ZapSign continua disponível como opção paga (Configurações › Assinatura e
 
 ---
 
-## 5. Satisfação (NPS) pelo ZapFlow
+## 5. Satisfação (NPS) pelo WhatsApp
 
 - [ ] Vendas › Relacionamento › **Satisfação** › **Preparar lote** (nada é enviado).
-- [ ] Tirar do lote quem não deve receber; num cliente de teste com o seu número, **Enviar pelo ZapFlow** › confirmar.
+- [ ] Tirar do lote quem não deve receber; num cliente de teste com o seu número, **Enviar pelo WhatsApp** › confirmar.
 - [ ] Abrir o link no celular, escolher uma nota baixa (ex.: 3) com comentário → aparece na Satisfação e em **Clientes em risco** (★).
 
 ---
@@ -156,7 +157,7 @@ Se aparecer "O site recusou o token": baixe de novo o `central-config.php` e env
 - [ ] Na lista, **Testar** → "conferido: abre com a senha, banco íntegro".
 - [ ] Deixar a Central aberta na hora marcada → backup automático do dia aparece.
 - [ ] Pendrive: informar a letra (ex.: `E:\Backup Central`), fazer backup com e sem o pendrive conectado (sem ele, só aviso).
-- [ ] Restaurar num computador de teste: instalar a Central, Restaurar um backup… com o caminho do arquivo e a senha, fechar e abrir → clientes, ZapFlow e login de volta.
+- [ ] Restaurar num computador de teste: instalar a Central, Restaurar um backup… com o caminho do arquivo e a senha, fechar e abrir → clientes, conversas e login de volta.
 - [ ] Desligar o automático por 3 dias (ou apagar a pasta) → Meu dia mostra "Backup da Central".
 
 ---
@@ -170,20 +171,9 @@ Se aparecer "O site recusou o token": baixe de novo o `central-config.php` e env
 
 ---
 
-## 10. WhatsApp oficial (Meta) com coexistência
+## 10. (retirado na 0.5.0)
 
-Antes: app da Meta como Tech Provider, `config_id` do Login do Facebook para Empresas, cartão no portfólio, modelos de Utilidade aprovados, backup do WhatsApp no celular.
-
-- [ ] Site: enviar `api/whatsapp-webhook.php` e a pasta `whatsapp-cadastro/`. Abrir `https://SITE/whatsapp-cadastro/` → a página carrega sem erro de CSP no console (testa o `.htaccess` da pasta na Hostinger).
-- [ ] ZapFlow › Conexões › WhatsApp oficial: preencher App ID, config_id, App Secret, endereço da página de cadastro; **Baixar zapflow-config.php** e enviar para `public_html/api/`.
-- [ ] Meta › Webhooks: URL `https://SITE/api/whatsapp-webhook.php` + token → **Verificar e salvar** passa. Assinar `messages`, `smb_message_echoes`, `history`, `smb_app_state_sync`, `account_update`.
-- [ ] **Conectar WhatsApp (oficial)** → escanear o QR no app Business → volta "Conectado" e "app WhatsApp Business continua no celular".
-- [ ] Mandar mensagem do seu celular pessoal para o número → **Buscar agora** (ou esperar 15 s) → chega no ZapFlow.
-- [ ] Responder pelo app no celular do escritório → aparece no ZapFlow como "Celular (WhatsApp Business)".
-- [ ] Dentro de 24 h: enviar texto e PDF pela Central → chegam; a ficha mostra "entregue"/"lida".
-- [ ] Fora de 24 h sem modelo escolhido → erro claro. Escolher o modelo de Cobrança/Nota, preencher variáveis, enviar → chega como modelo (nota com o PDF no cabeçalho).
-- [ ] Status: **Verificar agora** com token errado → "Token inválido"; corrigir → "Conectado".
-- [ ] Atualizar a Central pelo zip de atualização → a conexão e os modelos continuam.
+O WhatsApp oficial da Meta fazia parte do ZapFlow. A Central usa só a conexão por QR Code.
 
 ---
 
@@ -213,7 +203,7 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Backup configurado. Atualizar a Central › escolher o Atualizacao-Central-do-Escritorio.zip › **Atualizar** › **Conferir e preparar** → aviso "preparada e backup feito"; o backup "antes-de-atualizar" aparece na pasta.
 - [ ] Enviar um zip qualquer (que não seja o pacote da Central) → recusado com o motivo, nada muda.
 - [ ] Fechar a janela e abrir pelo ícone → "Atualizando a Central: X → Y" e "Atualização concluída". Diagnóstico mostra a versão nova e "deu certo".
-- [ ] Conferir que clientes, faturas, ZapFlow (conversas e conexão do WhatsApp) e config.env continuam iguais.
+- [ ] Conferir que clientes, faturas, conversas e conexão do WhatsApp e config.env continuam iguais.
 - [ ] **Ponto a confirmar no Windows**: a troca renomeia o node.exe e o .exe em uso (o Windows costuma permitir). Se recusar, a Central avisa "Não consegui trocar os arquivos do programa", continua na versão anterior e o Diagnóstico mostra o motivo: anote a mensagem.
 - [ ] Teste de volta (opcional, com cópia da pasta): preparar uma versão e, antes de abrir, apagar `dados\atualizacao\nova\app\central\server.js` → ao abrir, volta para a anterior e o Diagnóstico mostra o motivo.
 
@@ -233,11 +223,10 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Para cada guia, abrir o PDF e conferir cliente, tipo, competência, valor, vencimento e linha digitável. Anotar o que veio em branco ou errado (com o nome do portal): é o que ajustamos no leitor.
 - [ ] Guia com Pix (DAS, FGTS): aparece "Pix lido"; na mensagem, o Pix copia e cola. Pagar de teste não é preciso: conferir que o app do banco lê o código.
 - [ ] **Confirmar marcadas** → a obrigação do mês aparece como "Guia gerada" no Quadro/Lista.
-- [ ] Guia confirmada › **Enviar** → mensagem com valor, vencimento, linha digitável/Pix; com o ZapFlow, "Enviar pelo ZapFlow" anexa o PDF.
+- [ ] Guia confirmada › **Enviar** → mensagem com valor, vencimento, linha digitável/Pix; "Enviar pelo WhatsApp" anexa o PDF.
 - [ ] Mesma guia enviada de novo → "este arquivo já foi enviado". PDF escaneado → avisos e campos em branco.
 - [ ] Ficha do cliente › Obrigações › **Enviar guias deste cliente** → a guia já vem com esse cliente; CNPJ de outro cliente gera aviso.
 - [ ] No pacote do Windows: o envio das guias e o "Atualizar a Central" funcionam abrindo por http://localhost:3000 (correção da conferência de origem).
-- [ ] ZapFlow com a Meta: criar o modelo sugerido `guia_imposto` (Conexões › Modelos) para mandar guias fora da janela de 24 h.
 
 ## 16. Obrigações › Governo (caixas postais, controle manual)
 
@@ -263,7 +252,7 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Gerar as tarefas do mês (Obrigações › Lista). No Cz, concluir a apuração de um cliente: chega `obrigacao.pronta` e a tarefa mostra **Pronta para transmitir**.
 - [ ] Transmitir no portal oficial. O Cz manda `obrigacao.entregue` com o recibo, a tarefa fica **Entregue** e o recibo abre em Detalhes.
 - [ ] Guia gerada no Cz (`guia.gerada`) → aparece em Guias › Conferir com o aviso "guia enviada pelo Cz Sistemas". Confirmar.
-- [ ] Enviar a guia pelo ZapFlow → "Enviada" na aba Guias. Outra guia: ⋯ › **Marcar como enviada**.
+- [ ] Enviar a guia pelo WhatsApp → "Enviada" na aba Guias. Outra guia: ⋯ › **Marcar como enviada**.
 - [ ] Fechamento: o cliente anda de etapa. Sem aviso do Cz, ⋯ › **Marcar lançado/apurado**. Parado há 5 dias ou mais → aparece em **Travados**.
 - [ ] Integrações › log de eventos: o PDF não aparece no log (só o tamanho). Evento de obrigação inexistente → erro no log, nada criado.
 - [ ] Opcional: o Cz responder `GET /central/andamento` e testar **Sincronizar agora**.
@@ -271,11 +260,11 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 
 ## 19. Documentos › Arquivos recebidos (WhatsApp e Portal)
 
-- [ ] Atualizar o ZapFlow (rotas `/api/central/arquivos`). Do celular de um cliente cadastrado, mandar um PDF de extrato e uma foto de nota pelo WhatsApp (conexão por QR; pela API oficial da Meta os anexos ainda não são guardados).
+- [ ] Do celular de um cliente cadastrado, mandar um PDF de extrato e uma foto de nota pelo WhatsApp.
 - [ ] Documentos › Arquivos recebidos › **Buscar no WhatsApp** → os arquivos aparecem com o cliente sugerido pelo telefone. **Abrir** mostra o arquivo.
 - [ ] Telefone que não bate com um cliente → aviso amarelo e cliente "escolha". Escolher e confirmar.
 - [ ] **Confirmar marcados** → o item do checklist do mês fica recebido. Uma guia em PDF aparece em Obrigações › Guias › Conferir.
-- [ ] Buscar de novo → nada repetido. No ZapFlow, o arquivo entregue fica só como registro.
+- [ ] Buscar de novo → nada repetido.
 - [ ] Portal: o site mandar `arquivo.recebido` (docs/INTEGRACAO.md §6) → entra na fila sem clicar em Buscar.
 - [ ] Cz: `GET /api/v1/cz/pendentes` com a chave da API traz o extrato confirmado. `POST /api/v1/cz/recebidos` → ele não volta mais.
 - [ ] **Descartar marcados** apaga o arquivo da fila.
@@ -299,14 +288,13 @@ Primeira vez: instalar a 0.2.0 extraindo o zip por cima (manual, uma vez só). D
 - [ ] Adicionar o cartão CNPJ em Documentos da empresa e publicar de novo → aparece em Documentos, com as certidões salvas.
 - [ ] Cz manda `resumo.mes` de dois meses → aba "Resumo do mês" com a comparação.
 - [ ] No Portal, Enviar documentos (um OFX ou PDF) → na Central, Documentos › Arquivos recebidos › **Buscar no Portal** → entra para conferir já com o cliente.
-- [ ] Guia vencendo em até 3 dias → Obrigações › Guias › Avisar vencimento → conferir a mensagem → **Enviar avisos marcados** (ZapFlow). Meu dia deixa de mostrar o item.
+- [ ] Guia vencendo em até 3 dias → Obrigações › Guias › Avisar vencimento → conferir a mensagem → **Enviar avisos marcados**. Meu dia deixa de mostrar o item.
 - [ ] ⋯ › Trocar link → o link antigo mostra "Link não encontrado". ⋯ › Tirar do ar → o link novo também.
 
 ## 22. Pedidos do WhatsApp (autoatendimento em modo sugestão)
 
-- [ ] Atualizar o ZapFlow (rota `/api/central/pedidos`).
 - [ ] Do celular de um cliente de teste, mandar "me manda a guia do DAS" e "quais documentos faltam?". Relacionamento › Pedidos do WhatsApp › **Buscar no WhatsApp** → os 2 aparecem com o cliente certo. O Meu dia mostra "Pedidos do WhatsApp".
 - [ ] Conferir a sugestão da guia: o valor, o vencimento e o Pix batem com Obrigações › Guias. Editar o texto › **Enviar resposta** › confirmar. A mensagem chega no WhatsApp do cliente.
 - [ ] Mandar de um número que não está cadastrado → aparece "cliente não identificado" e a sugestão não traz dado nenhum. ⋯ › escolher o cliente → a sugestão é refeita.
 - [ ] ⋯ › Descartar → sai da lista e nada é enviado. Buscar de novo não traz o pedido de volta.
-- [ ] Confirmar no ZapFlow que nenhuma resposta saiu sem o clique.
+- [ ] Confirmar na conversa que nenhuma resposta saiu sem o clique.

@@ -7,7 +7,7 @@ import { auditar } from "@/lib/usuarios";
 
 export const dynamic = "force-dynamic";
 
-/** Saída única (usada pelos sistemas com login unificado, ex.: botão Sair do ZapFlow). */
+/** Saída única (usada pelos sistemas com login unificado, ex.: botão Sair do outro sistema). */
 export async function GET(req: Request) {
   const u = await usuarioAtual();
   if (u) {

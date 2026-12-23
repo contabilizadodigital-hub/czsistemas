@@ -15,6 +15,9 @@ export type Eventos = {
   aberto: (numero: string, nome: string | null) => void;
   fechado: (codigo: number | null) => void;
   mensagem: (m: MensagemLida, baixar: () => Promise<Buffer>) => Promise<void>;
+  /** conversas antigas que o WhatsApp manda ao conectar: só guardar */ historico: (ms: MensagemLida[]) => void;
+  /** de qual telefone é cada número oculto (@lid) */ lids: (pares: { lid: string; telefone: string }[]) => void;
+  nomes: (l: { jid: string; nome: string }[]) => void;
   situacao: (waId: string, s: "enviada" | "entregue" | "lida" | "falhou") => void;
 };
 export type Fabrica = (db: DB, ev: Eventos) => Promise<Motor>;

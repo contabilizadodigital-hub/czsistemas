@@ -6,12 +6,12 @@ import { EnviarGuias } from "@/components/guias";
 import { Ajuda } from "@/components/ui";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
-import { sistemaZapflow } from "@/lib/fechados";
+import { EnviarLote } from "@/components/envio";
 import { guiasConfirmadas, guiasParaConferir, mensagemDaGuia, obrigacoesCandidatas, TIPOS_GUIA, type Guia } from "@/lib/guias";
 import { brl, dataBR, nomeMes, plural } from "@/lib/util";
 import { enviosDasGuias } from "@/lib/fechamento";
 import { envioGuiaAcao, excluirGuiaAcao, guiasLoteAcao } from "../acoes-obrigacoes";
-import { enviarAvisosAcao, guiaPagaAcao, publicarGuiasAcao } from "../acoes-portal";
+import { enviarAvisoAcao, guiaPagaAcao, publicarGuiasAcao } from "../acoes-portal";
 import { siteConectado } from "@/lib/links-publicos";
 import { estadoPortalGuias, guiasParaAvisar, mensagemAviso, portalDoCliente } from "@/lib/portal-cliente";
 import { hoje } from "@/lib/util";
@@ -34,7 +34,6 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
   const aqui = `/obrigacoes?mes=${mes}&aba=guias`;
   const site = siteConectado(db);
   const portal = estadoPortalGuias(db);
-  const zap = !!sistemaZapflow(db);
   const d = hoje();
   const avisar = guiasParaAvisar(db, d);
   const linkPortal = (clienteId: number) => { const p = site ? portalDoCliente(db, clienteId) : undefined; return p?.publicado_em ? `${site!.site}/api/link.php?t=${p.token}` : null; };
@@ -73,16 +72,15 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
           <Link className="btn sec" href={aqui}>Fechar</Link>
         </div>
         <PedidoTexto key={sel.id} inicial={mensagemDaGuia(sel, brl, dataBR)} telefone={telefoneWhatsApp(sel.telefone)}
-          zap={sistemaZapflow(db) ? { origem: "guias", nome: sel.cliente ?? "", clienteId: sel.cliente_id, documento: sel.documento,
-            anexo: { tipo: "guia", id: sel.id, rotulo: "a guia" } } : null} />
+          envio={{ origem: "guias", nome: sel.cliente ?? "", clienteId: sel.cliente_id,
+            anexo: { tipo: "guia", id: sel.id, rotulo: "a guia" } }} />
       </div>
     )}
 
     {editar && avisar.length > 0 && (
       <div className="card" style={{ marginBottom: 16 }}>
-        <h2>Avisar vencimento ({avisar.length}) <Ajuda texto="Guias confirmadas que vencem de hoje até 3 dias e não estão marcadas como pagas. Confira as marcadas e envie o lembrete pelo ZapFlow. Nada é enviado sem o seu clique." /></h2>
-        <form action={enviarAvisosAcao}>
-          <input type="hidden" name="voltar" value={aqui} />
+        <h2>Avisar vencimento ({avisar.length}) <Ajuda texto="Guias confirmadas que vencem de hoje até 3 dias e não estão marcadas como pagas. Confira as marcadas e envie o lembrete pelo WhatsApp. Nada é enviado sem o seu clique." /></h2>
+        <div>
           <div className="tabela"><table>
             <thead><tr><th></th><th>Vencimento</th><th>Cliente</th><th>Guia</th><th className="num">Valor</th><th>Mensagem</th></tr></thead>
             <tbody>{avisar.map((g) => {
@@ -90,20 +88,21 @@ export function AbaGuias({ editar, mes, g: aberta }: { editar: boolean; mes: str
               const wa = telefoneWhatsApp(g.telefone);
               return (
                 <tr key={g.id}>
-                  <td><input type="checkbox" name="aviso" value={g.id} defaultChecked={!g.aviso_em && !!g.telefone} disabled={!g.telefone} aria-label={`Avisar ${g.cliente}`} /></td>
+                  <td><input type="checkbox" name="aviso" value={g.id} defaultChecked={!g.aviso_em && !!wa} disabled={!wa} aria-label={`Avisar ${g.cliente}`} /></td>
                   <td>{dataBR(g.vencimento)}{g.vencimento === d && <span className="tag warn" style={{ marginLeft: 6 }}>hoje</span>}</td>
                   <td>{g.cliente}{!g.telefone && <span className="muted"> · sem telefone</span>}</td>
                   <td>{nomeGuia(g)}{g.aviso_em && <span className="tag ok" style={{ marginLeft: 6 }}>avisado {dataBR(g.aviso_em.slice(0, 10)).slice(0, 5)}</span>}</td>
                   <td className="num">{g.valor_centavos ? brl(g.valor_centavos) : "—"}</td>
                   <td><details><summary className="muted">ver</summary><pre style={{ whiteSpace: "pre-wrap", fontSize: 12, margin: "6px 0 0" }}>{texto}</pre>
-                    {!zap && wa && <a className="btn mini sec" href={`https://wa.me/${wa}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a>}</details></td>
+                    {wa && <a className="btn mini sec" href={`https://wa.me/${wa}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a>}</details></td>
                 </tr>);
             })}</tbody>
           </table></div>
-          {zap ? <div className="acoes" style={{ marginTop: 8 }}>
-            <BotaoConfirmar rotulo="Enviar avisos marcados" classe="" perigo={false} titulo="Enviar avisos de vencimento" texto="O lembrete de cada guia marcada será enviado pelo ZapFlow para o WhatsApp do cliente." confirmar="Enviar" />
-          </div> : <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>Sem o ZapFlow conectado, abra cada mensagem e envie pelo WhatsApp.</p>}
-        </form>
+          <div className="acoes" style={{ marginTop: 8 }}>
+            <EnviarLote rotulo="Enviar avisos marcados" titulo="Enviar avisos de vencimento" explica="O lembrete de cada guia marcada vai pelo WhatsApp para o cliente." marcados="aviso"
+              itens={avisar.filter((g) => telefoneWhatsApp(g.telefone)).map((g) => ({ id: g.id, rotulo: `${g.cliente}: ${nomeGuia(g)}` }))} enviar={enviarAvisoAcao} />
+          </div>
+        </div>
       </div>
     )}
 

@@ -26,6 +26,20 @@ function abrir(m: Obj | null): Obj | null {
   return m;
 }
 
+/**
+ * Telefone de cada número oculto, do pacote de histórico do WhatsApp: na lista própria (pnJid/lidJid) ou em cada conversa.
+ */
+export function lerLids(historico: unknown): { lid: string; telefone: string }[] {
+  const h = obj(historico), out = new Map<string, string>();
+  const por = (a: string, c: string) => {
+    const lid = [a, c].find((x) => x.endsWith("@lid")), pn = [a, c].find((x) => x.endsWith("@s.whatsapp.net"));
+    if (lid && pn) out.set(lid, numeroDoJid(pn));
+  };
+  for (const x of (h?.phoneNumberToLidMappings as unknown[] | undefined) ?? []) { const o = obj(x); if (o) por(str(o.pnJid), str(o.lidJid)); }
+  for (const x of (h?.conversations as unknown[] | undefined) ?? []) { const o = obj(x); if (o) { por(str(o.id), str(o.lidJid)); por(str(o.id), str(o.pnJid)); } }
+  return [...out].map(([lid, telefone]) => ({ lid, telefone }));
+}
+
 const numeroDoJid = (jid: string) => jid.replace(/[:@].*$/, "");
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a" };
 

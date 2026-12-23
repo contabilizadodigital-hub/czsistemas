@@ -1,13 +1,14 @@
 import { plural } from "@/lib/util";
 import { DIRECAO, nomeEvento } from "@/lib/eventos";
 import Link from "next/link";
+import { situacaoWhatsApp } from "@/lib/whatsapp/conexao";
+import { telefoneTela } from "@/lib/whatsapp/contatos";
 import { infoCredenciaisInter, resumoInter } from "@/lib/inter/servico";
 import { BotaoConfirmar, MenuMais } from "@/components/acoes";
 import { headers } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { chaveApiPortal, lerConfig } from "@/lib/config";
-import { sistemaZapflow } from "@/lib/fechados";
 import { naAreaOuGeral, type Sistema } from "@/lib/financeiro";
 import { Ajuda, Aviso, Tag } from "@/components/ui";
 import { desde, situacaoSync } from "@/lib/situacao-sync";
@@ -36,7 +37,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
   const faltaNfse = faltasFiscais(db);
   const notas = resumoNotas(db);
   const apiKey = Boolean(chaveApiPortal(db));
-  const zapConectado = Boolean(sistemaZapflow(db));
+  const wa = situacaoWhatsApp(db);
 
   const portal = sistemas.find((s) => s.slug === "portal");
   const siteConectado = Boolean(portal?.sso_endpoint && portal.api_token);
@@ -48,7 +49,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
   const ligado = (s: Sistema) => (s.slug === "portal" && siteConectado) || Boolean(s.api_url || s.webhook_secret || s.ultima_sync);
   const sistemasLigados = sistemas.filter(ligado);
   const outros = sistemas.filter((s) => !ligado(s) && s.slug !== "portal" && s.slug !== "minhas-financas");
-  const disponiveis = [!siteConectado && "Site do escritório (Portal + Minhas Finanças)", !zapConectado && "ZapFlow", !nfseLigada && "NFS-e Nacional",
+  const disponiveis = [!siteConectado && "Site do escritório (Portal + Minhas Finanças)", !wa.ligada && "WhatsApp", !nfseLigada && "NFS-e Nacional",
     !ri.configurado && "Banco Inter", ...outros.map((s) => s.nome.split(" (")[0])].filter(Boolean) as string[];
   const amb = (producao: boolean, teste: string) => <span className={`tag ${producao ? "bad" : "info"}`}>{producao ? "Produção" : teste}</span>;
 
@@ -112,17 +113,17 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
           </div>
         )}
 
-        {zapConectado && (
+        {wa.ligada && (
           <div className="card integ" style={{ borderLeftColor: "#25D366" }}>
-            <div className="integ-topo"><h2>ZapFlow</h2><span className="tag ok">Conectado</span></div>
-            <p className="muted">Atendimento no WhatsApp: pedidos, fechados e origem dos clientes.</p>
-            <div className="acoes"><Link className="btn sec" href="/zapflow">Abrir</Link></div>
+            <div className="integ-topo"><h2>WhatsApp</h2>{wa.status === "conectado" ? <span className="tag ok">Conectado</span> : <span className="tag warn">Sem ligação</span>}</div>
+            <p className="muted">{telefoneTela(wa.numero)} · conversas, pedidos, fechados e origem dos clientes.</p>
+            <div className="acoes"><Link className="btn sec" href="/whatsapp">Abrir conversas</Link><Link className="btn sec" href="/whatsapp/conexao">Ver conexão</Link></div>
           </div>
         )}
       </div>
 
       {disponiveis.length > 0 && (
-        <details className="card" id="conectar" open={!siteConectado && !zapConectado} style={{ marginBottom: 16, scrollMarginTop: 70 }}>
+        <details className="card" id="conectar" open={!siteConectado && !wa.ligada} style={{ marginBottom: 16, scrollMarginTop: 70 }}>
           <summary><strong>Ligar outra integração</strong> <span className="muted">· {disponiveis.join(", ")}</span></summary>
           <div className="grid" style={{ gap: 14, marginTop: 12 }}>
             {!siteConectado && (
@@ -135,7 +136,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
                 </form>
               </div>
             )}
-            {!zapConectado && <div><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>ZapFlow</h3><Link className="btn sec" href="/zapflow">Conectar ZapFlow</Link></div>}
+            {!wa.ligada && <div><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>WhatsApp</h3><Link className="btn sec" href="/whatsapp/conexao">Conectar o WhatsApp</Link></div>}
             {!nfseLigada && <div><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>NFS-e Nacional</h3><p className="muted" style={{ marginTop: 0 }}>Falta: {faltaNfse.join(", ")}.</p><Link className="btn sec" href="/configuracoes#fiscal">Configurar</Link></div>}
             {!ri.configurado && <div><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>Banco Inter</h3><Link className="btn sec" href="/configuracoes#inter">Configurar</Link></div>}
             {outros.map((s) => <div key={s.id}><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>{s.nome.split(" (")[0]}</h3><p className="muted" style={{ marginTop: 0 }}>Informe o endereço e o token em Detalhes técnicos, ou gere o segredo do webhook.</p></div>)}
@@ -184,7 +185,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
                 <form action={salvarSistema} className="linha">
                   <input type="hidden" name="id" value={s.id} /><input type="hidden" name="voltar" value="/integracoes" />
                   <label style={{ flex: 1, minWidth: 220 }}>URL base da API<input name="api_url" defaultValue={s.api_url ?? ""}
-                    placeholder={s.slug === "zapflow" ? "http://localhost:4180/api" : "https://portal.czsistemas.com.br/api"} /></label>
+                    placeholder="https://portal.czsistemas.com.br/api" /></label>
                   <label>Token {s.api_token ? "(definido)" : ""}<input name="api_token" type="password" autoComplete="off" placeholder={s.api_token ? "•••••• manter" : "Bearer token"} /></label>
                   <button className="sec" type="submit">Salvar</button>
                 </form>

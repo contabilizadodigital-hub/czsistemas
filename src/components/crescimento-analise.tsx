@@ -47,10 +47,10 @@ export function ListaAlertas({ alertas, max }: { alertas: Alerta[]; max?: number
   );
 }
 
-/** A nota só é cheia com site e ZapFlow ligados; sem nenhum dos dois não há o que avaliar. */
-export function notaTela(a: Pick<Analise, "nota" | "temSite" | "temZap">): { val: string; tom: string; det: string } {
-  if (!a.temSite && !a.temZap) return { val: "—", tom: "", det: "faltam os dados do site e do ZapFlow" };
-  const falta = !a.temSite ? "sem os dados do site" : !a.temZap ? "sem os dados do ZapFlow" : "";
+/** A nota só é cheia com site e WhatsApp ligados; sem nenhum dos dois não há o que avaliar. */
+export function notaTela(a: Pick<Analise, "nota" | "temSite" | "temWhats">): { val: string; tom: string; det: string } {
+  if (!a.temSite && !a.temWhats) return { val: "—", tom: "", det: "faltam os dados do site e do WhatsApp" };
+  const falta = !a.temSite ? "sem os dados do site" : !a.temWhats ? "sem os dados do WhatsApp" : "";
   return { val: a.nota.toLocaleString("pt-BR"), tom: falta && a.nota >= 8 ? "" : tomNota(a.nota), det: falta };
 }
 

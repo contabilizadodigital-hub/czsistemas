@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { EnviarGuias } from "@/components/guias";
-import { sistemaZapflow } from "@/lib/fechados";
 import { indicacoesDoCliente } from "@/lib/indicacoes";
 import { getDb } from "@/lib/db";
 import { lerConfig, todasConfig } from "@/lib/config";
-import { atividadeRapida, avaliarRisco } from "@/lib/risco";
+import { atividadeDoWhatsApp, avaliarRisco } from "@/lib/risco";
 import { rentabilidade } from "@/lib/analise";
-import { contatoNoZapflow, linhaDoTempo, obrigacoesDoCliente, resumoFinanceiro, type Evento } from "@/lib/ficha";
+import { conversasDoCliente, linhaDoTempo, obrigacoesDoCliente, resumoFinanceiro, type Evento } from "@/lib/ficha";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { nomeCompetencia, REGIMES_OBRIG, STATUS_TAREFA, type StatusTarefa } from "@/lib/obrigacoes";
 import { nomeCanal } from "@/lib/origem";
@@ -34,17 +33,16 @@ import { siteConectado } from "@/lib/links-publicos";
 import { docsEmpresa, portalDoCliente, TIPOS_DOC_EMPRESA } from "@/lib/portal-cliente";
 import { docEmpresaAcao, publicarPortalAcao, removerDocEmpresaAcao, tirarPortalAcao, trocarLinkPortalAcao } from "../acoes-portal";
 
-const ENTREGA: Record<string, string> = { enviando: "enviando", sent: "enviada", delivered: "entregue", read: "lida", played: "ouvida", failed: "falhou" };
+const ENTREGA: Record<string, string> = { enviando: "enviando", enviada: "enviada", entregue: "entregue", lida: "lida", falhou: "não enviada" };
 
 export function formatarDoc(d: string | null) {
   return d ? formatarDocumento(d) : "—";
 }
 
-const ICONE: Record<Evento["tipo"], string> = { cadastro: "●", assinatura: "◆", pagamento: "$", cobranca: "✆", obrigacao: "✓", documento: "▤", indicacao: "♥", zapflow: "↗" };
-const PROPOSTA: Record<string, string> = { draft: "rascunho", sent: "enviada", accepted: "aceita", rejected: "recusada" };
+const ICONE: Record<Evento["tipo"], string> = { cadastro: "●", assinatura: "◆", pagamento: "$", cobranca: "✆", obrigacao: "✓", documento: "▤", indicacao: "♥", whatsapp: "↗" };
 
 /**
- * Ficha única do cliente: cadastro, financeiro, cobrança, obrigações, atendimento no ZapFlow e linha do tempo.
+ * Ficha única do cliente: cadastro, financeiro, cobrança, obrigações, conversas do WhatsApp e linha do tempo.
  * Cada parte respeita a permissão de quem vê (atendimento não vê o financeiro).
  */
 export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: string }) {
@@ -62,9 +60,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   const onb = onboardingDoCliente(db, id);
   const fin = verFin ? resumoFinanceiro(db, c.id, d) : null;
   const obr = verObr ? obrigacoesDoCliente(db, c.id) : null;
-  const zap = await contatoNoZapflow(db, { id: c.id, documento: c.documento, telefone: c.telefone });
-  const sisZap = db.prepare(`SELECT slug, app_url, sso FROM sistemas WHERE slug = 'zapflow'`).get() as { slug: string; app_url: string | null; sso: number } | undefined;
-  const abrirZap = sisZap ? linkAbrir(sisZap) : null;
+  const conversas = conversasDoCliente(db, { id: c.id, documento: c.documento, telefone: c.telefone });
   const wa = telefoneWhatsApp(c.telefone);
   const horasPadrao = lerConfig(db, "horas_padrao_regime");
   const faltas = c.ativo ? faltasDoCliente({ ...c, obrigacoes: (db.prepare(`SELECT COUNT(*) n FROM obrigacoes_cliente WHERE cliente_id = ?`).get(c.id) as { n: number }).n } as ClienteCadastro, horasPadrao) : [];
@@ -81,7 +77,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
   const fiscal = lerFiscal(db);
   const notas = verFin && fiscal.cnpj ? notasDoCliente(db, c.id) : [];
   // cards do topo: risco, valor da hora, último reajuste e notas fiscais (só para quem vê o financeiro)
-  const atividade = await atividadeRapida(db);
+  const atividade = atividadeDoWhatsApp(db);
   const topo = verFin ? (() => {
     const cfg = todasConfig(db);
     const risco = avaliarRisco(db, d, atividade).find((x) => x.id === c.id) ?? null;
@@ -111,7 +107,6 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
         </div>
         <div className="acoes">
           {wa && <a className="btn sec" href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>}
-          {abrirZap && pode(u, "cadastros.ver") && <a className="btn sec" href={abrirZap} target="_blank" rel="noopener noreferrer">Abrir ZapFlow ↗</a>}
           {verFin && atrasadaMaisAntiga && <Link className="btn" href={`/cobranca?f=${atrasadaMaisAntiga.id}`}>Cobrar atraso</Link>}
         </div>
       </div>
@@ -201,39 +196,20 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
           )}
 
           <div className="card">
-            <h2>Atendimento no ZapFlow</h2>
-            {!zap.conectado ? <p className="muted" style={{ margin: 0 }}>ZapFlow não conectado (Integrações).</p>
-              : zap.erro ? <p className="muted" style={{ margin: 0 }}>Não foi possível consultar o ZapFlow agora: {zap.erro}</p>
-              : !zap.contato ? <p className="muted" style={{ margin: 0 }}>Nenhum contato no ZapFlow com este CPF/CNPJ ou telefone.</p>
-              : (() => { const z = zap.contato!; return (<>
-                <p style={{ marginTop: 0 }}>
-                  Etapa no funil: <strong>{z.etapa_nome}</strong> · origem: {nomeCanal(z.canal)}{z.campanha ? ` (${z.campanha})` : ""}
-                  {z.criado_em ? ` · contato desde ${dataBR(z.criado_em)}` : ""}
-                </p>
-                <p className="muted">
-                  {plural(z.mensagens, "mensagem")}, {z.recebidas} do cliente{z.ultima_mensagem_em ? ` · última em ${dataBR(z.ultima_mensagem_em)}` : ""}
-                </p>
-                {z.ultima_mensagem && (
-                  <div className="card" style={{ padding: 10, marginBottom: 10 }}>
-                    <div className="muted" style={{ fontSize: 13 }}>Última mensagem ({z.ultima_mensagem.de}) · {dataBR(z.ultima_mensagem.em)}</div>
-                    <div style={{ whiteSpace: "pre-wrap" }}>{z.ultima_mensagem.texto}</div>
-                    {z.ultima_entrega && (
-                      <div className="muted" style={{ fontSize: 13, marginTop: 4, color: z.ultima_entrega.status === "failed" ? "var(--bad)" : undefined }}>
-                        Última enviada pelo WhatsApp oficial: {ENTREGA[z.ultima_entrega.status] ?? z.ultima_entrega.status}
-                        {z.ultima_entrega.erro ? ` (${z.ultima_entrega.erro})` : ""}
-                      </div>
-                    )}
+            <h2>Conversas no WhatsApp</h2>
+            {!conversas.length && <p className="muted" style={{ margin: 0 }}>Nenhuma conversa com o telefone deste cliente.</p>}
+            {conversas.map((z) => (
+              <div key={z.id} style={{ marginBottom: 10 }}>
+                <p className="muted" style={{ margin: "0 0 6px" }}>{z.nome ? `${z.nome} · ` : ""}{plural(z.mensagens, "mensagem")}, {z.recebidas} do cliente{z.origem ? ` · veio de: ${z.origem}${z.campanha ? ` (${z.campanha})` : ""}` : ""} · contato desde {dataBR(z.criado_em)}</p>
+                {z.ultima && (
+                  <div className="card" style={{ padding: 10, marginBottom: 8 }}>
+                    <div className="muted" style={{ fontSize: 13 }}>Última mensagem ({z.ultima.de === "escritorio" ? "escritório" : "cliente"}) · {dataBR(z.ultima.em)}{z.ultima.de === "escritorio" ? ` · ${ENTREGA[z.ultima.situacao] ?? z.ultima.situacao}` : ""}</div>
+                    <div style={{ whiteSpace: "pre-wrap" }}>{z.ultima.texto}</div>
                   </div>
                 )}
-                {z.agenda.length > 0 && <>
-                  <div className="muted" style={{ fontSize: 13, textTransform: "uppercase", letterSpacing: 1 }}>Agenda</div>
-                  <ul style={{ marginTop: 4 }}>{z.agenda.map((m, i) => <li key={i}>{dataBR(m.quando)} {m.quando.slice(11, 16)} · {m.titulo}{m.status !== "scheduled" ? ` (${m.status === "done" ? "realizada" : "cancelada"})` : ""}</li>)}</ul>
-                </>}
-                {z.propostas.length > 0 && <>
-                  <div className="muted" style={{ fontSize: 13, textTransform: "uppercase", letterSpacing: 1 }}>Propostas</div>
-                  <ul style={{ marginTop: 4, marginBottom: 0 }}>{z.propostas.map((p, i) => <li key={i}>{p.titulo} · {brl(p.valor_centavos)} · {PROPOSTA[p.status] ?? p.status}{p.em ? ` · ${dataBR(p.em)}` : ""}</li>)}</ul>
-                </>}
-              </>); })()}
+                <Link className="btn sec mini" href={`/whatsapp?f=todas&c=${z.id}`}>Abrir conversa</Link>
+              </div>
+            ))}
           </div>
 
           <div className="card">
@@ -394,7 +370,7 @@ export async function Ficha({ id, u, msg }: { id: number; u: Usuario; msg?: stri
                       <MenuNota nota={{ id: n.id, chave: n.chave_acesso, numero: n.numero_nfse, status: n.status }}
                         mensagem={mensagemEnvio(fiscal.modelo_envio, { cliente_nome: c.nome, numero_nfse: n.numero_nfse, numero_dps: n.numero_dps, competencia: n.competencia, valor_centavos: n.valor_centavos, chave_acesso: n.chave_acesso })}
                         whatsapp={wa} email={c.email} prazo={TEXTO_PRAZO_CANCELAMENTO}
-                        zap={sistemaZapflow(db) ? { origem: "nota", nome: c.nome, clienteId: c.id, documento: c.documento } : null} />
+                        envio={{ origem: "nota", nome: c.nome, clienteId: c.id }} />
                     )}</td>
                   </tr>
                 ))}

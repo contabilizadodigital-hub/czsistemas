@@ -45,7 +45,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
   const chaveNova = (await cookies()).get("central_chave_api")?.value ?? null;
   const temChave = Boolean(chaveApiPortal(db));
   const chaveDoEnv = !lerConfig(db, "api_key_portal") && Boolean(process.env.CENTRAL_API_KEY);
-  const sistemas = db.prepare(`SELECT slug, nome, area, api_url, ultima_sync, sso, app_url FROM sistemas ORDER BY area, id`).all() as
+  const sistemas = db.prepare(`SELECT slug, nome, area, api_url, ultima_sync, sso, app_url FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as
     { slug: string; nome: string; area: string; api_url: string | null; ultima_sync: string | null; sso: number; app_url: string | null }[];
   const ultErro = db.prepare(`SELECT s.nome, e.mensagem, e.criado_em FROM eventos_integracao e LEFT JOIN sistemas s ON s.id = e.sistema_id
                               WHERE e.status = 'erro' AND e.criado_em >= datetime('now','-1 day') ORDER BY e.id DESC LIMIT 3`).all() as Record<string, string>[];
@@ -168,7 +168,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         <AtualizarCentral />
       </Secao>
       <SecaoBackup db={db} />
-      <Secao id="sincronizacao" titulo="Sincronização" desc="De quanto em quanto tempo a Central busca os dados do site, do Minhas Finanças e do ZapFlow. 0 desliga.">
+      <Secao id="sincronizacao" titulo="Sincronização" desc="De quanto em quanto tempo a Central busca os dados do site e do Minhas Finanças. 0 desliga.">
         <div className="linha campos">
           <label>Intervalo (minutos)<input form="cfg" type="number" name="intervalo" min={0} max={1440} defaultValue={c.sync_intervalo_min} style={{ width: 110 }} /></label>
         </div>
@@ -176,7 +176,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           <thead><tr><th>Sistema</th><th>Conexão</th><th>Última sincronização</th></tr></thead>
           <tbody>{sistemas.map((s) => (
             <tr key={s.slug}>
-              <td>{s.nome}{s.area === "zapflow" && <span className="muted"> (ZapFlow)</span>}</td>
+              <td>{s.nome}</td>
               <td>{s.api_url ? <Tag s="ok" /> : <span className="muted">não configurada</span>}</td>
               <td>{quando(s.ultima_sync)}</td>
             </tr>

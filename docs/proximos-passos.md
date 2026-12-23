@@ -4,7 +4,7 @@ Regra que vale para tudo abaixo: **a Central sugere e prepara; você confere e c
 Nada é enviado, baixado, emitido ou cancelado sozinho. Toda automação nova precisa de confirmação explícita
 e, se um dia for ligada, é por uma opção em Configurações que **só você** liga (desligada por padrão).
 
-Antes de escrever qualquer código destes itens: ler a documentação oficial do banco/gateway e do ZapFlow.
+Antes de escrever qualquer código destes itens: ler a documentação oficial do banco/gateway.
 Nenhum endpoint, campo ou código será inventado; o que não estiver claro vira pergunta.
 
 ---
@@ -58,39 +58,10 @@ Nenhum endpoint, campo ou código será inventado; o que não estiver claro vira
 
 ---
 
-## 2. Envio de mensagens pelo ZapFlow (em vez de abrir o WhatsApp) — ✅ feito (texto e PDF)
+## 2. Envio de mensagens pela Central — ✅ feito (texto, PDF e lote)
 
-> Implementado: botão **Enviar pelo ZapFlow** em Cobrança, Documentos, Risco, Reajustes, Indicações e no menu da nota fiscal,
-> com janela de confirmação, uma mensagem por clique e chave contra envio duplicado. Rota `POST /central/enviar` no ZapFlow
-> (ver `docs/INTEGRACAO.md`). Na Cobrança, o envio registra o contato na fatura. Anexos em PDF (boleto com Pix do Inter e DANFSe) pela rota
-> `POST /central/enviar-arquivo`, marcados na própria janela de confirmação; por enquanto só com o WhatsApp conectado por QR Code.
-
-**Hoje:** Cobrança, Documentos, Risco, Reajustes e Notas montam a mensagem e o botão abre o
-WhatsApp (wa.me) com o texto pronto. A Central já lê do ZapFlow (fechados, origem, conversas para o Risco).
-
-**Objetivo:** um botão **"Enviar pelo ZapFlow"** ao lado do "Abrir no WhatsApp", que manda **aquela**
-mensagem, para **aquele** contato, só quando você clica — e registra o contato na Central.
-
-### Plano em etapas
-1. **Confirmar na documentação/código do ZapFlow** se existe rota para enviar mensagem a um contato
-   (e qual: caminho, campos, autenticação, limites). Se não existir, ela é criada no ZapFlow primeiro,
-   com o mesmo token que a Central já usa (`api_token`), e documentada em `docs/INTEGRACAO.md`.
-2. **Uma mensagem por clique**: sem envio em lote. Se um dia houver "enviar para os selecionados",
-   será com lista de conferência e confirmação explícita mostrando quantas mensagens sairão.
-3. **Janela de confirmação** (mesmo padrão do `BotaoConfirmar`): mostra o número, o nome e o texto final
-   antes de enviar. Botões: Voltar / Enviar.
-4. **Registro**: cada envio grava em `cobranca_contatos` (ou na tabela da tela de origem) com
-   "enviado pelo ZapFlow", data e quem enviou; erro do ZapFlow aparece na tela e no Registro de eventos.
-5. **Sem ZapFlow conectado**: o botão não aparece; continua só o "Abrir no WhatsApp".
-6. **Anexos** (PDF da nota/DANFSe, boleto): só depois que o envio de texto estiver estável, e
-   apenas se a rota do ZapFlow aceitar arquivo (confirmar na documentação).
-7. **Testes**: ZapFlow fora do ar, token inválido, telefone sem WhatsApp, clique duplo (não enviar duas vezes).
-
-### Fica de fora (de propósito)
-- Lembretes ou cobranças disparados por agenda.
-- Respostas automáticas.
-
----
+> **Enviar pelo WhatsApp** em Cobrança, Documentos, Guias, Notas, Risco, Reajustes, Indicações, Satisfação e Propostas, pela conexão da própria
+> Central, com janela de confirmação e situação na conversa. Lembretes ou cobranças disparados por agenda ficam de fora, de propósito.
 
 ## 3. Pendências que já existem (NFS-e)
 

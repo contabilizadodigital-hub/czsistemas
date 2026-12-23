@@ -3,7 +3,6 @@ import { BotaoConfirmar, BotaoJanela, MenuMais } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
-import { sistemaZapflow } from "@/lib/fechados";
 import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje } from "@/lib/util";
 import { listaOrcamentos, mensagemOrcamento, tabelaDePrecos, type Orcamento } from "@/lib/vendas";
@@ -14,7 +13,7 @@ import {
 } from "../../acoes-vendas";
 
 type SP = Promise<{ ver?: string; o?: string; msg?: string }>;
-const ORIGEM: Record<Orcamento["origem"], string> = { central: "Central", zapflow: "ZapFlow", portal: "Portal" };
+const ORIGEM: Record<Orcamento["origem"], string> = { central: "Central", zapflow: "WhatsApp", portal: "Portal" };
 const SITUACAO: Record<Orcamento["status"], [string, string]> = { aberto: ["warn", "Aguardando"], aprovado: ["ok", "Aprovado"], recusado: ["", "Recusado"] };
 const reais = (c: number) => (c / 100).toFixed(2).replace(".", ",");
 
@@ -29,7 +28,6 @@ export default async function Avulsos({ searchParams }: { searchParams: SP }) {
   const precos = tabelaDePrecos(db);
   const clientes = db.prepare(`SELECT id, nome FROM clientes WHERE ativo = 1 ORDER BY nome`).all() as { id: number; nome: string }[];
   const sel = sp.o ? listaOrcamentos(db).find((o) => String(o.id) === sp.o) : undefined;
-  const zap = Boolean(sistemaZapflow(db));
   const venc = new Date(Date.parse(`${hoje()}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
 
   return (
@@ -40,7 +38,7 @@ export default async function Avulsos({ searchParams }: { searchParams: SP }) {
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="barra"><h2 style={{ margin: 0 }}>Orçamento · {sel.cliente}</h2><Link className="btn sec mini" href="/oportunidades/avulsos">Fechar</Link></div>
           <p className="muted" style={{ marginTop: 4 }}>{sel.descricao} · {brl(sel.valor_centavos)}</p>
-          <PedidoTexto key={sel.id} inicial={mensagemOrcamento(sel)} telefone={telefoneWhatsApp(sel.telefone)} zap={zap ? { origem: "orcamentos", nome: sel.cliente, clienteId: sel.cliente_id } : null} />
+          <PedidoTexto key={sel.id} inicial={mensagemOrcamento(sel)} telefone={telefoneWhatsApp(sel.telefone)} envio={{ origem: "orcamentos", nome: sel.cliente, clienteId: sel.cliente_id }} />
         </div>
       )}
 
@@ -59,7 +57,7 @@ export default async function Avulsos({ searchParams }: { searchParams: SP }) {
             </select></label>
             <label>Descrição<input name="descricao" maxLength={120} placeholder="se for outro serviço" /></label>
             <label>Valor (R$)<input name="valor" inputMode="decimal" placeholder="da tabela" style={{ width: 110 }} /></label>
-            <label>Pedido veio por<select name="origem" defaultValue="central"><option value="central">Central</option><option value="zapflow">ZapFlow</option><option value="portal">Portal</option></select></label></div>
+            <label>Pedido veio por<select name="origem" defaultValue="central"><option value="central">Central</option><option value="zapflow">WhatsApp</option><option value="portal">Portal</option></select></label></div>
             <div className="acoes janela-pe"><button type="submit">Criar orçamento</button></div></form></BotaoJanela>}
         </div>
         {lista.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhum orçamento {todos ? "" : "aguardando"}.</p> : (

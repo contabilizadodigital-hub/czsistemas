@@ -683,6 +683,27 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
     ],
     desce: [`DROP TABLE IF EXISTS wa_mensagens`, `DROP TABLE IF EXISTS wa_contatos`, `DROP TABLE IF EXISTS wa_sessao`, `DROP TABLE IF EXISTS wa_conexao`],
   },
+  (() => {
+    const c = colunas("wa_contatos", [["valor_centavos", "INTEGER NOT NULL DEFAULT 0"], ["email", "TEXT"], ["documento", "TEXT"], ["cidade", "TEXT"], ["anotacoes", "TEXT"],
+      ["origem_canal", "TEXT"], ["origem_fonte", "TEXT"], ["origem_meio", "TEXT"], ["origem_campanha", "TEXT"], ["fechado_em", "TEXT"], ["zapflow_id", "TEXT"]]);
+    const m = colunas("wa_mensagens", [["historico", "INTEGER NOT NULL DEFAULT 0"]]);
+    // o texto que a pessoa escreveu num pedido e não saiu (WhatsApp desconectado) não se perde
+    const p = colunas("pedidos_whatsapp", [["resposta", "TEXT"]]);
+    return {
+      id: "028-whatsapp-unico",
+      descricao: "WhatsApp da Central no lugar do ZapFlow: dados do contato no funil, números ocultos (@lid) e a importação única do que estava lá",
+      sobe: [...c.sobe, ...m.sobe, ...p.sobe,
+        `CREATE UNIQUE INDEX IF NOT EXISTS uq_wa_contatos_zapflow ON wa_contatos(zapflow_id)`,
+        // o WhatsApp esconde o número de contas novas: guarda qual telefone é de qual "@lid"
+        `CREATE TABLE IF NOT EXISTS wa_lids (lid TEXT PRIMARY KEY, telefone TEXT NOT NULL)`,
+        `CREATE TABLE IF NOT EXISTS wa_importacao (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          feita_em TEXT NOT NULL,
+          resumo TEXT NOT NULL,
+          vista INTEGER NOT NULL DEFAULT 0)`],
+      desce: [`DROP TABLE IF EXISTS wa_importacao`, `DROP TABLE IF EXISTS wa_lids`, `DROP INDEX IF EXISTS uq_wa_contatos_zapflow`, ...p.desce, ...m.desce, ...c.desce],
+    };
+  })(),
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

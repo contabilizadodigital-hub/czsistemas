@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { sistemaZapflow } from "@/lib/fechados";
 import { BotaoConfirmar, BotaoJanela, MenuMais } from "@/components/acoes";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
-import { atividadeRapida } from "@/lib/risco";
+import { atividadeDoWhatsApp } from "@/lib/risco";
 import { getDb } from "@/lib/db";
 import { naAreaOuGeral } from "@/lib/financeiro";
 import {
@@ -33,7 +32,7 @@ export default async function Indicacoes({ searchParams }: { searchParams: SP })
   const d = hoje();
   const ind = listarIndicacoes(db);
   const ranking = rankingIndicadores(db);
-  const pedir = aba === "pedir" || sp.p ? candidatosAPedir(db, d, await atividadeRapida(db)) : [];
+  const pedir = aba === "pedir" || sp.p ? candidatosAPedir(db, d, atividadeDoWhatsApp(db)) : [];
   const umAno = `${Number(d.slice(0, 4)) - 1}${d.slice(4)}`;
   const doAno = ind.filter((i) => i.data >= umAno);
   const viraram = doAno.filter((i) => i.situacao === "virou_cliente");
@@ -183,7 +182,7 @@ function Agradecer({ x, editar, voltar }: { x: Indicador; editar: boolean; volta
         </div>
         <Link className="btn sec" href={voltar}>Fechar</Link>
       </div>
-      <PedidoTexto inicial={mensagemAgradecimento(x)} telefone={telefoneWhatsApp(x.telefone)} zap={sistemaZapflow(getDb()) ? { origem: "indicacoes", nome: x.nome } : null} />
+      <PedidoTexto inicial={mensagemAgradecimento(x)} telefone={telefoneWhatsApp(x.telefone)} envio={{ origem: "indicacoes", nome: x.nome }} />
       {editar && (
         <form action={agradecerIndicador} className="linha" style={{ marginTop: 12 }}>
           <input type="hidden" name="chave" value={x.chave} /><input type="hidden" name="voltar" value={voltar} />
@@ -209,7 +208,7 @@ function Pedir({ c, editar, voltar }: { c: Candidato; editar: boolean; voltar: s
         </div>
         <Link className="btn sec" href={voltar}>Fechar</Link>
       </div>
-      <PedidoTexto inicial={mensagemPedido(c)} telefone={telefoneWhatsApp(c.telefone)} zap={sistemaZapflow(getDb()) ? { origem: "indicacoes", nome: c.nome, clienteId: c.id } : null} />
+      <PedidoTexto inicial={mensagemPedido(c)} telefone={telefoneWhatsApp(c.telefone)} envio={{ origem: "indicacoes", nome: c.nome, clienteId: c.id }} />
       {editar && (
         <form action={pedirIndicacao} style={{ marginTop: 12 }}>
           <input type="hidden" name="cliente_id" value={c.id} /><input type="hidden" name="voltar" value={voltar} />

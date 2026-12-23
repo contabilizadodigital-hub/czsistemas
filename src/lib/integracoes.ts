@@ -215,9 +215,9 @@ export function aplicarEvento(db: DB, sistemaId: number, evento: string, dados: 
       return;
     }
     case "arquivo.recebido": {
-      // arquivo que o cliente mandou pelo Portal (ou pelo WhatsApp, empurrado pelo ZapFlow): vai para Documentos › Arquivos recebidos
+      // arquivo que o cliente mandou pelo Portal: vai para Documentos › Arquivos recebidos
       const slug = (db.prepare(`SELECT slug FROM sistemas WHERE id = ?`).get(sistemaId) as { slug: string } | undefined)?.slug;
-      if (slug !== "portal" && slug !== "zapflow") throw new Error("arquivo.recebido só é aceito do Portal ou do ZapFlow");
+      if (slug !== "portal") throw new Error("arquivo.recebido só é aceito do Portal");
       exigir(dados, "nome", "base64");
       const r = receberArquivo(db, { origem: slug, externo_id: str(dados.id), nome: String(dados.nome), mime: String(dados.mime ?? ""),
         conteudo: Buffer.from(String(dados.base64), "base64"), telefone: str(dados.telefone), documento: str(dados.documento),

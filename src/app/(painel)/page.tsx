@@ -2,7 +2,7 @@ import { lerAnalise } from "@/lib/analise-crescimento";
 import { Funil, ListaAlertas, notaTela, Saldo } from "@/components/crescimento-analise";
 import Link from "next/link";
 import { listaReajustes } from "@/lib/reajuste";
-import { atividadeRapida, avaliarRisco } from "@/lib/risco";
+import { atividadeDoWhatsApp, avaliarRisco } from "@/lib/risco";
 import { getDb } from "@/lib/db";
 import { historico, resumoDoMes, type Sistema } from "@/lib/financeiro";
 import { resumoProjecao } from "@/lib/projecao";
@@ -10,7 +10,6 @@ import { itensMeuDia, resumoMeuDia } from "@/lib/meu-dia";
 import { headers } from "next/headers";
 import { PedidoTexto } from "@/components/documentos";
 import { telefoneWhatsApp } from "@/lib/cobranca";
-import { sistemaZapflow } from "@/lib/fechados";
 import { onboardingsAbertos, oportunidades, TIPOS_OPORTUNIDADE } from "@/lib/vendas";
 import { diasAte } from "@/lib/vencimentos";
 import { lerConfig, todasConfig } from "@/lib/config";
@@ -92,7 +91,7 @@ function BlocoAtencao({ titulo, sub, vazio, itens }: { titulo: string; sub: stri
 
 /** Início de quem não vê o financeiro (ex.: atendimento): atalhos para os sistemas liberados. */
 function Inicio({ u, msg }: { u: Usuario; msg?: string }) {
-  const sistemas = (getDb().prepare(`SELECT slug, nome, descricao, cor, app_url, sso FROM sistemas ORDER BY id`).all() as
+  const sistemas = (getDb().prepare(`SELECT slug, nome, descricao, cor, app_url, sso FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as
     { slug: string; nome: string; descricao: string | null; cor: string; app_url: string | null; sso: number }[])
     .filter((s) => s.app_url && podeAbrir(u, s.slug));
   return (
@@ -124,7 +123,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const hist = historico(db, comp, 6);
   const sistemas = r.sistemas as (Sistema & { mrr: number; assinaturas: number })[];
   const proj = resumoProjecao(db, "base");
-  const [analiseCresc, atividade] = await Promise.all([lerAnalise(db, hoje(), "30d", { esperaMs: 2500 }), atividadeRapida(db)]);
+  const analiseCresc = await lerAnalise(db, hoje()), atividade = atividadeDoWhatsApp(db);
   const d = hoje();
   const hh = await headers();
   const base = `${hh.get("x-forwarded-proto") ?? "http"}://${hh.get("x-forwarded-host") ?? hh.get("host")}`;
@@ -309,7 +308,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             <summary>Mandar o resumo do Meu dia para o meu WhatsApp</summary>
             {tel ? (
               <PedidoTexto inicial={resumoMeuDia(atencao.filter((x) => x.tipo === "operacional"), dataBR(d), `${base}/`)} telefone={tel}
-                zap={sistemaZapflow(db) ? { origem: "resumo", nome: "você" } : null} />
+                envio={{ origem: "resumo", nome: "você" }} />
             ) : <p className="muted" style={{ marginBottom: 0 }}>Cadastre seu número em <Link href="/configuracoes#escritorio">Configurações › Escritório</Link>.</p>}
           </details>
         );

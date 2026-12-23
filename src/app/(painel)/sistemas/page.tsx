@@ -29,7 +29,7 @@ export default async function Sistemas({ searchParams }: { searchParams: Promise
       <h1>Sistemas</h1>
       <p className="sub">Cada sistema do escritório com status, receita, custo e margem no mês atual. Defina o endereço de cada um para abrir direto pelo menu.</p>
       <Aviso msg={msg} />
-      {!ssoAtivo() && <div className="aviso">Login unificado desligado: defina <code>SSO_SECRET</code> no <code>.env</code> da Central e o mesmo valor no ZapFlow.</div>}
+      {!ssoAtivo() && <div className="aviso">Login unificado desligado: defina <code>SSO_SECRET</code> na configuração da Central e o mesmo valor no outro sistema.</div>}
       {sistemas.map((s) => {
         const receita = fat.get(s.id) ?? 0, custo = custos.get(s.id) ?? 0;
         return (

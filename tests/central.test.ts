@@ -9,6 +9,8 @@ import type { Sistema } from "../src/lib/financeiro.ts";
 import { cobraNoMes, paraCentavos, vencimentoNoMes } from "../src/lib/util.ts";
 
 const novo = () => abrirBanco(":memory:");
+/** Banco de quem já usava a Central com o ZapFlow (até a 0.4.0): a linha dele continua lá, em outra área. */
+const deAntes = () => { const db = novo(); db.exec(`INSERT INTO sistemas (id, slug, nome, area) VALUES (4, 'zapflow', 'ZapFlow', 'zapflow')`); return db; };
 const portal = (db: ReturnType<typeof novo>) => db.prepare("SELECT * FROM sistemas WHERE slug='portal'").get() as unknown as Sistema;
 
 test("util: valores e datas", () => {
@@ -21,10 +23,10 @@ test("util: valores e datas", () => {
   assert.ok(!cobraNoMes(anual, "2027-04"));
 });
 
-test("cria os 4 sistemas padrão", () => {
+test("cria os sistemas padrão", () => {
   const db = novo();
   const s = db.prepare("SELECT slug, status FROM sistemas ORDER BY id").all();
-  assert.deepEqual(s.map((x: any) => x.slug), ["portal", "contabil", "minhas-financas", "zapflow"]);
+  assert.deepEqual(s.map((x: any) => x.slug), ["portal", "contabil", "minhas-financas"]);
   assert.equal((s[1] as any).status, "homologacao");
 });
 
@@ -116,7 +118,7 @@ test("sincronização PULL com API fake", async () => {
 });
 
 test("despesas vindas de um sistema: sync e webhook", async () => {
-  const db = novo();
+  const db = deAntes();
   db.prepare("UPDATE sistemas SET api_url='http://z/api', webhook_secret='k' WHERE slug='zapflow'").run();
   const z = db.prepare("SELECT * FROM sistemas WHERE slug='zapflow'").get() as unknown as Sistema;
   const dados: Record<string, unknown[]> = {
@@ -147,7 +149,7 @@ test("migra banco antigo sem colunas novas", () => {
 });
 
 test("duas cobranças da mesma assinatura no mesmo mês não quebram a importação", () => {
-  const db = novo();
+  const db = deAntes();
   db.prepare("UPDATE sistemas SET webhook_secret='x' WHERE slug='zapflow'").run();
   const z = db.prepare("SELECT * FROM sistemas WHERE slug='zapflow'").get() as unknown as Sistema;
   const b = JSON.stringify({ eventos: [
@@ -252,7 +254,7 @@ test("sincroniza site PHP com {recurso} na URL e despesas opcionais", async () =
 
 test("escritório e ZapFlow não se misturam", async () => {
   const F = await import("../src/lib/financeiro.ts");
-  const db = novo();
+  const db = deAntes();
   const id = (slug: string) => (db.prepare("SELECT id FROM sistemas WHERE slug = ?").get(slug) as any).id;
   const c1 = db.prepare("INSERT INTO clientes (nome, sistema_origem_id) VALUES ('Padaria', ?)").run(id("portal")).lastInsertRowid;
   const c2 = db.prepare("INSERT INTO clientes (nome, sistema_origem_id) VALUES ('Lead WhatsApp', ?)").run(id("zapflow")).lastInsertRowid;
@@ -356,7 +358,7 @@ test("cobrança: telefone e link do WhatsApp", () => {
 });
 
 test("cobrança: lista o que cobrar, monta a mensagem e registra o contato só quando pedido", () => {
-  const db = novo();
+  const db = deAntes();
   const c = db.prepare("INSERT INTO clientes (nome, documento, telefone) VALUES ('Maria Souza', '12345678909', '11987654321')").run().lastInsertRowid;
   const ins = db.prepare("INSERT INTO faturas (cliente_id, sistema_id, descricao, competencia, valor_centavos, vencimento, status) VALUES (?, ?, ?, '2026-12', ?, ?, ?)");
   ins.run(c, 1, "Honorários dez", 30000, "2026-12-01", "pendente");   // atrasada
@@ -444,81 +446,66 @@ test("obrigações: catálogo, sugestão por regime e geração manual sem dupli
   assert.equal(tarefasDoMes(db, "2027-03", "2027-03-21").find((x) => x.id === pgdas.id)!.status, "concluida");
 });
 
+import { chaveTelefone } from "../src/lib/whatsapp/contatos.ts";
 import { buscarFechados, cadastrarFechado, ignorarFechado } from "../src/lib/fechados.ts";
 
-test("fechados no ZapFlow: lista, cadastra cliente + assinatura só no clique e não repete", async () => {
+test("fechados: só quem está em Fechado e ainda não é cliente; cadastra só no clique e não repete", () => {
   const db = novo();
-  // sem conexão configurada: avisa
-  await assert.rejects(() => buscarFechados(db), /não conectado/);
-  db.prepare("UPDATE sistemas SET api_url = 'http://zap/api', api_token = 't' WHERE slug = 'zapflow'").run();
-  const existente = Number(db.prepare("INSERT INTO clientes (nome, documento) VALUES ('Padaria Antiga', '12345678000195')").run().lastInsertRowid);
-  const pedidos: string[] = [];
-  const fake = async (url: string) => {
-    pedidos.push(url);
-    return new Response(JSON.stringify({ data: [
-      { id: "c1", nome: "Oficina Nova", telefone: "11999990000", documento: "98.765.432/0001-98", valor_centavos: 45000, proposta: "Plano Simples" },
-      { id: "c2", nome: "Padaria", documento: "12345678000195", valor_centavos: 30000 },
-      { id: "c3", nome: "Desistiu" },
-    ] }), { status: 200 });
-  };
-  const r = await buscarFechados(db, fake);
-  assert.equal(pedidos[0], "http://zap/api/central/fechados");
-  assert.deepEqual(r.leads.map((l) => l.id), ["c1", "c2", "c3"]);
-  assert.equal(r.leads[0].documento, "98765432000198");
-  assert.equal(r.leads[1].existente?.id, existente);
+  const existente = Number(db.prepare("INSERT INTO clientes (nome, documento, telefone) VALUES ('Padaria Antiga', '12345678000195', '(11) 97777-0000')").run().lastInsertRowid);
+  const ct = (nome: string, tel: string, etapa: string, doc: string | null = null, valor = 0) => Number(db.prepare(`INSERT INTO wa_contatos (chave, telefone, nome, tipo, etapa, documento, valor_centavos, criado_em, fechado_em)
+    VALUES (?, ?, ?, 'novo', ?, ?, ?, '2026-12-01T10:00:00.000Z', '2026-12-10T10:00:00.000Z')`).run(chaveTelefone(tel), tel, nome, etapa, doc, valor).lastInsertRowid);
+  const oficina = ct("Oficina Nova", "5511999990000", "fechado", "98765432000198", 45000);
+  ct("Padaria (mesmo CNPJ)", "5511988880000", "fechado", "12345678000195", 30000);
+  ct("Padaria (mesmo telefone)", "551177770000", "fechado");                         // sem o 9: é o mesmo telefone
+  const desistiu = ct("Desistiu", "5511966660000", "fechado"), outro = ct("Outro", "5511944440000", "fechado");
+  ct("Ainda conversando", "5511955550000", "conversa");
+  const r = buscarFechados(db);
+  assert.deepEqual(r.leads.map((l) => l.nome).sort(), ["Desistiu", "Oficina Nova", "Outro"]);
+  assert.deepEqual([r.leads.find((l) => l.contato === oficina)!.documento, r.ocultos], ["98765432000198", 0]);
   // nada foi cadastrado só por listar
   assert.equal((db.prepare("SELECT COUNT(*) n FROM assinaturas").get() as any).n, 0);
 
   const base = { email: null, telefone: null, sistemaId: 2, plano: "Honorários", ciclo: "mensal" as const, diaVencimento: 10, inicio: "2026-12-01", usuario: "Ana" };
-  const a = cadastrarFechado(db, { ...base, contatoId: "c1", nome: "Oficina Nova", documento: "98765432000198", regime: "sn", valorCentavos: 45000, marcarObrigacoes: true });
+  const a = cadastrarFechado(db, { ...base, contatoId: `wa:${oficina}`, nome: "Oficina Nova", documento: "98765432000198", regime: "sn", valorCentavos: 45000, marcarObrigacoes: true });
   assert.ok(a.novoCliente);
-  const b = cadastrarFechado(db, { ...base, contatoId: "c2", nome: "Padaria", documento: "12.345.678/0001-95", regime: null, valorCentavos: 30000, marcarObrigacoes: false });
-  assert.equal(b.clienteId, existente);
-  assert.ok(!b.novoCliente);
-  assert.throws(() => cadastrarFechado(db, { ...base, contatoId: "c1", nome: "x", documento: null, regime: null, valorCentavos: 100, marcarObrigacoes: false }), /já foi/);
-  assert.throws(() => cadastrarFechado(db, { ...base, contatoId: "c9", nome: "x", documento: null, regime: null, valorCentavos: 100, sistemaId: 4, marcarObrigacoes: false }), /sistema do escritório/);
-  ignorarFechado(db, "c3", "Ana");
+  const conversa = db.prepare("SELECT tipo, cliente_id FROM wa_contatos WHERE id = ?").get(oficina) as any;
+  assert.deepEqual([conversa.tipo, conversa.cliente_id], ["cliente", a.clienteId]);
+  // digitou na hora o CNPJ de quem já é cliente: usa o cadastro que existe
+  const b = cadastrarFechado(db, { ...base, contatoId: `wa:${outro}`, nome: "Padaria", documento: "12.345.678/0001-95", regime: null, valorCentavos: 30000, marcarObrigacoes: false });
+  assert.deepEqual([b.clienteId, b.novoCliente], [existente, false]);
+  assert.throws(() => cadastrarFechado(db, { ...base, contatoId: `wa:${oficina}`, nome: "x", documento: null, regime: null, valorCentavos: 100, marcarObrigacoes: false }), /já foi/);
+  assert.throws(() => cadastrarFechado(db, { ...base, contatoId: "wa:999", nome: "x", documento: null, regime: null, valorCentavos: 100, sistemaId: 4, marcarObrigacoes: false }), /sistema do escritório/);
+  ignorarFechado(db, `wa:${desistiu}`, "Ana");
 
   const ass = db.prepare("SELECT cliente_id, valor_centavos, sistema_id FROM assinaturas ORDER BY id").all() as any[];
   assert.deepEqual(ass.map((x) => [x.cliente_id, x.valor_centavos, x.sistema_id]), [[a.clienteId, 45000, 2], [existente, 30000, 2]]);
   assert.ok((db.prepare("SELECT COUNT(*) n FROM obrigacoes_cliente WHERE cliente_id = ?").get(a.clienteId) as any).n > 0);
   // a assinatura entra no faturamento do mês
   assert.equal(gerarFaturasDoMes(db, "2026-12"), 2);
-  const depois = await buscarFechados(db, fake);
-  assert.equal(depois.leads.length, 0);
-  assert.equal(depois.ocultos, 3);
+  assert.deepEqual(buscarFechados(db), { leads: [], ocultos: 1 });
 });
 
 import { buscarOrigens, leituras, montarRelatorio } from "../src/lib/origem.ts";
 
-test("origem dos clientes: agrupa por canal, soma receita das assinaturas e gasto", async () => {
+test("origem dos clientes: agrupa por canal e soma a receita das assinaturas", () => {
   const db = novo();
-  db.prepare("UPDATE sistemas SET api_url = 'http://zap/api', api_token = 't' WHERE slug = 'zapflow'").run();
-  const lead = (id: string, canal: string, etapa: string, extra: Record<string, unknown> = {}) =>
-    ({ id, canal, fonte: null, meio: null, campanha: null, etapa, criado_em: "2026-10-01", fechado_em: null, valor_centavos: 0, ...extra });
-  const dados = {
-    leads: [
-      lead("g1", "google_ads", "fechado", { campanha: "contador-sp", fechado_em: "2026-10-11" }),
-      lead("g2", "google_ads", "proposta", { campanha: "contador-sp" }),
-      lead("g3", "google_ads", "perdido"),
-      lead("i1", "referral", "fechado", { valor_centavos: 50000, fechado_em: "2026-10-05" }),
-      lead("m1", "meta_ads", "novo"),
-      lead("d1", "direct", "novo"),
-    ],
-    gastos: [{ canal: "google_ads", gasto_centavos: 120000 }, { canal: "meta_ads", gasto_centavos: 30000 }],
-  };
-  let url = "";
-  const r0 = await buscarOrigens(db, "2026-06-04", async (u: string) => { url = u; return new Response(JSON.stringify({ data: dados })); });
-  assert.equal(url, "http://zap/api/central/origens?de=2026-06-04");
-
-  // g1 virou cliente aqui com assinatura anual de 6.000 (500/mês)
+  let n = 0;
+  const lead = (canal: string, etapa: string, x: { campanha?: string; fechado?: string; valor?: number; cliente?: number } = {}) =>
+    db.prepare(`INSERT INTO wa_contatos (chave, telefone, tipo, etapa, origem_canal, origem_campanha, criado_em, fechado_em, valor_centavos, cliente_id) VALUES (?, ?, ?, ?, ?, ?, '2026-10-01T09:00:00.000Z', ?, ?, ?)`)
+      .run(`k${++n}`, `55119000000${n}`, x.cliente ? "cliente" : "novo", etapa, canal, x.campanha ?? null, x.fechado ?? null, x.valor ?? 0, x.cliente ?? null);
+  // virou cliente aqui com assinatura anual de 6.000 (500/mês)
   const c = Number(db.prepare("INSERT INTO clientes (nome) VALUES ('Cliente Google')").run().lastInsertRowid);
   db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio) VALUES (?, 2, 'P', 600000, 'anual', '2026-10-15')").run(c);
-  db.prepare("INSERT INTO leads_zapflow (contato_id, situacao, cliente_id) VALUES ('g1', 'cadastrado', ?)").run(c);
+  lead("google_ads", "fechado", { campanha: "contador-sp", fechado: "2026-10-11T09:00:00.000Z", cliente: c });
+  lead("google_ads", "proposta", { campanha: "contador-sp" });
+  lead("google_ads", "perdido");
+  lead("referral", "fechado", { valor: 50000, fechado: "2026-10-05T09:00:00.000Z" });
+  lead("meta_ads", "novo"); lead("direct", "novo");
+  assert.equal(buscarOrigens(db, "2026-11-01").length, 0);
 
-  const r = montarRelatorio(db, r0);
+  const r = montarRelatorio(db, buscarOrigens(db, "2026-06-04"));
   const g = r.canais.find((x) => x.canal === "google_ads")!;
-  assert.deepEqual([g.leads, g.avancaram, g.fechados, g.perdidos, g.cadastrados, g.receitaMensal, g.gasto, g.diasAteFechar], [3, 2, 1, 1, 1, 50000, 120000, 10]);
+  assert.deepEqual([g.leads, g.avancaram, g.fechados, g.perdidos, g.cadastrados, g.receitaMensal, g.diasAteFechar], [3, 2, 1, 1, 1, 50000, 10]);
   const i = r.canais.find((x) => x.canal === "referral")!;
   assert.deepEqual([i.fechados, i.receitaMensal, i.receitaEstimada], [1, 0, 50000]);
   assert.equal(r.canais[0].canal, "google_ads");
@@ -526,13 +513,12 @@ test("origem dos clientes: agrupa por canal, soma receita das assinaturas e gast
   assert.equal(r.campanhas[0].campanha, "contador-sp");
   const l = leituras(r).join(" | ");
   assert.match(l, /Google Ads é o canal que mais trouxe receita/);
-  assert.match(l, /Meta Ads.*nenhum cliente fechado/);
   assert.match(l, /1 lead fechado ainda sem assinatura/);
 });
 
-import { contatoNoZapflow, linhaDoTempo, obrigacoesDoCliente, resumoFinanceiro } from "../src/lib/ficha.ts";
+import { conversasDoCliente, linhaDoTempo, obrigacoesDoCliente, resumoFinanceiro } from "../src/lib/ficha.ts";
 
-test("ficha do cliente: financeiro, obrigações, linha do tempo e contato no ZapFlow", async () => {
+test("ficha do cliente: financeiro, obrigações, linha do tempo e conversas do WhatsApp", () => {
   const db = novo();
   const c = Number(db.prepare("INSERT INTO clientes (nome, documento, telefone, criado_em) VALUES ('Padaria', '12345678000195', '(11) 98765-4321', '2026-01-02 10:00:00')").run().lastInsertRowid);
   db.prepare("INSERT INTO assinaturas (cliente_id, sistema_id, plano, valor_centavos, ciclo, inicio) VALUES (?, 2, 'Simples', 45000, 'mensal', '2026-01-05')").run(c);
@@ -564,20 +550,13 @@ test("ficha do cliente: financeiro, obrigações, linha do tempo e contato no Za
   assert.match(textos, /Início da assinatura Simples/);
   assert.ok(t.every((e, i) => i === 0 || t[i - 1].quando >= e.quando));
 
-  // ZapFlow: sem conexão não consulta; com conexão procura por lead, CPF/CNPJ e telefone
-  assert.deepEqual(await contatoNoZapflow(db, { id: c, documento: "12345678000195", telefone: null }), { contato: null, erro: null, conectado: false });
-  db.prepare("UPDATE sistemas SET api_url = 'http://zap/api', api_token = 't' WHERE slug = 'zapflow'").run();
-  db.prepare("INSERT INTO leads_zapflow (contato_id, situacao, cliente_id) VALUES ('ct_9', 'cadastrado', ?)").run(c);
-  let url = "";
-  const z = await contatoNoZapflow(db, { id: c, documento: "12345678000195", telefone: "(11) 98765-4321" }, async (u: string) => {
-    url = u; return new Response(JSON.stringify({ data: { id: "ct_9", etapa_nome: "Fechado" } }));
-  });
-  assert.equal(url, "http://zap/api/central/contato?id=ct_9&doc=12345678000195&tel=%2811%29+98765-4321");
-  assert.equal(z.contato?.etapa_nome, "Fechado");
-  const nada = await contatoNoZapflow(db, { id: c, documento: null, telefone: null }, async () => new Response("{}", { status: 404 }));
-  assert.equal(nada.contato, null);
-  const fora = await contatoNoZapflow(db, { id: c, documento: null, telefone: null }, async () => { throw new Error("ECONNREFUSED"); });
-  assert.match(fora.erro ?? "", /ECONNREFUSED/);
+  // conversas: a ligada ao cliente, a de mesmo CPF/CNPJ e a de mesmo telefone; a de outra pessoa não
+  const cli = { id: c, documento: "12345678000195", telefone: "(11) 98765-4321" };
+  assert.deepEqual(conversasDoCliente(db, cli), []);
+  const ins = db.prepare("INSERT INTO wa_contatos (chave, telefone, documento, cliente_id, tipo) VALUES (?, ?, ?, ?, ?)");
+  const ids = [ins.run("a", "5521900000001", null, c, "cliente"), ins.run("b", "5521900000002", "12345678000195", null, "desconhecido"), ins.run(chaveTelefone("551187654321")!, "551187654321", null, null, "desconhecido")].map((r) => Number(r.lastInsertRowid));
+  ins.run("d", "5521900000004", null, null, "desconhecido");
+  assert.deepEqual(conversasDoCliente(db, cli).map((x) => x.id).sort(), ids);
 });
 
 import { candidatos, conciliar, confianca, desfazer, ignorar, importarExtrato, lancamentos, lerCSV, lerOFX } from "../src/lib/conciliacao.ts";
@@ -818,9 +797,9 @@ test("reajuste anual: lista, aviso, aplicar a partir de um mês, adiar e desfaze
   assert.equal(listaReajustes(db, "2026-12-04", 4.5).find((x) => x.assinatura_id === outra)!.situacao, "reajustar");
 });
 
-import { avaliarRisco, buscarAtividade, marcarTudoCerto, mensagemContato, registrarConversa, voltarParaLista } from "../src/lib/risco.ts";
+import { atividadeDoWhatsApp, avaliarRisco, marcarTudoCerto, mensagemContato, registrarConversa, voltarParaLista } from "../src/lib/risco.ts";
 
-test("clientes em risco: sinais de pagamento, documentos, plano e conversa", async () => {
+test("clientes em risco: sinais de pagamento, documentos, plano e conversa", () => {
   const db = novo();
   const cli = (nome: string, doc: string | null, tel: string | null) => Number(db.prepare("INSERT INTO clientes (nome, documento, telefone) VALUES (?, ?, ?)").run(nome, doc, tel).lastInsertRowid);
   const ass = (c: number, plano: string, v: number, status = "ativa", fim: string | null = null) =>
@@ -848,8 +827,8 @@ test("clientes em risco: sinais de pagamento, documentos, plano e conversa", asy
   ass(antigo, "Simples", 30000, "cancelada", "2025-03-01");
 
   const atividade = [
-    { id: "ct_1", documento: "12345678000195", telefone: "5511987654321", ultima_recebida_em: "2026-08-01 10:00:00", ultima_enviada_em: "2026-12-01", sem_resposta: 4 },
-    { id: "ct_2", documento: null, telefone: "5511911112222", ultima_recebida_em: "2026-12-01 09:00:00", ultima_enviada_em: "2026-12-01", sem_resposta: 0 },
+    { id: 1, cliente_id: null, documento: "12345678000195", telefone: "5511987654321", ultima_recebida_em: "2026-08-01 10:00:00", ultima_enviada_em: "2026-12-01", sem_resposta: 4 },
+    { id: 2, cliente_id: null, documento: null, telefone: "5511911112222", ultima_recebida_em: "2026-12-01 09:00:00", ultima_enviada_em: "2026-12-01", sem_resposta: 0 },
   ];
   const r = avaliarRisco(db, "2026-12-10", atividade);
   assert.deepEqual(r.map((c) => c.nome), ["Padaria Pão Bom", "Oficina Torque", "Maria Silva"], "ex-cliente antigo fica de fora");
@@ -865,7 +844,7 @@ test("clientes em risco: sinais de pagamento, documentos, plano e conversa", asy
   assert.match(textos, /4 mensagens suas sem resposta/);
   assert.deepEqual([r[1].nivel, r[1].sinais[0].texto], ["medio", "cancelou Folha em 20/11/2026"]);
   assert.deepEqual([r[2].nivel, r[2].pontos], ["baixo", 0]);
-  // sem ZapFlow: os outros sinais continuam
+  // sem WhatsApp: os outros sinais continuam
   assert.ok(!avaliarRisco(db, "2026-12-10", null)[0].sinais.some((s) => s.tipo === "conversa"));
 
   registrarConversa(db, ruim, "vai pagar dia 20", "Eu");
@@ -878,14 +857,15 @@ test("clientes em risco: sinais de pagamento, documentos, plano e conversa", asy
   assert.equal(avaliarRisco(db, "2026-12-10", atividade)[0].tudoCertoAte, null);
   assert.match(mensagemContato({ nome: "Maria Silva", documento: "12345678909" }), /^Olá, Maria!/);
 
-  // ZapFlow: sem conexão não consulta; endpoint antigo (404) avisa
-  assert.deepEqual(await buscarAtividade(db), { dados: null, erro: null });
-  db.prepare("UPDATE sistemas SET api_url = 'http://zap/api', api_token = 't' WHERE slug = 'zapflow'").run();
-  assert.match((await buscarAtividade(db, async () => new Response("{}", { status: 404 }))).erro ?? "", /Atualize o ZapFlow/);
-  let url = "";
-  const ok = await buscarAtividade(db, async (u: string) => { url = u; return new Response(JSON.stringify({ data: atividade })); });
-  assert.equal(url, "http://zap/api/central/atividade");
-  assert.equal(ok.dados?.length, 2);
+  // a atividade vem das conversas da Central
+  assert.equal(atividadeDoWhatsApp(db), null);
+  const wa = Number(db.prepare("INSERT INTO wa_contatos (chave, telefone, cliente_id, tipo) VALUES ('k', '5511987654321', ?, 'cliente')").run(ruim).lastInsertRowid);
+  const m = db.prepare("INSERT INTO wa_mensagens (contato_id, de, texto, situacao, em) VALUES (?, ?, 'x', ?, ?)");
+  m.run(wa, "contato", "recebida", "2026-08-01T10:00:00.000Z");
+  for (const [d, sit] of [["2026-11-01", "enviada"], ["2026-11-10", "lida"], ["2026-11-20", "entregue"], ["2026-11-25", "falhou"]]) m.run(wa, "escritorio", sit, `${d}T10:00:00.000Z`);
+  const at = atividadeDoWhatsApp(db)!.find((x) => x.id === wa)!;
+  assert.deepEqual([at.cliente_id, at.sem_resposta], [ruim, 3], "a que falhou não conta");
+  assert.match(avaliarRisco(db, "2026-12-10", [at]).find((x) => x.nome === "Padaria Pão Bom")!.sinais.map((x) => x.texto).join(), /não escreve no WhatsApp há 131 dias/);
 });
 
 import {
@@ -1010,7 +990,7 @@ test("migrações reversíveis: sobem uma vez e desfazem", async () => {
   const cols = () => (db.prepare(`PRAGMA table_info(clientes)`).all() as { name: string }[]).map((c) => c.name);
   assert.ok(cols().includes("municipio_ibge"));
   assert.ok(listarMigracoes(db).every((m) => m.aplicada_em));
-  assert.deepEqual(desfazerMigracao(db, "001-endereco-clientes"), ["027-whatsapp", "026-ajuste-prazos", "025-contratos", "024-marketing-postagens", "023-status-de-origem", "022-pedidos-whatsapp", "021-portal-cliente", "020-nfe-distribuicao", "019-arquivos-recebidos", "018-fechamento", "017-certidoes", "016-governo", "015-guias", "014-contrato-ajuda", "013-backups", "012-acesso", "011-links-site", "010-contrato-govbr", "009-proposta-lead", "008-nps", "007-propostas", "006-vendas", "005-vencimentos", "004-projecao", "003-inter", "002-nfse", "001-endereco-clientes"]); // desfaz a pedida e as posteriores
+  assert.deepEqual(desfazerMigracao(db, "001-endereco-clientes"), ["028-whatsapp-unico", "027-whatsapp", "026-ajuste-prazos", "025-contratos", "024-marketing-postagens", "023-status-de-origem", "022-pedidos-whatsapp", "021-portal-cliente", "020-nfe-distribuicao", "019-arquivos-recebidos", "018-fechamento", "017-certidoes", "016-governo", "015-guias", "014-contrato-ajuda", "013-backups", "012-acesso", "011-links-site", "010-contrato-govbr", "009-proposta-lead", "008-nps", "007-propostas", "006-vendas", "005-vencimentos", "004-projecao", "003-inter", "002-nfse", "001-endereco-clientes"]); // desfaz a pedida e as posteriores
   assert.ok(!cols().includes("cep"));
   aplicarMigracoes(db);
   assert.ok(cols().includes("cep"));

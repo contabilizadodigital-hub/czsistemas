@@ -9,7 +9,7 @@ export type Grupo = { id: string; rot: string; icone: Icone; abas: Aba[]; cont?:
 
 export type CtxMenu = {
   pode: (p: string) => boolean;
-  fiscal: boolean; site: boolean; zap: boolean;
+  fiscal: boolean; site: boolean; /** há conversas do WhatsApp guardadas ou ele está conectado */ conversas: boolean;
   /** WhatsApp próprio da Central: null = não mostra; número = conversas esperando resposta */ whatsapp?: number | null;
   cont: { obrigacoes: number; cobranca: number; notas: number };
 };
@@ -35,12 +35,11 @@ export function gruposMenu(c: CtxMenu): Grupo[] {
     { id: "vendas", rot: "Vendas", icone: "fechados", abas: se(fin,
       { href: "/oportunidades/sugestoes", rot: "Oportunidades", h1: true }, { href: "/oportunidades/propostas", rot: "Propostas", h1: true },
       { href: "/oportunidades/avulsos", rot: "Serviços avulsos", h1: true },
-      ...se(c.zap, { href: "/oportunidades/fechados", rot: "Fechados no ZapFlow", h1: true }, { href: "/relacionamento/pedidos", rot: "Pedidos do WhatsApp", h1: true },
-        { href: "/zapflow", rot: "ZapFlow" })) },
+      ...se(c.conversas, { href: "/whatsapp/fechados", rot: "Fechados", h1: true }, { href: "/relacionamento/pedidos", rot: "Pedidos do WhatsApp", h1: true })) },
     { id: "marketing", rot: "Marketing", icone: "crescimento", abas: se(fin,
       { href: "/marketing/analise", rot: "Análise", h1: "Análise de crescimento" }, { href: "/marketing/guia", rot: "Guia", h1: "Guia de marketing" },
       ...se(c.site, { href: "/marketing/crescimento", rot: "Métricas do site", h1: true }),
-      ...se(c.zap, { href: "/marketing/origem", rot: "Origem dos clientes", h1: true })) },
+      ...se(c.conversas, { href: "/marketing/origem", rot: "Origem dos clientes", h1: true })) },
     { id: "analises", rot: "Análises", icone: "projecao", abas: se(fin,
       { href: "/analises/projecao", rot: "Projeção", h1: true }, { href: "/analises/dre", rot: "DRE", h1: true },
       { href: "/analises/rentabilidade", rot: "Rentabilidade", h1: true }, { href: "/analises/reajuste", rot: "Reajuste anual", h1: true }) },

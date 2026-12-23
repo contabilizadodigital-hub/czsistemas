@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { sistemaZapflow } from "@/lib/fechados";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
-import { avaliarRisco, buscarAtividade, historicoConversas, mensagemContato, type ClienteRisco, type Sinal } from "@/lib/risco";
+import { atividadeDoWhatsApp, avaliarRisco, historicoConversas, mensagemContato, type ClienteRisco, type Sinal } from "@/lib/risco";
 import { pode } from "@/lib/usuarios";
 import { brl, dataBR, hoje, plural } from "@/lib/util";
 import { Ajuda, Aviso, Kpi } from "@/components/ui";
@@ -33,8 +32,8 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
   const ver = sp.ver ?? "";
   const db = getDb();
   const d = hoje();
-  const atv = await buscarAtividade(db);
-  const todos = avaliarRisco(db, d, atv.dados);
+  const atv = atividadeDoWhatsApp(db);
+  const todos = avaliarRisco(db, d, atv);
   const emRisco = todos.filter((c) => c.nivel !== "baixo" && !c.tudoCertoAte);
   const lista = ver === "todos" ? todos : ver === "ok" ? todos.filter((c) => c.tudoCertoAte) : emRisco;
   const altos = emRisco.filter((c) => c.nivel === "alto");
@@ -57,9 +56,8 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
         <Kpi rot="Risco alto" val={String(altos.length)} det={`${brl(altos.reduce((t, c) => t + c.mensal, 0))}/mês em honorários`} tom={altos.length ? "neg" : undefined} />
         <Kpi rot="Pedem atenção" val={String(emRisco.length - altos.length)} det={`${brl(emRisco.filter((c) => c.nivel === "medio").reduce((t, c) => t + c.mensal, 0))}/mês`} />
         <Kpi rot="Receita em risco" val={brl(emRisco.reduce((t, c) => t + c.mensal, 0))} det={(() => { const tot = todos.reduce((t, c) => t + c.mensal, 0); return `${tot ? Math.round((emRisco.reduce((t, c) => t + c.mensal, 0) / tot) * 100) : 0}% dos honorários`; })()} tom={emRisco.length ? "neg" : undefined} />
-        <Kpi rot="Conversa no WhatsApp" val={atv.dados ? "analisada" : "indisponível"} det={atv.dados ? "pelo ZapFlow" : atv.erro ? "ZapFlow não respondeu" : "ZapFlow não conectado"} />
+        <Kpi rot="Conversa no WhatsApp" val={atv ? "analisada" : "sem conversas"} det={atv ? "pelas conversas da Central" : "WhatsApp ainda não conectado"} />
       </div>
-      {atv.erro && <div className="aviso erro">Não foi possível ler as conversas no ZapFlow: {atv.erro}. Os outros sinais continuam valendo.</div>}
 
       {sel && <Painel c={sel} editar={editar} voltar={qs({ c: sp.c })} fechar={qs({ c: undefined })} hojeISO={d} />}
 
@@ -83,7 +81,7 @@ export default async function Risco({ searchParams }: { searchParams: SP }) {
                     <div key={s.texto} style={{ padding: "2px 0" }}><span className="muted" style={{ display: "inline-block", width: 16 }}>{TIPO[s.tipo]}</span>
                       <Link href={LINK[s.tipo](c.id)} style={{ color: "inherit" }}>{s.texto}</Link>{"\u00a0"}<span className="pontos">+{s.pontos}</span></div>
                   )) : <span className="muted">nenhum sinal</span>}
-                    {!atv.dados && <div className="muted" style={{ padding: "2px 0" }}><span style={{ display: "inline-block", width: 16 }}>{TIPO.conversa}</span>conversa: indisponível — ZapFlow {atv.erro ? "não respondeu" : "não conectado"}</div>}</td>
+                    {!atv && <div className="muted" style={{ padding: "2px 0" }}><span style={{ display: "inline-block", width: 16 }}>{TIPO.conversa}</span>conversa: ainda sem WhatsApp na Central</div>}</td>
                   <td className="muted">{c.ultimaConversa ? <>{dataBR(c.ultimaConversa.em)}{c.ultimaConversa.observacao && <div>{c.ultimaConversa.observacao}</div>}</> : "—"}</td>
                   <td><div className="acoes" style={{ justifyContent: "flex-end" }}>
                     {c.tudoCertoAte && editar
@@ -114,7 +112,7 @@ function Painel({ c, editar, voltar, fechar, hojeISO }: { c: ClienteRisco; edita
         <Link className="btn sec" href={fechar}>Fechar</Link>
       </div>
       <p className="muted" style={{ marginTop: 0 }}>Uma mensagem de relacionamento (sem falar de cobrança) costuma abrir a conversa. Ajuste o texto ao caso.</p>
-      <PedidoTexto inicial={mensagemContato(c)} telefone={telefoneWhatsApp(c.telefone)} zap={sistemaZapflow(getDb()) ? { origem: "risco", nome: c.nome, clienteId: c.id, documento: c.documento } : null} />
+      <PedidoTexto inicial={mensagemContato(c)} telefone={telefoneWhatsApp(c.telefone)} envio={{ origem: "risco", nome: c.nome, clienteId: c.id }} />
       {editar && (
         <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 14 }}>
           <form action={registrarConversaRisco} className="campo" style={{ gap: 8 }}>

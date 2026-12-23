@@ -224,14 +224,18 @@ test("ZapSign: servidor de teste só vale no sandbox", async () => {
   assert.deepEqual(urls, ["http://127.0.0.1:4599/docs/doc-123456/", "https://api.zapsign.com.br/api/v1/docs/doc-123456/"]);
 });
 
-test("lead fechado no ZapFlow → proposta → cliente, sem redigitar; sai da lista de Fechados", () => {
+test("lead fechado no funil → proposta → cliente, sem redigitar; sai da lista de Fechados", async () => {
+  const { buscarFechados } = await import("../src/lib/fechados.ts");
   const { db, sis } = banco();
-  const { id, token } = criarProposta(db, { ...base(sis), lead_zapflow: "lead-77" }, "Ana");
-  assert.deepEqual([...propostasPorLead(db, "2026-12-05").entries()], [["lead-77", { id, etapa: "Aguardando aceite" }]]);
+  const ct = Number(db.prepare(`INSERT INTO wa_contatos (chave, telefone, nome, tipo, etapa) VALUES ('k', '5527999990000', 'Maria', 'novo', 'fechado')`).run().lastInsertRowid), lead = `wa:${ct}`;
+  const { id, token } = criarProposta(db, { ...base(sis), lead_zapflow: lead }, "Ana");
+  assert.deepEqual([...propostasPorLead(db, "2026-12-05").entries()], [[lead, { id, etapa: "Aguardando aceite" }]]);
+  assert.equal(buscarFechados(db).leads[0].id, lead);
   aceitarProposta(db, token, "Maria Souza", null, "2026-12-05");
   const r = converterProposta(db, id, { inicio: "2026-12-01", marcarObrigacoes: false, usuario: "Ana" });
-  const l = db.prepare(`SELECT situacao, cliente_id, usuario_nome FROM leads_zapflow WHERE contato_id = 'lead-77'`).get() as Record<string, unknown>;
-  assert.deepEqual({ ...l }, { situacao: "cadastrado", cliente_id: r.clienteId, usuario_nome: "Ana" });
+  const l = db.prepare(`SELECT tipo, cliente_id, etapa FROM wa_contatos WHERE id = ?`).get(ct) as Record<string, unknown>;
+  assert.deepEqual({ ...l }, { tipo: "cliente", cliente_id: r.clienteId, etapa: "fechado" });
+  assert.equal(buscarFechados(db).leads.length, 0);
   assert.equal(propostasPorLead(db, "2026-12-05").size, 0);
   const c = db.prepare(`SELECT nome, documento, telefone, email FROM clientes WHERE id = ?`).get(r.clienteId) as Record<string, unknown>;
   assert.deepEqual({ ...c }, { nome: "Maria Souza Comércio", documento: "12345678000195", telefone: "(27) 99999-0000", email: "maria@exemplo.test" });

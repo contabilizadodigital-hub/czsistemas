@@ -1,17 +1,16 @@
 import type { DatabaseSync } from "node:sqlite";
-import { sistemaZapflow } from "./fechados.ts";
-import type { Fetcher } from "./integracoes.ts";
+import { chaveTelefone } from "./whatsapp/contatos.ts";
 import { naArea } from "./financeiro.ts";
 import { brl, valorMensal } from "./util.ts";
 
 /**
- * Ficha única do cliente: junta numa tela o cadastro, o financeiro, a cobrança, as obrigações e o atendimento no ZapFlow.
+ * Ficha única do cliente: junta numa tela o cadastro, o financeiro, a cobrança, as obrigações e as conversas do WhatsApp.
  * Só leitura (as alterações continuam nas ações de cada módulo).
  */
 
 type DB = DatabaseSync;
 
-export type Evento = { quando: string; tipo: "cadastro" | "assinatura" | "pagamento" | "cobranca" | "obrigacao" | "documento" | "indicacao" | "zapflow"; texto: string };
+export type Evento = { quando: string; tipo: "cadastro" | "assinatura" | "pagamento" | "cobranca" | "obrigacao" | "documento" | "indicacao" | "whatsapp"; texto: string };
 
 export function resumoFinanceiro(db: DB, clienteId: number, hojeISO: string) {
   const ass = db.prepare(`SELECT a.ciclo, a.valor_centavos, a.inicio FROM assinaturas a WHERE a.cliente_id = ? AND a.status = 'ativa' AND ${naArea("escritorio", "a.sistema_id")}`)
@@ -92,42 +91,24 @@ export function linhaDoTempo(db: DB, clienteId: number, limite = 25, comNomes = 
     ev.push({ quando: a.criado_em, tipo: "indicacao", texto: `Agradecido pela indicação (${a.forma})${a.observacao ? `: ${a.observacao}` : ""}` });
   }
   for (const l of db.prepare(`SELECT criado_em, usuario_nome FROM leads_zapflow WHERE cliente_id = ? AND situacao = 'cadastrado'`).all(clienteId) as { criado_em: string; usuario_nome: string | null }[]) {
-    ev.push({ quando: l.criado_em, tipo: "zapflow", texto: `Veio de um lead fechado no ZapFlow${quem(l.usuario_nome, " (cadastrado por ", ")")}` });
+    ev.push({ quando: l.criado_em, tipo: "whatsapp", texto: `Veio de uma venda fechada no WhatsApp${quem(l.usuario_nome, " (cadastrado por ", ")")}` });
   }
   return ev.sort((a, b) => b.quando.localeCompare(a.quando)).slice(0, limite);
 }
 
-export type ContatoZapflow = {
-  id: string; nome: string; telefone: string | null; etapa: string; etapa_nome: string; canal: string; campanha: string | null;
-  criado_em: string | null; ultima_mensagem_em: string | null; mensagens: number; recebidas: number;
-  ultima_mensagem: { de: string; texto: string; em: string } | null;
-  /** Só com a API oficial da Meta: situação da última mensagem enviada (sent/delivered/read/failed). */
-  ultima_entrega?: { status: string; erro: string | null; em: string } | null;
-  agenda: { titulo: string; quando: string; status: string }[];
-  propostas: { titulo: string; valor_centavos: number; status: string; em: string | null }[];
+export type ConversaDoCliente = {
+  id: number; nome: string | null; etapa: string; origem: string | null; campanha: string | null; criado_em: string;
+  mensagens: number; recebidas: number; ultima: { de: string; texto: string; em: string; situacao: string; erro: string | null } | null;
 };
 
-/** Busca o contato no ZapFlow (pelo lead que originou o cliente, pelo CPF/CNPJ ou pelo telefone). null = não achou ou ZapFlow fora. */
-export async function contatoNoZapflow(db: DB, c: { id: number; documento: string | null; telefone: string | null }, f: Fetcher = fetch):
-  Promise<{ contato: ContatoZapflow | null; erro: string | null; conectado: boolean }> {
-  const sis = sistemaZapflow(db);
-  if (!sis) return { contato: null, erro: null, conectado: false };
-  const lead = db.prepare(`SELECT contato_id FROM leads_zapflow WHERE cliente_id = ? AND situacao = 'cadastrado' ORDER BY criado_em DESC LIMIT 1`).get(c.id) as { contato_id: string } | undefined;
-  const q = new URLSearchParams();
-  if (lead) q.set("id", lead.contato_id);
-  if (c.documento) q.set("doc", c.documento);
-  if (c.telefone) q.set("tel", c.telefone);
-  if (![...q.keys()].length) return { contato: null, erro: null, conectado: true };
-  const base = sis.api_url!.includes("{recurso}") ? sis.api_url!.replace("{recurso}", "contato") : `${sis.api_url!.replace(/\/+$/, "")}/central/contato`;
-  try {
-    const res = await f(`${base}${base.includes("?") ? "&" : "?"}${q}`, {
-      headers: { Authorization: `Bearer ${sis.api_token ?? ""}`, Accept: "application/json" }, signal: AbortSignal.timeout(8000),
-    });
-    if (res.status === 404) return { contato: null, erro: null, conectado: true };
-    if (!res.ok) return { contato: null, erro: `O ZapFlow respondeu ${res.status}.`, conectado: true };
-    const j = (await res.json()) as { data?: ContatoZapflow };
-    return { contato: j.data ?? null, erro: null, conectado: true };
-  } catch (e) {
-    return { contato: null, erro: (e as Error).message, conectado: true };
-  }
+/** Conversas do WhatsApp deste cliente (ligadas a ele, pelo CPF/CNPJ ou pelo telefone), a mais recente primeiro. */
+export function conversasDoCliente(db: DB, c: { id: number; documento: string | null; telefone: string | null }): ConversaDoCliente[] {
+  const tel = chaveTelefone(c.telefone);
+  const cs = db.prepare(`SELECT id, nome, etapa, origem, origem_campanha AS campanha, criado_em FROM wa_contatos
+    WHERE tipo <> 'ignorado' AND (cliente_id = ? OR (cliente_id IS NULL AND ((? <> '' AND documento = ?) OR chave = ?))) ORDER BY COALESCE(ultima_em, criado_em) DESC`)
+    .all(c.id, c.documento ?? "", c.documento ?? "", tel ?? "") as Omit<ConversaDoCliente, "mensagens" | "recebidas" | "ultima">[];
+  return cs.map((x) => ({
+    ...x, ...(db.prepare(`SELECT COUNT(*) AS mensagens, COALESCE(SUM(de = 'contato'), 0) AS recebidas FROM wa_mensagens WHERE contato_id = ?`).get(x.id) as { mensagens: number; recebidas: number }),
+    ultima: (db.prepare(`SELECT de, COALESCE(NULLIF(texto, ''), arquivo_nome, '') AS texto, em, situacao, erro FROM wa_mensagens WHERE contato_id = ? ORDER BY em DESC, id DESC LIMIT 1`).get(x.id) as ConversaDoCliente["ultima"] | undefined) ?? null,
+  }));
 }

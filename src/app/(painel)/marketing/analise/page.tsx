@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function AnaliseCrescimento() {
   await exigirLogin("financeiro.ver");
   const a = await lerAnalise(getDb(), hoje());
-  const nota = notaTela(a), siteErro = a.erros.some((e) => e.startsWith("Site")), zapErro = a.erros.some((e) => e.startsWith("ZapFlow"));
+  const nota = notaTela(a), siteErro = a.erros.some((e) => e.startsWith("Site"));
   const ruins = a.alertas.filter((x) => x.nivel === "bad").length, atencao = a.alertas.filter((x) => x.nivel === "warn").length;
   return (
     <>
@@ -26,13 +26,13 @@ export default async function AnaliseCrescimento() {
       <div className="card">
         <h2>Do Instagram ao cliente <Ajuda texto="Cada número é do mesmo período. O percentual entre as caixas é quantos passaram para a etapa seguinte. ▲▼ compara com o período anterior." /></h2>
         <Funil etapas={a.funil} />
-        {(!a.temSite || !a.temZap) && <p className="muted" style={{ marginTop: 8 }}>
+        {(!a.temSite || !a.temWhats) && <p className="muted" style={{ marginTop: 8 }}>
           {!a.temSite && (siteErro ? <>O painel do site não respondeu: as três primeiras etapas ficam vazias. <Link href="/marketing/crescimento">Ver o erro</Link>. </> : <>Sem o site conectado, as três primeiras etapas ficam vazias. <Link href="/integracoes#conectar">Conectar site</Link>. </>)}
-          {!a.temZap && (zapErro ? <>O ZapFlow não respondeu: confira se ele está ligado.</> : <>Sem o ZapFlow, os contatos do WhatsApp ficam vazios. <Link href="/zapflow">Conectar ZapFlow</Link>.</>)}</p>}
+          {!a.temWhats && <>Sem conversas na Central, os contatos do WhatsApp ficam vazios. <Link href="/whatsapp">Abrir o WhatsApp</Link>.</>}</p>}
       </div>
 
       <div className="card">
-        <h2>O que fazer <Ajuda texto={`Referências usadas: site→WhatsApp ${LIMITES.siteParaWhats * 100}%, propostas fechadas ${LIMITES.propostaFecha * 100}%, ${LIMITES.postsMes} posts/mês, queda de ${LIMITES.queda * 100}% (grave ${LIMITES.quedaGrave * 100}%), custo por cliente até ${LIMITES.cacTickets}× o honorário mensal.`} /></h2>
+        <h2>O que fazer <Ajuda texto={`Referências usadas: site→WhatsApp ${LIMITES.siteParaWhats * 100}%, propostas fechadas ${LIMITES.propostaFecha * 100}%, ${LIMITES.postsMes} posts/mês, queda de ${LIMITES.queda * 100}% (grave ${LIMITES.quedaGrave * 100}%).`} /></h2>
         <ListaAlertas alertas={a.alertas} />
       </div>
 
@@ -40,15 +40,14 @@ export default async function AnaliseCrescimento() {
         <div className="card tabela">
           <h2>Canais que trazem cliente</h2>
           <table>
-            <thead><tr><th>Canal</th><th className="num">Contatos</th><th className="num">Fechados</th><th className="num">Conversão</th><th className="num">Receita/mês</th><th className="num so-pc">Gasto</th><th className="num so-pc">Custo por cliente</th></tr></thead>
+            <thead><tr><th>Canal</th><th className="num">Contatos</th><th className="num">Fechados</th><th className="num">Conversão</th><th className="num">Receita/mês</th></tr></thead>
             <tbody>
               {a.canais.map((c) => (
                 <tr key={c.canal} className={c.nivel === "bad" ? "linha-ruim" : undefined}>
                   <td>{c.canal}{c.nivel === "bad" && <> <span className="tag bad">não fecha</span></>}</td>
                   <td className="num">{c.leads}</td><td className="num">{c.fechados}</td>
                   <td className="num">{c.leads ? `${Math.round((c.fechados / c.leads) * 100)}%` : "—"}</td>
-                  <td className="num">{brl(c.receita)}</td><td className="num so-pc">{c.gasto ? brl(c.gasto) : "—"}</td>
-                  <td className="num so-pc">{c.cac !== null ? brl(c.cac) : "—"}</td>
+                  <td className="num">{brl(c.receita)}</td>
                 </tr>
               ))}
             </tbody>
