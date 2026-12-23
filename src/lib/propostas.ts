@@ -9,6 +9,7 @@ import { sugeridosPara } from "./obrigacoes.ts";
 import { pdfDeMarkdown } from "./pdf-simples.ts";
 import { brl, dataBR, hoje } from "./util.ts";
 import { iniciarOnboarding } from "./vendas.ts";
+import { virouCliente } from "./whatsapp/contatos.ts";
 import { contatoDoLead } from "./whatsapp/lead.ts";
 import { avisoDocumento, formatarDocumento, normalizarDocumento } from "./formatos.ts";
 
@@ -16,7 +17,7 @@ type DB = DatabaseSync;
 
 /**
  * Propostas comerciais:
- * 1. você monta a proposta (plano, valor, vencimento, escopo) e manda o link por clique (WhatsApp/ZapFlow);
+ * 1. você monta a proposta (plano, valor, vencimento, escopo) e manda o link por clique (WhatsApp);
  * 2. o interessado abre o link e clica em "Aceito" (fica registrado quando, com que nome e de qual IP);
  * 3. com o aceite, você gera o contrato em PDF (clique + confirmação) e manda o link;
  *    pelo gov.br (gratuito): o cliente baixa o PDF no link, assina em assinador.iti.br e devolve o PDF assinado pelo mesmo link;
@@ -95,7 +96,7 @@ export type Proposta = {
   contrato_provedor: string | null; contrato_ambiente: AmbienteAssinatura | null; contrato_token: string | null; contrato_link: string | null;
   contrato_status: "pendente" | "assinado" | "cancelado" | null; contrato_enviado_em: string | null; contrato_assinado_em: string | null;
   contrato_conferido_em: string | null; cliente_id: number | null; criado_por: string | null; criado_em: string;
-  /** Lead do ZapFlow (etapa Fechado) de onde a proposta saiu. */
+  /** Conversa do WhatsApp de onde a proposta saiu ("wa:<id do contato>"). */
   lead_zapflow: string | null;
   /** gov.br: quando o cliente devolveu o PDF assinado pelo link; se o arquivo começa exatamente com o PDF gerado (1) ou não (0). */
   contrato_recebido_em: string | null; contrato_mesmo_documento: number | null; contrato_conferido_por: string | null;
@@ -506,18 +507,15 @@ export function converterProposta(db: DB, id: number, o: { inicio: string; marca
       const ins = db.prepare(`INSERT OR IGNORE INTO obrigacoes_cliente (cliente_id, tipo_id) VALUES (?, ?)`);
       for (const t of sugeridosPara(db, p.regime)) ins.run(clienteId, t);
     }
-    // veio de um lead fechado no ZapFlow: sai da lista de Fechados
+    // veio de uma conversa do WhatsApp: o número fica ligado ao cliente novo e sai da lista de Fechados
     const conversa = contatoDoLead(p.lead_zapflow);
-    // veio de uma conversa do WhatsApp da Central: o número fica ligado ao cliente novo
-    if (conversa) db.prepare(`UPDATE wa_contatos SET tipo = 'cliente', cliente_id = ?, etapa = 'fechado' WHERE id = ?`).run(clienteId, conversa);
-    else if (p.lead_zapflow) db.prepare(`INSERT OR IGNORE INTO leads_zapflow (contato_id, situacao, cliente_id, usuario_nome) VALUES (?, 'cadastrado', ?, ?)`)
-      .run(p.lead_zapflow, clienteId, o.usuario ?? null);
+    if (conversa) virouCliente(db, conversa, clienteId);
     db.prepare(`UPDATE propostas SET status = 'convertida', cliente_id = ?, atualizado_em = datetime('now') WHERE id = ?`).run(clienteId, id);
     return { clienteId, novoCliente: !existente };
   });
 }
 
-/** Propostas em andamento por lead do ZapFlow (para a lista de Fechados). */
+/** Propostas em andamento por conversa do WhatsApp (para a lista de Fechados). */
 export function propostasPorLead(db: DB, hj = hoje()): Map<string, { id: number; etapa: string }> {
   const rs = db.prepare(`SELECT ${COLS} FROM propostas WHERE lead_zapflow IS NOT NULL AND status IN ('aberta','aceita') ORDER BY id`).all() as Proposta[];
   return new Map(rs.map((p) => [p.lead_zapflow!, { id: p.id, etapa: etapaProposta(p, hj) }]));

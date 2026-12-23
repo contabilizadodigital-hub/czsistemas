@@ -16,7 +16,7 @@ export function SecaoBackup({ db }: { db: DatabaseSync }) {
   return (
     <section id="backup" className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }}>
       <div className="barra">
-        <h2 style={{ margin: 0 }}>Backup <Ajuda texto="Um arquivo único (.czbak), criptografado com a senha do backup, com o banco da Central, o config.env, a chave dos segredos e a pasta do ZapFlow. Sem a senha ninguém abre — nem você." /></h2>
+        <h2 style={{ margin: 0 }}>Backup <Ajuda texto="Um arquivo único (.czbak), criptografado com a senha do backup, com o banco da Central, o config.env, a chave dos segredos e os dados antigos de atendimento, se ainda existirem. Sem a senha ninguém abre — nem você." /></h2>
         <div className="linha" style={{ flexWrap: "nowrap" }}>
           <form action={fazerBackupAgoraAcao}><button type="submit" disabled={!c.senha || !c.pasta}>Fazer backup agora</button></form>
           <MenuMais>

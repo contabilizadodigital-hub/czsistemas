@@ -6,14 +6,14 @@ import { abaAtual, gruposMenu } from "../src/lib/menu-grupos.ts";
 import type { Snapshot } from "../src/lib/crescimento.ts";
 
 test("menu enxuto: 8 itens e cada tela antiga continua alcançável por uma aba", () => {
-  const g = gruposMenu({ pode: () => true, fiscal: true, site: true, zap: true, cont: { obrigacoes: 2, cobranca: 1, notas: 1 } });
+  const g = gruposMenu({ pode: () => true, fiscal: true, site: true, conversas: true, cont: { obrigacoes: 2, cobranca: 1, notas: 1 } });
   assert.deepEqual(g.map((x) => x.rot), ["Painel", "Clientes", "Rotina", "Financeiro", "Vendas", "Marketing", "Análises", "Configurações"]);
   const todas = g.flatMap((x) => x.abas.map((a) => a.href));
   for (const r of ["/clientes", "/obrigacoes", "/documentos", "/faturamento", "/cobranca", "/conciliacao", "/despesas", "/nfse",
-    "/oportunidades/sugestoes", "/oportunidades/propostas", "/oportunidades/avulsos", "/oportunidades/fechados",
+    "/oportunidades/sugestoes", "/oportunidades/propostas", "/oportunidades/avulsos", "/whatsapp/fechados",
     "/relacionamento/risco", "/relacionamento/indicacoes", "/relacionamento/satisfacao", "/relacionamento/pedidos",
     "/marketing/crescimento", "/marketing/origem", "/analises/projecao", "/analises/dre", "/analises/rentabilidade", "/analises/reajuste",
-    "/integracoes", "/configuracoes", "/usuarios", "/zapflow"]) assert.ok(todas.includes(r), r);
+    "/integracoes", "/configuracoes", "/usuarios"]) assert.ok(todas.includes(r), r);
   assert.equal(g.find((x) => x.id === "financeiro")!.cont, 2);
   assert.equal(abaAtual(g, "/relacionamento/risco")!.grupo.id, "clientes");
   assert.equal(abaAtual(g, "/clientes")!.aba.href, "/clientes");
@@ -21,9 +21,9 @@ test("menu enxuto: 8 itens e cada tela antiga continua alcançável por uma aba"
 });
 
 test("menu enxuto: integração não ligada não aparece; sem permissão o item some", () => {
-  const g = gruposMenu({ pode: (p) => p !== "financeiro.ver", fiscal: false, site: false, zap: false, cont: { obrigacoes: 0, cobranca: 0, notas: 0 } });
+  const g = gruposMenu({ pode: (p) => p !== "financeiro.ver", fiscal: false, site: false, conversas: false, cont: { obrigacoes: 0, cobranca: 0, notas: 0 } });
   const todas = g.flatMap((x) => x.abas.map((a) => a.href));
-  assert.ok(!todas.includes("/nfse") && !todas.includes("/zapflow") && !todas.includes("/marketing/crescimento"));
+  assert.ok(!todas.includes("/nfse") && !todas.includes("/whatsapp/fechados") && !todas.includes("/marketing/crescimento"));
   assert.ok(!g.some((x) => x.id === "financeiro" || x.id === "marketing"));
   assert.equal(g[0].rot, "Início");
 });
@@ -105,26 +105,27 @@ test("análise: funil com taxas, vermelho no que está ruim, nota e saldo", asyn
   const snap = { periodo: { nome: "Últimos 30 dias", de: "2026-11-22", ate: "2026-12-21" }, atual: num({ alcance_ig: 4000, sessoes: 1000, wa: 5, novos_posts: 3, ads_gasto: 200, ads_leads: 0 }),
     anterior: num({ alcance_ig: 10000, sessoes: 1100, wa: 20, novos_posts: 10 }), diagnostico: [{ area: "Site", nota: 3, itens: [{ nome: "Velocidade", status: "ruim", valor: "8s", porque: "lento", acao: "Comprimir" }] }] } as never;
   const local = { propostasCriadas: 6, propostasAceitas: 1, propostasRecusadas: 5, propostasSemResposta: 2, novos: { clientes: 1, mrr: 30000 }, perdidos: { clientes: 2, mrr: 50000 }, ticketMedio: 40000 };
-  const origem = { canais: [{ chave: "meta_ads", canal: "meta_ads", leads: 8, avancaram: 2, fechados: 0, perdidos: 3, cadastrados: 0, receitaMensal: 0, receitaEstimada: 0, gasto: 50000, diasAteFechar: null },
-    { chave: "instagram", canal: "instagram", leads: 12, avancaram: 6, fechados: 3, perdidos: 1, cadastrados: 3, receitaMensal: 90000, receitaEstimada: 0, gasto: 0, diasAteFechar: 9 }],
-    total: { leads: 20, avancaram: 8, fechados: 3, perdidos: 4, cadastrados: 3, receitaMensal: 90000, receitaEstimada: 0, gasto: 50000 }, semOrigem: 0 };
+  const origem = { canais: [{ chave: "meta_ads", canal: "meta_ads", leads: 8, avancaram: 2, fechados: 0, perdidos: 3, cadastrados: 0, receitaMensal: 0, receitaEstimada: 0, diasAteFechar: null },
+    { chave: "instagram", canal: "instagram", leads: 12, avancaram: 6, fechados: 3, perdidos: 1, cadastrados: 3, receitaMensal: 90000, receitaEstimada: 0, diasAteFechar: 9 }],
+    total: { leads: 20, avancaram: 8, fechados: 3, perdidos: 4, cadastrados: 3, receitaMensal: 90000, receitaEstimada: 0 }, semOrigem: 0 };
   const a = analisar({ snap, origem: origem as never, local });
   assert.deepEqual(a.funil.map((e) => e.valor), [4000, 1000, 5, 20, 6, 3]);
   assert.equal(a.funil[1].taxa, 0.25);
   assert.equal(a.funil[5].taxa, 0.5);
   const t = a.alertas.map((x) => `${x.nivel}:${x.titulo}`);
   for (const esperado of ["bad:Alcance no Instagram caiu 60%", "bad:Cliques no WhatsApp caiu 75%", "bad:O site quase não leva ao WhatsApp (0,5%)", "warn:Poucos posts (3)",
-    "bad:Anúncio gastando sem trazer contato", "bad:Velocidade", "bad:Meta Ads (Face/Insta): gasto sem nenhum cliente", "bad:Propostas quase não fecham (16,7%)",
+    "bad:Anúncio gastando sem trazer contato", "bad:Velocidade", "bad:Propostas quase não fecham (16,7%)",
     "warn:2 propostas sem resposta há mais de 5 dias", "bad:O escritório encolheu no período"]) assert.ok(t.includes(esperado), `${esperado}\n${t.join("\n")}`);
   assert.ok(!t.some((x) => x.includes("Visitas ao site")), "queda de 9% não é alerta");
   assert.equal(a.alertas[0].nivel, "bad");
   assert.equal(a.saldo.mrr, -20000);
-  assert.equal(a.canais.find((c) => c.canal.startsWith("Meta"))!.nivel, "bad");
+  // o custo por canal só existia no ZapFlow; o gasto total com anúncios continua vindo do site
+  assert.ok(a.canais.some((c) => c.canal.startsWith("Meta")));
   assert.equal(a.nota, notaGeral(a.alertas));
   assert.equal(notaGeral([]), 10);
 });
 
-test("análise: sem site e sem ZapFlow, funciona só com propostas e contratos", async () => {
+test("análise: sem site e sem WhatsApp, funciona só com propostas e contratos", async () => {
   const { analisar, dadosLocais } = await import("../src/lib/analise-crescimento.ts");
   const db = abrirBanco(":memory:");
   const local = dadosLocais(db, "2026-11-22", "2026-12-21", "2026-12-22");

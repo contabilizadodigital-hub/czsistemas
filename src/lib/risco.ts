@@ -1,10 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
-import { sistemaZapflow } from "./fechados.ts";
 import { naArea, naAreaOuGeral } from "./financeiro.ts";
-import { buscarLista, type Fetcher } from "./integracoes.ts";
 import { notasBaixas, nomeTrimestre } from "./nps.ts";
 import { dataBR, nomeMes, somarMeses, valorMensal, plural } from "./util.ts";
 import { normalizarDocumento } from "./formatos.ts";
+import { chaveTelefone } from "./whatsapp/contatos.ts";
 
 /**
  * Clientes em risco: junta sinais que costumam vir antes de um cliente ir embora (atraso, documentos que não chegam,
@@ -32,7 +31,7 @@ export function prepararRisco(db: DB) {
 }
 
 export type Sinal = { tipo: "pagamento" | "documentos" | "conversa" | "plano" | "satisfacao"; pontos: number; texto: string };
-export type Atividade = { id: string; documento: string | null; telefone: string | null; ultima_recebida_em: string | null; ultima_enviada_em: string | null; sem_resposta: number };
+export type Atividade = { id: number; cliente_id: number | null; documento: string | null; telefone: string | null; ultima_recebida_em: string | null; ultima_enviada_em: string | null; sem_resposta: number };
 export type ClienteRisco = {
   id: number; nome: string; documento: string | null; telefone: string | null; mensal: number;
   pontos: number; nivel: "alto" | "medio" | "baixo"; sinais: Sinal[];
@@ -40,51 +39,30 @@ export type ClienteRisco = {
   tudoCertoAte: string | null;
 };
 
-/** Busca no ZapFlow a atividade de conversa de todos os contatos. null = ZapFlow não conectado. */
-export async function buscarAtividade(db: DB, f: Fetcher = fetch): Promise<{ dados: Atividade[] | null; erro: string | null }> {
-  const sis = sistemaZapflow(db);
-  if (!sis) return { dados: null, erro: null };
-  try {
-    const l = await buscarLista(sis, "atividade", f, true);
-    if (l === null) return { dados: null, erro: "Esta versão do ZapFlow não informa a atividade das conversas. Atualize o ZapFlow." };
-    return { dados: l as unknown as Atividade[], erro: null };
-  } catch (e) {
-    return { dados: null, erro: (e as Error).message };
-  }
-}
-
-const guardada = new WeakMap<DB, { em: number; dados: Atividade[] | null }>();
-/** Para telas que não podem esperar (Painel, Clientes, ficha): usa a última leitura por 1 minuto e desiste depois de `esperaMs`. */
-export async function atividadeRapida(db: DB, esperaMs = 2500): Promise<Atividade[] | null> {
-  const g = guardada.get(db);
-  if (g && Date.now() - g.em < 60_000) return g.dados;
-  const limite = new Promise<null>((ok) => { setTimeout(() => ok(null), esperaMs).unref?.(); });
-  const r = await Promise.race([buscarAtividade(db), limite]);
-  // sem resposta (demora ou erro) também fica guardado: não faz cada tela esperar de novo
-  const dados = r?.dados ?? null;
-  guardada.set(db, { em: Date.now(), dados });
-  return dados;
+/** Última mensagem de cada lado e quantas suas ficaram sem resposta, por conversa. null = o WhatsApp nunca foi usado aqui. */
+export function atividadeDoWhatsApp(db: DB): Atividade[] | null {
+  const rs = db.prepare(`SELECT c.id, c.cliente_id, c.documento, c.telefone,
+      MAX(CASE WHEN m.de = 'contato' THEN m.em END) AS ultima_recebida_em, MAX(CASE WHEN m.de = 'escritorio' THEN m.em END) AS ultima_enviada_em,
+      SUM(m.de = 'escritorio' AND m.em > COALESCE((SELECT MAX(x.em) FROM wa_mensagens x WHERE x.contato_id = c.id AND x.de = 'contato'), '')) AS sem_resposta
+    FROM wa_contatos c JOIN wa_mensagens m ON m.contato_id = c.id AND m.situacao <> 'falhou' WHERE c.tipo <> 'ignorado' GROUP BY c.id`).all() as Atividade[];
+  return rs.length ? rs : null;
 }
 
 const dias = (de: string, ate: string) => Math.floor((Date.parse(ate.slice(0, 10)) - Date.parse(de.slice(0, 10))) / 86400000);
 
-/** Acha a conversa do cliente: lead que o originou, CPF/CNPJ ou 8 últimos dígitos do telefone. */
-function conversaDe(ativ: Atividade[], c: { documento: string | null; telefone: string | null; lead: string | null }) {
-  if (c.lead) { const a = ativ.find((x) => x.id === c.lead); if (a) return a; }
-  const doc = normalizarDocumento(c.documento);
-  if (doc.length >= 11) { const a = ativ.find((x) => x.documento === doc); if (a) return a; }
-  const tel = (c.telefone ?? "").replace(/\D/g, "").slice(-8);
-  if (tel.length === 8) return ativ.find((x) => (x.telefone ?? "").slice(-8) === tel) ?? null;
-  return null;
+/** Conversa mais recente do cliente: ligada a ele, pelo CPF/CNPJ ou pelo telefone (com ou sem o 9). */
+function conversaDe(ativ: Atividade[], c: { id: number; documento: string | null; telefone: string | null }) {
+  const doc = normalizarDocumento(c.documento), tel = chaveTelefone(c.telefone);
+  const suas = ativ.filter((x) => x.cliente_id ? x.cliente_id === c.id : (doc.length >= 11 && x.documento === doc) || (tel !== null && chaveTelefone(x.telefone) === tel));
+  return suas.sort((a, b) => (b.ultima_recebida_em ?? "").localeCompare(a.ultima_recebida_em ?? ""))[0] ?? null;
 }
 
 export function avaliarRisco(db: DB, hojeISO: string, atividade: Atividade[] | null): ClienteRisco[] {
   const mes = hojeISO.slice(0, 7);
   const seisMeses = `${somarMeses(mes, -6)}-01`;
-  const clientes = db.prepare(`SELECT c.id, c.nome, c.documento, c.telefone,
-      (SELECT l.contato_id FROM leads_zapflow l WHERE l.cliente_id = c.id AND l.situacao = 'cadastrado' ORDER BY l.criado_em DESC LIMIT 1) AS lead
+  const clientes = db.prepare(`SELECT c.id, c.nome, c.documento, c.telefone
     FROM clientes c WHERE c.ativo = 1 AND ${naAreaOuGeral("escritorio", "c.sistema_origem_id")} ORDER BY c.nome`).all() as
-    { id: number; nome: string; documento: string | null; telefone: string | null; lead: string | null }[];
+    { id: number; nome: string; documento: string | null; telefone: string | null }[];
 
   const q = {
     ass: db.prepare(`SELECT id, plano, valor_centavos, ciclo, status, fim FROM assinaturas WHERE cliente_id = ? AND ${naArea("escritorio")}`),
@@ -139,7 +117,7 @@ export function avaliarRisco(db: DB, hojeISO: string, atividade: Atividade[] | n
     }
     if (!ativas.length && !sinais.some((s) => s.tipo === "plano")) continue; // ex-cliente antigo
 
-    // conversa (ZapFlow)
+    // conversa no WhatsApp
     if (atividade) {
       const a = conversaDe(atividade, c);
       if (a?.ultima_recebida_em) {

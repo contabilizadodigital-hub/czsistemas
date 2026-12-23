@@ -1,5 +1,5 @@
 /*
- * Central do Escritório.exe — abre o escritório (Central + ZapFlow).
+ * Central do Escritório.exe — abre a Central do Escritório.
  * Roda "node\node.exe app\iniciar.cjs" a partir da pasta do próprio .exe, nesta janela.
  * Fechar a janela encerra tudo.
  */

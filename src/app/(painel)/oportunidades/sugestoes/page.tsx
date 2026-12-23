@@ -3,7 +3,6 @@ import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
-import { sistemaZapflow } from "@/lib/fechados";
 import { brl, hoje } from "@/lib/util";
 import { oportunidades, TIPOS_OPORTUNIDADE, type Oportunidade } from "@/lib/vendas";
 import { Ajuda, Aviso } from "@/components/ui";
@@ -21,7 +20,6 @@ export default async function Sugestoes({ searchParams }: { searchParams: SP }) 
   const tipo = sp.tipo && sp.tipo in TIPOS_OPORTUNIDADE ? (sp.tipo as Oportunidade["tipo"]) : undefined;
   const lista = tipo ? todas.filter((o) => o.tipo === tipo) : todas;
   const sel = sp.o ? todas.find((o) => o.chave === sp.o) : undefined;
-  const zap = Boolean(sistemaZapflow(db));
   const link = (k: Record<string, string | undefined>) => {
     const q = new URLSearchParams(tipo ? { tipo } : {});
     for (const [a, b] of Object.entries(k)) b ? q.set(a, b) : q.delete(a);
@@ -46,7 +44,7 @@ export default async function Sugestoes({ searchParams }: { searchParams: SP }) 
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="barra"><h2 style={{ margin: 0 }}>{TIPOS_OPORTUNIDADE[sel.tipo]} · {sel.cliente}</h2><Link className="btn sec mini" href={link({ o: undefined })}>Fechar</Link></div>
           <p className="muted" style={{ marginTop: 4 }}>{sel.motivo}</p>
-          <PedidoTexto key={sel.chave} inicial={sel.mensagem} telefone={telefoneWhatsApp(sel.telefone)} zap={zap ? { origem: "oportunidades", nome: sel.cliente, clienteId: sel.cliente_id } : null} />
+          <PedidoTexto key={sel.chave} inicial={sel.mensagem} telefone={telefoneWhatsApp(sel.telefone)} envio={{ origem: "oportunidades", nome: sel.cliente, clienteId: sel.cliente_id }} />
         </div>
       )}
 

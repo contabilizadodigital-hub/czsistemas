@@ -179,7 +179,7 @@ export function desmarcarEtapa(db: DB, cliente: number, competencia: string, eta
   db.prepare(`DELETE FROM fechamento_etapas WHERE cliente_id = ? AND competencia = ? AND etapa = ?`).run(cliente, competencia, etapa);
 }
 
-/** Registra que a guia foi mandada ao cliente (pelo ZapFlow, sozinho depois do envio confirmado; ou à mão). */
+/** Registra que a guia foi mandada ao cliente ('zapflow' = pelo WhatsApp da Central, depois do envio confirmado; ou à mão). */
 export function registrarEnvioGuia(db: DB, guiaId: number, canal: "zapflow" | "manual", por: string | null) {
   const g = db.prepare(`SELECT status FROM guias WHERE id = ?`).get(guiaId) as { status: string } | undefined;
   if (!g || g.status !== "confirmada") throw new Error("Guia não encontrada ou ainda não confirmada.");

@@ -5,12 +5,14 @@
  *   Central do Escritório.exe     abre um console e roda: node\node.exe app\iniciar.cjs
  *   node\node.exe                 Node.js (não precisa instalar nada)
  *   app\central\                  Central (Next.js standalone)
- *   app\zapflow\                  ZapFlow
- *   dados\                        tudo que é seu: config.env, central.db, zapflow\ (WhatsApp, CRM), logs\
+ *   dados\                        tudo que é seu: config.env, central.db, logs\
  *
  * Atualizar = trocar as pastas node\ e app\ (e o .exe). A pasta dados\ nunca é tocada pela atualização.
  * Pela tela (Configurações › Diagnóstico): a atualização fica preparada em dados\atualizacao\ e é aplicada aqui,
  * ao abrir; a versão nova abre "em teste" e, se falhar, volta a anterior com o banco de antes (src/lib/atualizacao.ts).
+ *
+ * Até a 0.4.0 havia também o ZapFlow (dados\zapflow). Na primeira abertura, os contatos e as mensagens dele vêm para a
+ * Central; a pasta fica onde está, sem uso. Chaves ZAPFLOW_* de um config.env antigo são ignoradas.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
@@ -21,13 +23,13 @@ import { abrirBanco } from "../src/lib/db.ts";
 import { aplicarRestauracaoPendente } from "../src/lib/backup.ts";
 import { conferirBanco, marcarTeste, supervisionarAtualizacao } from "../src/lib/atualizacao.ts";
 import { listarMigracoes } from "../src/lib/migracoes.ts";
+import { copiarAntesDeImportar, importarZapflow } from "../src/lib/whatsapp/importar-zapflow.ts";
 
 const raiz = path.resolve(path.dirname(process.argv[1]), "..");
 const app = path.join(raiz, "app");
 const dados = path.join(raiz, "dados");
 const arqConfig = path.join(dados, "config.env");
 fs.mkdirSync(path.join(dados, "logs"), { recursive: true });
-fs.mkdirSync(path.join(dados, "zapflow"), { recursive: true });
 
 const log = fs.createWriteStream(path.join(dados, "logs", `escritorio-${new Date().toISOString().slice(0, 10)}.log`), { flags: "a" });
 function escrever(linha: string) {
@@ -52,15 +54,12 @@ if (!fs.existsSync(arqConfig)) {
     "# Configuração da Central do Escritório (gerada na primeira execução).",
     "# Os segredos abaixo foram criados só para este computador. Não compartilhe este arquivo.",
     "",
-    "# Portas",
+    "# Porta",
     "CENTRAL_PORT=3000",
-    "ZAPFLOW_PORT=4180",
     "",
     "# Para outros computadores da rede acessarem, troque para 0.0.0.0 e use o IP desta máquina",
     "CENTRAL_HOST=127.0.0.1",
-    "ZAPFLOW_HOST=127.0.0.1",
     "# CENTRAL_PUBLIC_URL=http://192.168.0.10:3000",
-    "# ZAPFLOW_PUBLIC_URL=http://192.168.0.10:4180",
     "",
     "# Sincronização automática (minutos). Depois pode mudar em Configurações > Sincronização.",
     "SYNC_INTERVAL_MIN=15",
@@ -75,7 +74,7 @@ if (!fs.existsSync(arqConfig)) {
 
 const cfg = lerConfig();
 const novos: string[] = [];
-for (const chave of ["SESSION_SECRET", "SSO_SECRET", "ZAPFLOW_TOKEN"]) {
+for (const chave of ["SESSION_SECRET", "SSO_SECRET"]) {
   if (!cfg[chave]) {
     cfg[chave] = crypto.randomBytes(32).toString("hex");
     novos.push(`${chave}=${cfg[chave]}`);
@@ -84,9 +83,7 @@ for (const chave of ["SESSION_SECRET", "SSO_SECRET", "ZAPFLOW_TOKEN"]) {
 if (novos.length) fs.appendFileSync(arqConfig, novos.join("\r\n") + "\r\n");
 
 const portaCentral = cfg.CENTRAL_PORT || "3000";
-const portaZap = cfg.ZAPFLOW_PORT || "4180";
 const urlCentral = (cfg.CENTRAL_PUBLIC_URL || `http://localhost:${portaCentral}`).replace(/\/+$/, "");
-const urlZap = (cfg.ZAPFLOW_PUBLIC_URL || `http://127.0.0.1:${portaZap}`).replace(/\/+$/, "");
 const databasePath = path.join(dados, "central.db");
 
 /* ------------------------ já está rodando? ------------------------ */
@@ -143,16 +140,24 @@ async function principal() {
     if (s.estado === "voltou") Object.assign(cfg, lerConfig());
   }
 
-  // Liga o ZapFlow na Central (API, endereço e login unificado). Abrir o banco aplica as migrações.
-  let db;
-  try { db = abrirBanco(databasePath); } catch (e) {
-    if (emTeste) marcarTeste(emTeste, false, `migração falhou: ${(e as Error).message}`);
+  // Abrir o banco aplica as migrações. Antes, cópia de segurança se ainda houver dados do ZapFlow para trazer.
+  let db: ReturnType<typeof abrirBanco> | null = null;
+  try {
+    let copia: string | null = null, falha: string | null = null;
+    try { copia = copiarAntesDeImportar(databasePath); } catch (e) { falha = `cópia de segurança: ${(e as Error).message}`; }
+    db = abrirBanco(databasePath);
+    if (!falha) try {
+      const r = importarZapflow(db, dados, copia);
+      if (r) escrever(`Do ZapFlow para a Central: ${r.contatos.novos + r.contatos.juntados} de ${r.contatos.lidos} contatos e ${r.mensagens.entraram} de ${r.mensagens.lidas} mensagens. Cópia de antes em dados\\${copia}. Resumo em WhatsApp > Conexão.`);
+    } catch (e) { falha = `importação do ZapFlow: ${(e as Error).message}`; }
+    if (falha && emTeste) throw new Error(falha);
+    if (falha) escrever(`Não consegui trazer os dados do ZapFlow agora (nada mudou; tento na próxima abertura). ${falha}`);
+  } catch (e) {
+    if (emTeste) marcarTeste(emTeste, false, `preparação do banco falhou: ${(e as Error).message}`);
     throw e;
-  }
-  db.prepare(`UPDATE sistemas SET api_url = ?, api_token = ?, app_url = COALESCE(NULLIF(app_url, ''), ?), sso = 1 WHERE slug = 'zapflow'`)
-    .run(`http://127.0.0.1:${portaZap}/api`, cfg.ZAPFLOW_TOKEN, urlZap);
-  db.close();
+  } finally { db?.close(); }
 
+  for (const k of Object.keys(cfg)) if (k.startsWith("ZAPFLOW_")) delete cfg[k]; // config.env antigo
   const env = {
     ...process.env, ...cfg,
     NODE_ENV: "production", DATABASE_PATH: databasePath, NEXT_TELEMETRY_DISABLED: "1",
@@ -188,20 +193,12 @@ async function principal() {
   iniciar("central", "34", path.join(app, "central", "server.js"), path.join(app, "central"), {
     PORT: portaCentral, HOSTNAME: cfg.CENTRAL_HOST || "127.0.0.1", SYNC_INTERVAL_MIN: cfg.SYNC_INTERVAL_MIN || "15",
   });
-  iniciar("zapflow", "33", path.join(app, "zapflow", "server", "index.mjs"), path.join(app, "zapflow"), {
-    PORT: portaZap, HOST: cfg.ZAPFLOW_HOST || "127.0.0.1", CENTRAL_URL: urlCentral, CENTRAL_TOKEN: cfg.ZAPFLOW_TOKEN,
-    ZAPFLOW_DATA_DIR: path.join(dados, "zapflow"),
-  });
 
   for (let i = 0; i < 60 && !(await responde(`http://127.0.0.1:${portaCentral}/login`)); i++) await new Promise((r) => setTimeout(r, 500));
   if (emTeste) {
     // versão nova em teste: confere antes de dizer ao iniciador anterior que deu certo
     let problema: string | null = null;
     if (!(await responde(`http://127.0.0.1:${portaCentral}/login`))) problema = "a Central não respondeu";
-    else {
-      for (let i = 0; i < 40 && !(await responde(`http://127.0.0.1:${portaZap}/`)); i++) await new Promise((r) => setTimeout(r, 500));
-      if (!(await responde(`http://127.0.0.1:${portaZap}/`))) problema = "o ZapFlow não respondeu";
-    }
     if (!problema) {
       const d = abrirBanco(databasePath);
       try { problema = conferirBanco(d, listarMigracoes(d)); } finally { d.close(); }
@@ -217,7 +214,6 @@ async function principal() {
   escrever("");
   escrever("  ==================================================");
   escrever(`   Central do Escritório: ${urlCentral}`);
-  escrever(`   ZapFlow:               ${urlZap}  (entra pela Central)`);
   escrever("   Seus dados ficam na pasta 'dados'. Faça backup dela.");
   escrever("   Para parar: feche esta janela.");
   escrever("  ==================================================");

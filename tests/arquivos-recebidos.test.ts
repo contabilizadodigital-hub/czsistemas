@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { abrirBanco } from "../src/lib/db.ts";
-import { arquivosParaConferir, buscarArquivosZapflow, confirmarArquivos, descartarArquivos, extratosParaCz, marcarExtratosNoCz, receberArquivo, sugerirTipo } from "../src/lib/arquivos-recebidos.ts";
+import { arquivosParaConferir, buscarArquivosWhatsApp, confirmarArquivos, descartarArquivos, extratosParaCz, marcarExtratosNoCz, receberArquivo, sugerirTipo } from "../src/lib/arquivos-recebidos.ts";
 import { assinar, processarWebhook } from "../src/lib/integracoes.ts";
 import type { Sistema } from "../src/lib/financeiro.ts";
 import { guiasParaConferir } from "../src/lib/guias.ts";
@@ -63,22 +63,18 @@ test("arquivos recebidos: fila, confirmação em lote, checklist, guia e extrato
   assert.equal(descartarArquivos(db, [r3.id!, r1.id!]), 1); // só o que está para conferir
 });
 
-test("arquivos recebidos: busca no ZapFlow e webhook do Portal", async () => {
+test("arquivos recebidos: busca nas conversas do WhatsApp e webhook do Portal", () => {
   const { db, cli } = preparar();
-  db.prepare(`UPDATE sistemas SET api_url = 'http://zap/api', api_token = 't', webhook_secret = 'pt' WHERE slug IN ('zapflow', 'portal')`).run();
-  const chamadas: string[] = [];
-  const f = async (url: string, init?: RequestInit) => {
-    chamadas.push(`${init?.method ?? "GET"} ${url}`);
-    if (url.endsWith("/central/arquivos")) return new Response(JSON.stringify({ data: [
-      { id: "arq1", telefone: "5527999990000", nome: "extrato.pdf", mime: "application/pdf", base64: Buffer.from("%PDF-1.4 extrato").toString("base64"), recebido_em: "2026-12-18T10:00:00Z" },
-      { id: "arq2", telefone: "1", nome: "x.exe", mime: "application/x-msdownload", base64: "TVo=" },
-    ] }));
-    return new Response(JSON.stringify({ ok: true }));
-  };
-  const r = await buscarArquivosZapflow(db, MES, f);
-  assert.deepEqual([r.novos, r.repetidos, r.erros.length], [1, 0, 1]);
-  assert.equal(chamadas[1], "POST http://zap/api/central/arquivos/recebidos");
-  assert.equal(arquivosParaConferir(db)[0].cliente_id, cli);
+  db.prepare(`UPDATE sistemas SET webhook_secret = 'pt' WHERE slug = 'portal'`).run();
+  const ct = Number(db.prepare(`INSERT INTO wa_contatos (chave, telefone, cliente_id, tipo) VALUES ('k', '5527999990000', ?, 'cliente')`).run(cli).lastInsertRowid);
+  const m = db.prepare(`INSERT INTO wa_mensagens (contato_id, de, tipo, texto, arquivo_nome, mime, conteudo, situacao, em) VALUES (?, ?, 'arquivo', '', ?, ?, ?, 'recebida', '2026-12-18T10:00:00.000Z')`);
+  const e = m.run(ct, "contato", "extrato.pdf", "application/pdf", Buffer.from("%PDF-1.4 extrato")).lastInsertRowid;
+  m.run(ct, "contato", "x.exe", "application/x-msdownload", Buffer.from("MZ"));
+  m.run(ct, "escritorio", "enviado.pdf", "application/pdf", Buffer.from("%PDF-1.4 nosso")); // o que saiu daqui não é documento recebido
+  assert.equal(buscarArquivosWhatsApp(db, MES).novos, 1);
+  assert.equal(buscarArquivosWhatsApp(db, MES).novos, 0);
+  const [a] = arquivosParaConferir(db);
+  assert.deepEqual([a.cliente_id, a.nome, (db.prepare(`SELECT arquivo_id FROM wa_mensagens WHERE id = ?`).get(e) as { arquivo_id: number }).arquivo_id], [cli, "extrato.pdf", a.id]);
   // Portal empurra pelo webhook
   const portal = db.prepare("SELECT * FROM sistemas WHERE slug='portal'").get() as unknown as Sistema;
   const corpo = JSON.stringify({ evento: "arquivo.recebido", dados: { id: "p1", nome: "notas.xml", mime: "text/xml", documento: "11444777000161", base64: Buffer.from("<nfeProc/>").toString("base64") } });

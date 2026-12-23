@@ -654,3 +654,9 @@ main > .wa { max-width: none; width: 100%; margin: 0; flex: 1; min-height: 0; di
   .wa-msgs { padding: 12px; } .wa-m { max-width: 88%; } .wa-esc { padding: 8px 12px 12px; } .wa-form input, .wa-form select { height: 42px; }
   .wa-funil { grid-template-columns: minmax(0, 1fr); } .wa-col.vz { display: none; }
 }
+
+/* envio em lote: um por linha, com a situação */
+.lote-lista { list-style: none; margin: 12px 0; padding: 0; max-height: 300px; overflow: auto; border: 1px solid var(--border-2); border-radius: 10px; }
+.lote-lista li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--border-2); }
+.lote-lista li:first-child { border-top: 0; }
+.lote-lista small { display: block; color: var(--muted); }

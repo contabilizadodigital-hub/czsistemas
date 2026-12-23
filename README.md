@@ -5,23 +5,22 @@ A porta de entrada do escritório: um login só, o financeiro de todos os sistem
 - **Portal** (área do cliente + admin)
 - **Sistema Contábil** (em homologação)
 - **Minhas Finanças**
-- **ZapFlow** (WhatsApp, CRM, funil, agenda e financeiro operacional) — código em [`zapflow/`](zapflow/)
+- **WhatsApp** do escritório, dentro da própria Central (conversas, funil e envios)
 
 ## Começar
 
 Requer **Node 22.13+**.
 
 ```bash
-npm run escritorio:preparar     # 1ª vez e depois de cada atualização: instala e compila a Central e o ZapFlow
-npm run escritorio              # sobe os dois, já ligados
+npm run escritorio:preparar     # 1ª vez e depois de cada atualização: instala e compila
+npm run escritorio              # sobe a Central
 ```
 
 - Central: <http://localhost:3000> — no primeiro acesso, crie a conta do administrador.
-- ZapFlow: <http://127.0.0.1:4180> — entra pela Central.
 
-Na primeira execução os segredos (`SESSION_SECRET`, `SSO_SECRET`, `ZAPFLOW_TOKEN`) são gerados e gravados no `.env`. O ZapFlow é ligado automaticamente: sincronização do financeiro a cada 15 min, endereço no menu e login unificado. `Ctrl+C` para os dois.
+Na primeira execução os segredos (`SESSION_SECRET`, `SSO_SECRET`) são gerados e gravados no `.env`. `Ctrl+C` para parar.
 
-Para acessar de outros computadores, veja as variáveis comentadas em [`.env.example`](.env.example) (`CENTRAL_PUBLIC_URL`, `ZAPFLOW_PUBLIC_URL`, `ZAPFLOW_HOST`). Em produção, coloque os dois atrás de HTTPS (Nginx, Caddy, Cloudflare Tunnel).
+Para acessar de outros computadores, veja as variáveis comentadas em [`.env.example`](.env.example) (`CENTRAL_PUBLIC_URL`). Em produção, coloque a Central atrás de HTTPS (Nginx, Caddy, Cloudflare Tunnel).
 
 Desenvolvimento só da Central: `npm run dev`. Dados de demonstração: `npm run seed`. Testes: `npm test`.
 
@@ -37,12 +36,12 @@ Desenvolvimento só da Central: `npm run dev`. Dados de demonstração: `npm run
 | **Cobrança** | Lista do que está atrasado, vence hoje ou vence nos próximos dias, com a mensagem pronta e o Pix copia e cola da fatura. Nada é automático: você revisa, abre no WhatsApp, envia e registra o contato; a baixa continua manual. Chave Pix e textos em **Cobrança → Configurações da cobrança**. |
 | **Conciliação bancária** | Importa o extrato do banco (OFX ou CSV, em UTF-8 ou Latin-1) e sugere qual fatura de cliente (entradas) ou despesa (saídas) cada lançamento paga, pelo valor, pela data e pelo nome ou CPF/CNPJ que aparece no extrato, com o nível de confiança. Nada é baixado sozinho: você marca, confere a escolha de cada linha e clica em “Dar baixa nas marcadas” (a data do extrato vira a data de pagamento). Reimportar o mesmo período não duplica; tarifas e transferências podem ser ignoradas; uma saída sem conta cadastrada (tarifa, compra avulsa) vira despesa em “Lançar como despesa”, com data, valor, fornecedor e categoria já sugeridos para conferir; toda conciliação pode ser desfeita. |
 | **Reajuste anual** | Mostra as assinaturas há 12 meses ou mais com o mesmo valor e calcula o novo pelo índice (IPCA, IGP-M…; você informa o acumulado). Para cada uma: mensagem de aviso pronta para o WhatsApp, “Registrar que avisei”, “Aplicar” escolhendo a partir de que mês vale (faturas anteriores ficam com o valor antigo), “Adiar” até uma data com motivo e “Desfazer” no histórico. Assinaturas que vêm do site só são registradas (o valor muda no admin do site). Nada muda sozinho. |
-| **Fechados no ZapFlow** | Lista os leads que estão na etapa “Fechado” do funil do ZapFlow e ainda não são clientes. Você confere os dados, escolhe plano, valor e vencimento e clica para criar o cliente e a assinatura (se já existir cliente com o mesmo CPF/CNPJ, a assinatura vai para ele). Opcional: marcar as obrigações do regime. |
-| **Origem dos clientes** | De qual canal (Google Ads, indicação, Instagram, Meta Ads, site…) e campanha vêm os leads que viram cliente: leads, quantos chegaram a reunião/proposta, conversão, receita mensal trazida (assinaturas ativas), ticket médio, gasto com anúncios, custo por cliente e dias até fechar, por período. Lê do ZapFlow; só leitura. |
-| **Clientes em risco** | Junta sinais de que um cliente pode sair (fatura em atraso, atrasos repetidos, cobranças sem pagamento, documentos que não chegam, plano cancelado, suspenso ou reduzido, e, com o ZapFlow, silêncio no WhatsApp e mensagens sem resposta) e ordena por pontos, com a receita em risco. Para cada um: mensagem de relacionamento pronta, “Registrar conversa” e “Marcar como tudo certo” até uma data. Os de risco alto aparecem no painel inicial. Só alerta; nada é enviado sozinho. |
+| **Fechados** | Lista os contatos que estão na etapa “Fechado” do funil do WhatsApp e ainda não são clientes. Você confere os dados, escolhe plano, valor e vencimento e clica para criar o cliente e a assinatura (se já existir cliente com o mesmo CPF/CNPJ, a assinatura vai para ele). Opcional: marcar as obrigações do regime. |
+| **Origem dos clientes** | De qual canal (Google Ads, indicação, Instagram, Meta Ads, site…) e campanha vêm os leads que viram cliente: leads, quantos chegaram a proposta, conversão, receita mensal trazida (assinaturas ativas), ticket médio e dias até fechar, por período. Lê das conversas do WhatsApp; só leitura. |
+| **Clientes em risco** | Junta sinais de que um cliente pode sair (fatura em atraso, atrasos repetidos, cobranças sem pagamento, documentos que não chegam, plano cancelado, suspenso ou reduzido, e, com o WhatsApp conectado, silêncio no WhatsApp e mensagens sem resposta) e ordena por pontos, com a receita em risco. Para cada um: mensagem de relacionamento pronta, “Registrar conversa” e “Marcar como tudo certo” até uma data. Os de risco alto aparecem no painel inicial. Só alerta; nada é enviado sozinho. |
 | **Indicações** | Registra quem indicou quem (cliente ou parceiro de fora, como gerente de banco ou advogado) e a situação (em conversa, virou cliente, não fechou). Ranking de quem indica com o honorário trazido; aponta quem falta agradecer, com mensagem pronta e registro de como agradeceu (mensagem, desconto, presente). Aba “Pedir indicação”: clientes há 6+ meses, sem nenhum sinal de risco, a quem você não pediu nos últimos 6 meses, com a mensagem pronta. A ficha do cliente mostra quem o indicou e quem ele indicou. Nada é enviado sozinho. |
-| **Ficha do cliente** (Clientes → clicar no nome) | Tudo do cliente numa tela: honorário mensal, valor em atraso (com botão para a Cobrança), quanto pagou em 12 meses e a pontualidade, obrigações em aberto, a etapa e a origem no ZapFlow com a última mensagem, reuniões e propostas, uma linha do tempo (cadastro, assinaturas, pagamentos, cobranças feitas, obrigações concluídas) e anotações internas. Botões de WhatsApp e Abrir ZapFlow só abrem a conversa; nada é enviado sozinho. Quem não tem acesso ao financeiro não vê valores. |
-| **Despesas** | Lançamentos por sistema ou da empresa, por categoria; despesas fixas lançadas mês a mês; contas a pagar vindas do ZapFlow. |
+| **Ficha do cliente** (Clientes → clicar no nome) | Tudo do cliente numa tela: honorário mensal, valor em atraso (com botão para a Cobrança), quanto pagou em 12 meses e a pontualidade, obrigações em aberto, as conversas do WhatsApp com a última mensagem e as propostas, uma linha do tempo (cadastro, assinaturas, pagamentos, cobranças feitas, obrigações concluídas) e anotações internas. Os botões só abrem a conversa; nada é enviado sozinho. Quem não tem acesso ao financeiro não vê valores. |
+| **Despesas** | Lançamentos por sistema ou da empresa, por categoria; despesas fixas lançadas mês a mês. |
 | **Projeção** | Fluxo de caixa de 1 a 36 meses, cenários pessimista/base/otimista e alerta de caixa negativo. |
 | **Clientes** | Base unificada dos clientes de todos os sistemas, receita por cliente e histórico. O cadastro já pede regime, WhatsApp (com máscara), CPF/CNPJ (validado), e-mail, endereço (o CEP preenche pelo ViaCEP, no navegador) e horas/mês, e marca as obrigações do regime. Filtros “Sem regime / WhatsApp / obrigações / horas / dados p/ nota” e edição em lote: definir regime, aplicar as obrigações do regime (sem duplicar) e definir horas/mês. O Dashboard mostra o card **Completar cadastro** enquanto faltar algo. |
 | **Sistemas** | Status, receita, custo e margem de cada sistema; endereço e login unificado. |
@@ -57,15 +56,15 @@ Cada pessoa entra com o próprio e-mail e senha. O administrador cria a conta em
 |---|---|
 | **Administrador** | Tudo, inclusive usuários, sistemas e integrações. Abre todos os sistemas. |
 | **Financeiro** | Ver e editar faturamento, despesas, projeção, clientes e obrigações. |
-| **Atendimento** | Abrir os sistemas liberados (ex.: ZapFlow), consultar clientes e cuidar das obrigações. Não vê o financeiro. |
+| **Atendimento** | Abrir os sistemas liberados, consultar clientes e cuidar das obrigações. Não vê o financeiro. |
 | **Somente leitura** | Ver financeiro e clientes, sem alterar nada. |
 
-Para cada pessoa você escolhe **quais sistemas ela abre** (ex.: atendimento só no ZapFlow). As permissões valem nas telas e no servidor: botões de alterar nem aparecem para quem não pode, e as ações conferem a permissão de novo.
+Para cada pessoa você escolhe **quais sistemas ela abre** (ex.: atendimento só no Portal). As permissões valem nas telas e no servidor: botões de alterar nem aparecem para quem não pode, e as ações conferem a permissão de novo.
 
 Segurança:
 - senhas com scrypt; mínimo de 8 caracteres com letras e números;
 - 8 tentativas erradas bloqueiam aquele e-mail naquele IP por 15 minutos;
-- bloquear uma pessoa, gerar nova senha ou trocar a senha derruba as sessões dela, **inclusive no ZapFlow**;
+- bloquear uma pessoa, gerar nova senha ou trocar a senha derruba as sessões dela;
 - **Minha conta**: trocar senha, sair de todos os outros dispositivos e ver a própria atividade;
 - registro de acessos: logins, falhas, sistemas abertos, acessos negados e alterações de usuários.
 
@@ -73,9 +72,9 @@ Quem já usava a versão com senha única (`ADMIN_PASSWORD`): na primeira subida
 
 ## Login unificado
 
-Entre na Central e abra os sistemas pelo menu **Abrir sistemas** já logado, com o seu nome. Quem abre o ZapFlow direto é levado ao login da Central e volta para dentro dele. Sair de um encerra os dois.
+Entre na Central e abra os sistemas pelo menu **Abrir sistemas** já logado, com o seu nome. Sair da Central encerra os dois.
 
-Cada entrada usa um passe assinado de 60 segundos e uso único. No ZapFlow, a pessoa aparece com o mesmo nome e e-mail da Central (papel `admin` para administradores, `operador` para os demais). Se a Central estiver fora do ar, o login próprio do ZapFlow continua em `/?local=1`.
+Cada entrada usa um passe assinado de 60 segundos e uso único.
 
 O contrato está em [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md#4-login-unificado-a-central-como-porta-de-entrada): o Portal entra no login unificado implementando as mesmas duas rotas.
 
@@ -87,31 +86,6 @@ O site em PHP (contabilizadodigital.com) se liga à Central pelo arquivo novo `s
 - **Login unificado:** abre o painel administrativo do site.
 
 Na Central: **Integrações → Site do escritório → Conectar site → Baixar central-config.php**. O passo a passo para a HostGator está em [`site/LEIA-ME.md`](site/LEIA-ME.md).
-
-## ZapFlow → Central
-
-| ZapFlow | Central |
-|---|---|
-| Contatos com contrato ou recebimento | Clientes |
-| Contratos de cliente recorrentes | Assinaturas (entram na receita recorrente e na projeção) |
-| Contas a receber | Faturas (vendas sem contato vão para "Vendas avulsas (ZapFlow)") |
-| Contas a pagar | Despesas do sistema ZapFlow |
-| Leads na etapa “Fechado” | Tela **Fechados no ZapFlow** (cadastro manual como cliente do escritório) |
-
-No ZapFlow, **Consulta → Nichos → Escritório contábil** traz o playbook do escritório: de onde vêm os leads, o funil (Novo lead → Diagnóstico → Reunião → Proposta enviada → Fechado → Perdido) e o botão **Usar estas etapas no meu funil**. Em Propostas há o modelo **Proposta de Honorários Contábeis**.
-
-O token do ZapFlow só dá leitura às rotas `/api/central/*`. O ZapFlow é open source (licença MIT, em `zapflow/LICENSE`).
-
-Para rodar separado, sem o `npm run escritorio`:
-
-```bash
-npm run zapflow:install && npm run zapflow:build
-SSO_SECRET=... CENTRAL_URL=http://localhost:3000 CENTRAL_TOKEN=... npm run zapflow:start
-```
-
-Depois, na Central:
-1. Em **Integrações → ZapFlow**, coloque a URL `http://127.0.0.1:4180/api` e o token.
-2. Em **Sistemas → ZapFlow**, coloque o endereço `http://127.0.0.1:4180` e marque **Login unificado**.
 
 ## NFS-e Nacional
 
@@ -126,11 +100,13 @@ Configurar em **Configurações › Fiscal**: CNPJ, município (IBGE), Simples N
 
 ## WhatsApp da Central
 
-- Menu WhatsApp: **Conversas** e **Vendas em andamento**. Liga por QR Code com o Baileys (biblioteca aberta, sem custo). **Não é a API oficial da Meta**: o número pode ser bloqueado; comece com um número de teste.
+- Menu WhatsApp: **Conversas** e **Vendas em andamento**. Liga por QR Code com o Baileys (biblioteca aberta, sem custo). **Não é a API oficial da Meta**: o WhatsApp pode bloquear o número. A tela de conexão avisa e pede que você marque que entendeu.
 - Receber é automático depois de conectar; **enviar é sempre no clique**. Não responde sozinho, não marca como lida e ignora grupos.
 - A sessão fica no banco criptografada (AES-256-GCM, a mesma chave dos certificados) e não vai para logs nem para o navegador. Migração `027-whatsapp`, reversível.
 - O número é ligado ao cliente pelo telefone do cadastro (DDD + 8 últimos dígitos). Se bater com mais de um, a pessoa escolhe.
-- O ZapFlow continua funcionando como antes. Cobrança, documentos e notas seguem saindo por ele.
+- Todas as telas enviam por aqui (`src/lib/whatsapp/envio.ts`): uma mensagem por clique; em lote, uma de cada vez com 8 a 15 segundos entre elas.
+- Ao conectar, guarda os últimos 30 dias de conversa, sem contar como mensagem nova.
+- **Quem vinha do ZapFlow (até a 0.4.0):** na primeira abertura os contatos, as mensagens e os arquivos de `dados/zapflow` são importados uma vez (`src/lib/whatsapp/importar-zapflow.ts`), com cópia de segurança em `dados/antes-da-importacao-AAAA-MM-DD`. O resumo fica em WhatsApp › Conexão. `dados/zapflow` não é apagada.
 - Para testar as telas sem ligação: `WHATSAPP_SIMULADO=1` (não envia nada).
 
 ## Banco de dados e migrações
@@ -158,10 +134,10 @@ src/app/(painel)/*          telas
 src/app/sso, src/app/sair   entrada e saída do login unificado
 src/app/api/webhooks/*      entrada de eventos dos sistemas
 src/app/api/v1/*            API para o Portal
-scripts/escritorio.ts       sobe Central + ZapFlow ligados
+scripts/escritorio.ts       sobe a Central compilada
 scripts/seed-demo.ts        dados de demonstração
 scripts/portal-mock.mjs     Portal falso para testar a sincronização
-zapflow/                    ZapFlow; ponte em server/central-bridge.mjs e login em server/central-sso.mjs
+src/lib/whatsapp/*          conexão, conversas, envio, lote e importação do ZapFlow
 ```
 
 ## Próximos passos

@@ -371,7 +371,7 @@ export async function salvarConfigCobranca(f: FormData) {
   await ok("/cobranca", "Configurações da cobrança salvas.");
 }
 
-/* ---------------- Fechados no ZapFlow (cadastro manual) ---------------- */
+/* ---------------- Fechados (cadastro manual) ---------------- */
 
 export async function cadastrarLeadFechado(f: FormData) {
   const u = await exigirPermissao("financeiro.editar");
@@ -389,7 +389,7 @@ export async function cadastrarLeadFechado(f: FormData) {
     await ok(`/clientes?id=${r.clienteId}`, r.novoCliente ? "Cliente e assinatura cadastrados." : "Assinatura adicionada ao cliente que já existia com este CPF/CNPJ.");
   } catch (e) {
     if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
-    await ok("/oportunidades/fechados", `Erro: ${(e as Error).message}`);
+    await ok("/whatsapp/fechados", `Erro: ${(e as Error).message}`);
   }
 }
 
@@ -397,14 +397,14 @@ export async function ignorarLeadFechado(f: FormData) {
   const u = await exigirPermissao("financeiro.editar");
   const { ignorarFechado } = await import("@/lib/fechados");
   ignorarFechado(getDb(), txt(f, "contato_id")!, u.nome);
-  await ok("/oportunidades/fechados", "Lead ocultado desta lista.");
+  await ok("/whatsapp/fechados", "Contato ocultado desta lista.");
 }
 
 export async function mostrarIgnorados() {
   await exigirPermissao("financeiro.editar");
   const { voltarIgnorados } = await import("@/lib/fechados");
   const n = voltarIgnorados(getDb());
-  await ok("/oportunidades/fechados", `${plural(n, "lead")} voltaram para a lista.`);
+  await ok("/whatsapp/fechados", `${plural(n, "contato")} de volta para a lista.`);
 }
 
 /* ---------------- Ficha do cliente ---------------- */

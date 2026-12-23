@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Monta o pacote para Windows: "Central do Escritório.exe" + Node + Central + ZapFlow, e o zip para o site.
+# Monta o pacote para Windows: "Central do Escritório.exe" + Node + Central, e o zip para o site.
 # Uso (Linux, na raiz do repositório):  npm run pacote:windows
 # Requer: Node 22, npm, zip, x86_64-w64-mingw32-gcc (apt install gcc-mingw-w64-x86-64).
 set -euo pipefail
@@ -32,14 +32,6 @@ rm -rf "$PKG/app/central/node_modules/@napi-rs" 2>/dev/null || true
 # o build standalone substitui o build normal: refaz o normal para o npm start continuar funcionando
 NEXT_TELEMETRY_DISABLED=1 npx next build > "$CACHE/build-central-normal.log" 2>&1 || true
 
-echo "==> ZapFlow"
-( cd zapflow && npm run build > "$CACHE/build-zapflow.log" 2>&1 )
-mkdir -p "$PKG/app/zapflow"
-cp -r zapflow/server zapflow/dist zapflow/public zapflow/package.json zapflow/package-lock.json zapflow/LICENSE "$PKG/app/zapflow/"
-( cd "$PKG/app/zapflow" && npm ci --omit=dev --os=win32 --cpu=x64 --ignore-scripts --no-audit --no-fund > "$CACHE/npm-zapflow.log" 2>&1 )
-# bibliotecas só da tela (já estão compiladas em dist/): o servidor não usa
-( cd "$PKG/app/zapflow/node_modules" && rm -rf react react-dom lucide-react @xyflow @types scheduler )
-
 echo "==> iniciador"
 npx --yes esbuild@0.25.10 scripts/iniciar-pacote.ts --bundle --platform=node --target=node22 --format=cjs \
   --outfile="$PKG/app/iniciar.cjs" --log-level=warning
@@ -64,8 +56,8 @@ cp pacote-windows/COMO-HOMOLOGAR.txt "$PKG/COMO-HOMOLOGAR.txt"
 # Para o site: SÓ arquivos novos ou idênticos aos que já estão no ar.
 # Nunca: api/central.php, api/central-escritorio.php, api/central-guard.php, api/config.php, admin.html, .htaccess, painel/
 # (o site tem versões próprias e mais novas desses). Lista fechada: arquivo novo só entra se for colocado aqui.
-SITE_ARQS="api/central-links-api.php api/central-links.php api/link.php api/central-config.exemplo.php api/whatsapp-webhook.php api/zapflow-config.exemplo.php api/documentos-br.php api/pix-br.php whatsapp-cadastro/index.html whatsapp-cadastro/.htaccess LEIA-ME.md"
-mkdir -p "$PKG/subir-no-site/api" "$PKG/subir-no-site/whatsapp-cadastro"
+SITE_ARQS="api/central-links-api.php api/central-links.php api/link.php api/central-config.exemplo.php api/documentos-br.php api/pix-br.php LEIA-ME.md"
+mkdir -p "$PKG/subir-no-site/api"
 for f in $SITE_ARQS; do cp "site/$f" "$PKG/subir-no-site/$f"; done
 ( cd "$PKG/subir-no-site" && {
     echo "Confira antes de enviar: tamanho (bytes) e SHA-256 de cada arquivo deste pacote."
@@ -74,9 +66,12 @@ for f in $SITE_ARQS; do cp "site/$f" "$PKG/subir-no-site/$f"; done
     for f in $SITE_ARQS; do printf '%8s  %s  %s\n' "$(wc -c < "$f")" "$(sha256sum "$f" | cut -c1-64)" "$f"; done
   } > CONFERIR.txt )
 
+# a Central não leva mais nada do ZapFlow (só lê os dados antigos na primeira abertura)
+if [ -e "$PKG/app/zapflow" ] || [ -e "$PKG/app/central/zapflow" ]; then echo "ERRO: o pacote ainda leva o ZapFlow" >&2; exit 1; fi
+
 echo "==> zips"
 ( cd "$SAIDA" && zip -qr -9 "Central-do-Escritorio-Windows.zip" "Central do Escritorio" )
-# Atualização: só programa (app, node, .exe e textos). Nunca a pasta dados\ (banco, config.env, ZapFlow, backups).
+# Atualização: só programa (app, node, .exe e textos). Nunca a pasta dados\ (banco, config.env, backups).
 rm -f "$SAIDA/Atualizacao-Central-do-Escritorio.zip"
 ( cd "$SAIDA" && zip -qr -9 "Atualizacao-Central-do-Escritorio.zip" \
     "Central do Escritorio/app" "Central do Escritorio/node" "Central do Escritorio/Central do Escritorio.exe" \

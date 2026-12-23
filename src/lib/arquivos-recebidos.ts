@@ -4,11 +4,9 @@ import { transacao } from "./db.ts";
 import { marcarItem } from "./documentos.ts";
 import { normalizarDocumento } from "./formatos.ts";
 import { clientePorDocumentos, receberGuia } from "./guias.ts";
-import type { Fetcher } from "./integracoes.ts";
-import { sistemaZapflow } from "./fechados.ts";
 
 /**
- * C3: arquivos que os clientes mandam pelo WhatsApp (ZapFlow) e pelo Portal. A Central SUGERE cliente, tipo e o item do checklist
+ * C3: arquivos que os clientes mandam pelo WhatsApp e pelo Portal. A Central SUGERE cliente, tipo e o item do checklist
  * do mês; a pessoa confere e confirma em lote (Documentos › Arquivos recebidos). Guia confirmada segue o fluxo das Guias (para conferir).
  * Extratos confirmados ficam disponíveis para o Cz (conciliação), que busca pela API (/api/v1/cz). Nada é enviado ao cliente.
  */
@@ -131,38 +129,37 @@ export async function confirmarArquivos(db: DB, itens: ArquivoConferido[], quem:
 
 export function descartarArquivos(db: DB, ids: number[]): number {
   let n = 0;
+  // veio de uma conversa: o arquivo continua nela, só sai da fila
+  for (const id of ids) db.prepare(`UPDATE wa_mensagens SET conteudo = (SELECT conteudo FROM arquivos_recebidos WHERE id = ? AND status = 'conferir') WHERE arquivo_id = ? AND conteudo IS NULL`).run(id, id);
   for (const id of ids) n += Number(db.prepare(`DELETE FROM arquivos_recebidos WHERE id = ? AND status = 'conferir'`).run(id).changes);
   return n;
 }
 
-/* ------------------------------ ZapFlow (busca no clique) ------------------------------ */
+/* ------------------------------ conversas do WhatsApp (no clique) ------------------------------ */
 
-type ItemZap = { id: string; telefone?: string; nome?: string; mime?: string; base64?: string; legenda?: string; recebido_em?: string; documento?: string | null };
-
-/** Busca no ZapFlow os arquivos que chegaram pelo WhatsApp, guarda na fila e avisa o ZapFlow (que apaga o conteúdo de lá). */
-export async function buscarArquivosZapflow(db: DB, mes: string, f: Fetcher = fetch): Promise<{ novos: number; repetidos: number; erros: string[] }> {
-  const sis = sistemaZapflow(db);
-  if (!sis) throw new Error("ZapFlow não conectado: configure a URL e o token em Integrações.");
-  const url = (recurso: string) => sis.api_url!.includes("{recurso}") ? sis.api_url!.replace("{recurso}", recurso) : `${sis.api_url!.replace(/\/+$/, "")}/central/${recurso}`;
-  const headers = { Authorization: `Bearer ${sis.api_token ?? ""}`, Accept: "application/json" };
-  const res = await f(url("arquivos"), { headers, signal: AbortSignal.timeout(60_000) });
-  if (res.status === 404) throw new Error("Esta versão do ZapFlow ainda não guarda arquivos recebidos. Atualize o ZapFlow.");
-  if (!res.ok) throw new Error(`O ZapFlow respondeu ${res.status}.`);
-  const j = (await res.json()) as { data?: ItemZap[] };
-  const lista = Array.isArray(j.data) ? j.data : [];
+/**
+ * Traz para a fila os documentos e fotos que chegaram nas conversas do WhatsApp e ainda não estão nela.
+ * O arquivo passa a existir num lugar só (a conversa abre o da fila). O histórico de ao conectar não entra.
+ */
+export function buscarArquivosWhatsApp(db: DB, mes: string): { novos: number; repetidos: number; erros: string[] } {
+  const ms = db.prepare(`SELECT m.id, m.arquivo_nome, m.mime, m.conteudo, m.texto, m.em, c.telefone, c.cliente_id FROM wa_mensagens m JOIN wa_contatos c ON c.id = m.contato_id
+    WHERE m.de = 'contato' AND m.tipo IN ('arquivo','imagem') AND m.conteudo IS NOT NULL AND m.arquivo_id IS NULL AND m.historico = 0 AND c.tipo <> 'ignorado' ORDER BY m.em`).all() as
+    { id: number; arquivo_nome: string | null; mime: string | null; conteudo: Uint8Array; texto: string; em: string; telefone: string | null; cliente_id: number | null }[];
   let novos = 0, repetidos = 0;
   const erros: string[] = [];
-  const guardados: string[] = [];
-  for (const it of lista) {
-    const r = receberArquivo(db, { origem: "zapflow", externo_id: it.id, nome: String(it.nome ?? "arquivo"), mime: String(it.mime ?? ""), conteudo: Buffer.from(String(it.base64 ?? ""), "base64"),
-      telefone: it.telefone ?? null, documento: it.documento ?? null, legenda: it.legenda ?? null, recebido_em: it.recebido_em ?? null }, mes);
-    if (r.ok) { guardados.push(it.id); if (r.repetido) repetidos++; else novos++; }
-    else erros.push(`${it.nome ?? it.id}: ${r.motivo}`);
-  }
-  if (guardados.length) {
-    await f(url("arquivos/recebidos"), { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ ids: guardados }), signal: AbortSignal.timeout(20_000) })
-      .catch(() => null); // se falhar, vêm de novo na próxima busca e não duplicam (mesmo conteúdo)
-  }
+  for (const m of ms) transacao(db, () => {
+    const r = receberArquivo(db, { origem: "zapflow", externo_id: `wa:${m.id}`, nome: m.arquivo_nome ?? "arquivo", mime: m.mime ?? "", conteudo: Buffer.from(m.conteudo),
+      telefone: m.telefone, legenda: m.texto || null, recebido_em: m.em }, mes);
+    if (!r.ok || !r.id) { erros.push(`${m.arquivo_nome ?? "arquivo"}: ${r.motivo}`); return; }
+    if (r.repetido) repetidos++;
+    else {
+      novos++;
+      // a pessoa já ligou este número a um cliente: vale mais que o palpite pelo telefone
+      if (m.cliente_id) db.prepare(`UPDATE arquivos_recebidos SET cliente_id = ?, item_id = ? WHERE id = ?`).run(m.cliente_id,
+        sugerirItem(db, m.cliente_id, (db.prepare(`SELECT tipo FROM arquivos_recebidos WHERE id = ?`).get(r.id) as { tipo: string | null }).tipo, mes), r.id);
+    }
+    db.prepare(`UPDATE wa_mensagens SET arquivo_id = ?, conteudo = NULL WHERE id = ?`).run(r.id, m.id);
+  });
   return { novos, repetidos, erros };
 }
 

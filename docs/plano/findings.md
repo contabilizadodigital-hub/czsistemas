@@ -61,7 +61,7 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
   escritório (não há retorno de pagamento da Receita/banco para guias).
 - C5: a classificação do pedido é por palavras-chave (sem IA, sem custo); mensagem sem pedido claro não entra. A resposta é
   só informação: sem PDF anexo (boleto ou guia saem pelas telas próprias). "Informe de rendimentos" só confirma o recebimento, porque
-  a Central não guarda informes. Mensagens recebidas pela API da Meta entram, porque ficam na tabela messages do ZapFlow.
+  a Central não guarda informes. Mensagens recebidas pela API da Meta entram, porque ficam na tabela messages do app de WhatsApp antigo.
 - NFS-e (19/12/2026): o portal publicou XSD 1.02 (08/12) para produção e produção restrita (idênticos). A produção roda 1.01
   (sefin.nfse.gov.br/SefinNacional) e 1.02 (docs em sefin.nfse.gov.br/v2) em paralelo; a Central fica no 1.01 em produção até o
   endereço da API /v2 ser confirmado (Swagger só com certificado; host fora da rede desta sessão). Anexo I v1.02: E0855 (IBS/CBS
@@ -70,6 +70,6 @@ Nenhuma depende de serviço pago. Nenhuma pede certificado, senha, config.env ou
 - Diferenças da skill nfse-nacional (nov/2026) com a fonte oficial: a skill põe finNFSe e indDest dentro do IBSCBS (no XSD estão em
   infDPS) e descreve a chave com "código numérico de 9"; pela NT 009 v1.02 item 2.17 agora é série da DPS (5) + 4 alfanuméricos.
 - Configurações inseguras (19/12/2026): SESSION_SECRET tem valor de desenvolvimento só fora de produção (o pacote gera um
-  aleatório). A 1ª conta (Central e ZapFlow) é criada por quem abrir primeiro: seguro porque escutam só em 127.0.0.1; se trocar
-  CENTRAL_HOST/ZAPFLOW_HOST para 0.0.0.0, crie a conta antes. O limite por conta permite que alguém na rede bloqueie o login por
+  aleatório). A 1ª conta (Central e app de WhatsApp antigo) é criada por quem abrir primeiro: seguro porque escutam só em 127.0.0.1; se trocar
+  CENTRAL_HOST/ para 0.0.0.0, crie a conta antes. O limite por conta permite que alguém na rede bloqueie o login por
   15 min errando a senha de propósito (troca aceita para impedir tentativas ilimitadas).

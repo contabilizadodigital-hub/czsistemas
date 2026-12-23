@@ -1,105 +1,71 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Fetcher } from "./integracoes.ts";
-import { sistemaZapflow } from "./fechados.ts";
 import { valorMensal, plural } from "./util.ts";
+import { canalDe, nomeCanal } from "./whatsapp/canais.ts";
+import { indiceClientes, leadDoContato, type Contato } from "./whatsapp/contatos.ts";
 
 /**
- * Relatório de origem dos clientes: de qual canal vêm os leads que fecham e quanto de receita mensal cada canal trouxe.
- * Lê do ZapFlow a origem de cada lead (primeiro toque) e o gasto com anúncios; junta com os clientes cadastrados aqui
- * a partir dos fechados (tela "Fechados no ZapFlow"). Só leitura: não altera nada em nenhum dos dois.
+ * Relatório de origem dos clientes: de qual canal vêm os contatos que fecham e quanto de receita mensal cada canal trouxe.
+ * Lê o funil do WhatsApp da Central ("De onde veio") e as assinaturas dos que viraram cliente. Só leitura.
  */
 
 type DB = DatabaseSync;
-
-export const CANAIS: Record<string, string> = {
-  google_ads: "Google Ads", google_organic: "Google (orgânico)", meta_ads: "Meta Ads (Face/Insta)", instagram: "Instagram (orgânico)",
-  facebook: "Facebook (orgânico)", tiktok: "TikTok", youtube: "YouTube", referral: "Indicação / parceria", email: "E-mail",
-  site: "Site", other: "Outros", direct: "Sem origem registrada",
-};
-export const nomeCanal = (c: string) => CANAIS[c] ?? c;
+export { CANAIS, nomeCanal } from "./whatsapp/canais.ts";
 
 export type LeadOrigem = {
-  id: string; canal: string; fonte: string | null; meio: string | null; campanha: string | null;
-  etapa: string; criado_em: string | null; fechado_em: string | null; valor_centavos: number;
+  id: string; canal: string; campanha: string | null; etapa: string; criado_em: string | null; fechado_em: string | null; valor_centavos: number;
+  /** cliente que este contato virou */ cliente_id: number | null;
 };
-export type DadosOrigem = { leads: LeadOrigem[]; gastos: { canal: string; gasto_centavos: number }[] };
 
-export async function buscarOrigens(db: DB, de: string | null, f: Fetcher = fetch): Promise<DadosOrigem> {
-  const sis = sistemaZapflow(db);
-  if (!sis) throw new Error("ZapFlow não conectado: configure a URL e o token em Integrações.");
-  const base = sis.api_url!.includes("{recurso}") ? sis.api_url!.replace("{recurso}", "origens") : `${sis.api_url!.replace(/\/+$/, "")}/central/origens`;
-  const url = de ? `${base}${base.includes("?") ? "&" : "?"}de=${encodeURIComponent(de)}` : base;
-  const res = await f(url, { headers: { Authorization: `Bearer ${sis.api_token ?? ""}`, Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
-  if (res.status === 404) throw new Error("Esta versão do ZapFlow não tem o relatório de origem. Atualize o ZapFlow.");
-  if (!res.ok) throw new Error(`O ZapFlow respondeu ${res.status}.`);
-  const json = (await res.json()) as { data?: DadosOrigem };
-  const d = json.data;
-  if (!d || !Array.isArray(d.leads)) throw new Error("Resposta do ZapFlow sem a lista de leads.");
-  return { leads: d.leads, gastos: Array.isArray(d.gastos) ? d.gastos : [] };
+/** Contatos do funil criados no período (`de`: AAAA-MM-DD; null = todos). Quem já era cliente antes de escrever não é venda e fica de fora. */
+export function buscarOrigens(db: DB, de: string | null): LeadOrigem[] {
+  const ix = indiceClientes(db);
+  const cadastrados = new Set((db.prepare(`SELECT contato_id FROM leads_zapflow WHERE situacao = 'cadastrado'`).all() as { contato_id: string }[]).map((r) => r.contato_id));
+  return (db.prepare(`SELECT * FROM wa_contatos WHERE tipo <> 'ignorado' AND (? IS NULL OR substr(criado_em, 1, 10) >= ?)`).all(de, de) as Contato[])
+    .filter((c) => c.tipo === "novo" || c.etapa !== "novo" && c.etapa !== "conversa" || cadastrados.has(leadDoContato(c.id)) || (c.tipo === "cliente" && Boolean(c.origem)))
+    .map((c) => ({ id: leadDoContato(c.id), canal: c.origem_canal ?? canalDe({ fonte: c.origem }), campanha: c.origem_campanha, etapa: c.etapa, criado_em: c.criado_em, fechado_em: c.fechado_em,
+      valor_centavos: c.valor_centavos, cliente_id: c.tipo === "cliente" || c.cliente_id ? ix.doContato(c)?.id ?? c.cliente_id : null }));
 }
 
 export type LinhaOrigem = {
   chave: string; canal: string; campanha?: string | null;
   leads: number; avancaram: number; fechados: number; perdidos: number;
-  cadastrados: number; receitaMensal: number; receitaEstimada: number; gasto: number; diasAteFechar: number | null;
+  cadastrados: number; receitaMensal: number; receitaEstimada: number; diasAteFechar: number | null;
 };
 
-const AVANCOU = new Set(["reuniao", "proposta", "fechado"]);
+const AVANCOU = new Set(["proposta", "fechado"]);
 
-/** Receita mensal das assinaturas ativas de cada cliente que veio de um lead do ZapFlow. */
-function receitaPorContato(db: DB): Map<string, number> {
-  const rows = db.prepare(`
-    SELECT l.contato_id, a.valor_centavos, a.ciclo FROM leads_zapflow l
-    JOIN assinaturas a ON a.cliente_id = l.cliente_id AND a.status = 'ativa'
-    WHERE l.situacao = 'cadastrado'`).all() as { contato_id: string; valor_centavos: number; ciclo: string }[];
-  const m = new Map<string, number>();
-  for (const r of rows) m.set(r.contato_id, (m.get(r.contato_id) ?? 0) + valorMensal(r));
-  return m;
-}
-
-function agrupar(leads: LeadOrigem[], chave: (l: LeadOrigem) => string, receita: Map<string, number>, cadastrados: Set<string>) {
-  const g = new Map<string, LinhaOrigem & { _dias: number[] }>();
+function agrupar(leads: LeadOrigem[], chave: (l: LeadOrigem) => string, receita: (cliente: number) => number) {
+  const g = new Map<string, LinhaOrigem & { _dias: number[]; _clientes: Set<number> }>();
   for (const l of leads) {
     const k = chave(l);
-    const x = g.get(k) ?? { chave: k, canal: l.canal, campanha: l.campanha, leads: 0, avancaram: 0, fechados: 0, perdidos: 0,
-      cadastrados: 0, receitaMensal: 0, receitaEstimada: 0, gasto: 0, diasAteFechar: null, _dias: [] };
+    const x = g.get(k) ?? { chave: k, canal: l.canal, campanha: l.campanha, leads: 0, avancaram: 0, fechados: 0, perdidos: 0, cadastrados: 0, receitaMensal: 0, receitaEstimada: 0, diasAteFechar: null, _dias: [], _clientes: new Set<number>() };
     x.leads++;
     if (AVANCOU.has(l.etapa)) x.avancaram++;
     if (l.etapa === "perdido") x.perdidos++;
-    if (l.etapa === "fechado" || cadastrados.has(l.id)) {
+    if (l.etapa === "fechado" || l.cliente_id) {
       x.fechados++;
-      // cadastrado aqui: conta a assinatura ativa (0 se já cancelou); ainda não cadastrado: valor do negócio no ZapFlow
-      if (cadastrados.has(l.id)) { x.cadastrados++; x.receitaMensal += receita.get(l.id) ?? 0; }
+      // cadastrado aqui: conta a assinatura ativa (0 se já cancelou), uma vez por cliente; ainda não cadastrado: valor combinado no funil
+      if (l.cliente_id) { x.cadastrados++; if (!x._clientes.has(l.cliente_id)) { x._clientes.add(l.cliente_id); x.receitaMensal += receita(l.cliente_id); } }
       else x.receitaEstimada += l.valor_centavos;
       if (l.criado_em && l.fechado_em) x._dias.push(Math.max(0, Math.round((Date.parse(l.fechado_em) - Date.parse(l.criado_em)) / 86400000)));
     }
     g.set(k, x);
   }
-  return [...g.values()].map(({ _dias, ...x }) => ({
+  return [...g.values()].map(({ _dias, _clientes, ...x }) => ({
     ...x, diasAteFechar: _dias.length ? Math.round(_dias.reduce((a, b) => a + b, 0) / _dias.length) : null,
   }));
 }
 
-export function montarRelatorio(db: DB, dados: DadosOrigem) {
-  const receita = receitaPorContato(db);
-  const cadastrados = new Set((db.prepare(`SELECT contato_id FROM leads_zapflow WHERE situacao = 'cadastrado'`).all() as { contato_id: string }[]).map((r) => r.contato_id));
-  const canais = agrupar(dados.leads, (l) => l.canal, receita, cadastrados);
-  // canal que só gastou (sem nenhum lead) também aparece
-  for (const g of dados.gastos) {
-    if (!canais.some((c) => c.canal === g.canal) && g.gasto_centavos > 0) {
-      canais.push({ chave: g.canal, canal: g.canal, leads: 0, avancaram: 0, fechados: 0, perdidos: 0, cadastrados: 0, receitaMensal: 0, receitaEstimada: 0, gasto: 0, diasAteFechar: null });
-    }
-  }
-  for (const c of canais) c.gasto = dados.gastos.filter((g) => g.canal === c.canal).reduce((t, g) => t + g.gasto_centavos, 0);
+export function montarRelatorio(db: DB, leads: LeadOrigem[]) {
+  const q = db.prepare(`SELECT valor_centavos, ciclo FROM assinaturas WHERE cliente_id = ? AND status = 'ativa'`);
+  const receita = (cliente: number) => (q.all(cliente) as { valor_centavos: number; ciclo: string }[]).reduce((t, a) => t + valorMensal(a), 0);
   const ordem = (a: LinhaOrigem, b: LinhaOrigem) => b.receitaMensal - a.receitaMensal || b.fechados - a.fechados || b.leads - a.leads;
-  canais.sort(ordem);
-  const campanhas = agrupar(dados.leads.filter((l) => l.campanha), (l) => `${l.canal}|${l.campanha}`, receita, cadastrados).sort(ordem);
-
+  const canais = agrupar(leads, (l) => l.canal, receita).sort(ordem);
+  const campanhas = agrupar(leads.filter((l) => l.campanha), (l) => `${l.canal}|${l.campanha}`, receita).sort(ordem);
   const total = canais.reduce((t, c) => ({
     leads: t.leads + c.leads, avancaram: t.avancaram + c.avancaram, fechados: t.fechados + c.fechados, perdidos: t.perdidos + c.perdidos,
-    cadastrados: t.cadastrados + c.cadastrados, receitaMensal: t.receitaMensal + c.receitaMensal, receitaEstimada: t.receitaEstimada + c.receitaEstimada, gasto: t.gasto + c.gasto,
-  }), { leads: 0, avancaram: 0, fechados: 0, perdidos: 0, cadastrados: 0, receitaMensal: 0, receitaEstimada: 0, gasto: 0 });
-
+    cadastrados: t.cadastrados + c.cadastrados, receitaMensal: t.receitaMensal + c.receitaMensal, receitaEstimada: t.receitaEstimada + c.receitaEstimada,
+  }), { leads: 0, avancaram: 0, fechados: 0, perdidos: 0, cadastrados: 0, receitaMensal: 0, receitaEstimada: 0 });
   return { canais, campanhas, total, semOrigem: canais.find((c) => c.canal === "direct")?.leads ?? 0 };
 }
 
@@ -111,10 +77,9 @@ export function leituras(r: ReturnType<typeof montarRelatorio>): string[] {
   if (maisReceita) out.push(`${nomeCanal(maisReceita.canal)} é o canal que mais trouxe receita mensal no período.`);
   const conv = comOrigem.filter((c) => c.leads >= 5 && c.fechados > 0).sort((a, b) => b.fechados / b.leads - a.fechados / a.leads)[0];
   if (conv) out.push(`${nomeCanal(conv.canal)} tem a maior conversão de lead em cliente (${Math.round((conv.fechados / conv.leads) * 100)}%, com pelo menos 5 leads).`);
-  for (const c of r.canais.filter((x) => x.gasto > 0 && x.fechados === 0)) out.push(`${nomeCanal(c.canal)} teve gasto com anúncios e nenhum cliente fechado no período.`);
   if (r.total.leads && r.semOrigem / r.total.leads >= 0.3)
-    out.push(`${Math.round((r.semOrigem / r.total.leads) * 100)}% dos leads estão sem origem registrada. Use os links rastreados do ZapFlow (Rastreamento) nos anúncios, no site e na bio para medir melhor.`);
+    out.push(`${Math.round((r.semOrigem / r.total.leads) * 100)}% dos contatos estão sem origem. Preencha “De onde veio” na conversa para medir melhor.`);
   const semCadastro = r.total.fechados - r.total.cadastrados;
-  if (semCadastro > 0) out.push(`${plural(semCadastro, "lead fechado")} ainda sem assinatura aqui: a receita entra como estimativa (valor do negócio no ZapFlow) até o cadastro em “Fechados no ZapFlow”.`);
+  if (semCadastro > 0) out.push(`${plural(semCadastro, "lead fechado")} ainda sem assinatura aqui: a receita entra como estimativa (valor combinado no funil) até o cadastro em “Fechados”.`);
   return out;
 }

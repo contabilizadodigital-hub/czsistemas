@@ -15,7 +15,7 @@ const g = globalThis as unknown as { __centralSync?: NodeJS.Timeout; __centralUl
 
 export async function sincronizarTodos() {
   const db = getDb();
-  const sistemas = db.prepare(`SELECT * FROM sistemas WHERE api_url IS NOT NULL AND api_url != ''`).all() as unknown as Sistema[];
+  const sistemas = db.prepare(`SELECT * FROM sistemas WHERE api_url IS NOT NULL AND api_url != '' AND area = 'escritorio'`).all() as unknown as Sistema[];
   for (const s of sistemas) {
     try {
       await sincronizar(db, s);

@@ -93,16 +93,16 @@ export async function salvarConfigDocumentos(f: FormData) {
 
 const ARQ = "/documentos?aba=arquivos";
 
-/** Busca no ZapFlow os arquivos que chegaram pelo WhatsApp (só no clique). */
+/** Traz para a fila os arquivos que chegaram nas conversas do WhatsApp (só no clique). */
 export async function buscarArquivosAcao() {
   const u = await exigirPermissao("obrigacoes.editar");
-  const { buscarArquivosZapflow } = await import("@/lib/arquivos-recebidos");
+  const { buscarArquivosWhatsApp } = await import("@/lib/arquivos-recebidos");
   const { mesAtual } = await import("@/lib/util");
   const { auditar } = await import("@/lib/usuarios");
   const db = getDb();
   let msg: string;
   try {
-    const r = await buscarArquivosZapflow(db, mesAtual());
+    const r = buscarArquivosWhatsApp(db, mesAtual());
     msg = `${plural(r.novos, "arquivo novo")} do WhatsApp.${r.repetidos ? ` ${r.repetidos} já estava(m) aqui.` : ""}${r.erros.length ? ` Erro em ${r.erros.length}: ${r.erros.join("; ")}` : ""}`;
     auditar(db, "arquivos_buscados", { usuarioId: u.id, email: u.email, detalhe: `${plural(r.novos, "novo")}` });
   } catch (e) { msg = `Erro: ${(e as Error).message}`; }

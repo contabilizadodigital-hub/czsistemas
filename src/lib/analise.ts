@@ -4,7 +4,7 @@ import { listaReajustes } from "./reajuste.ts";
 import { diferencaMeses, hoje, valorMensal } from "./util.ts";
 
 /**
- * Análises do escritório (só a área "escritorio"; o ZapFlow nunca entra aqui).
+ * Análises do escritório (só a área "escritorio").
  * Pensadas para um escritório contábil pequeno: equilíbrio do mês, atrasos por idade,
  * concentração da carteira, regime tributário, entradas/saídas e rentabilidade por hora.
  */

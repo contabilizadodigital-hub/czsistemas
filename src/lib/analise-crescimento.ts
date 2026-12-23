@@ -6,7 +6,7 @@ import { nomeCanal } from "./origem.ts";
 import { valorMensal } from "./contratos.ts";
 
 /**
- * Análise de crescimento: junta o site/Instagram (painel do site), o WhatsApp (ZapFlow), as propostas e os contratos
+ * Análise de crescimento: junta o site/Instagram (painel do site), o WhatsApp, as propostas e os contratos
  * num funil só e aponta, com a conta à mostra, o que está ruim (vermelho), o que pede atenção (amarelo) e o que vai bem.
  * Só leitura. Os limites usados estão em LIMITES e aparecem no "?" de cada alerta.
  */
@@ -18,7 +18,6 @@ export const LIMITES = {
   semResposta: 5,                        // dias de proposta aberta sem retorno
   postsMes: 8,                           // posts no Instagram/TikTok em 30 dias
   semOrigem: 0.3,                        // leads sem origem ÷ leads
-  cacTickets: 6,                         // custo por cliente ÷ ticket mensal médio
 };
 
 export type Nivel = "bad" | "warn" | "ok";
@@ -62,8 +61,8 @@ const razao = (a: number, b: number) => (b > 0 ? a / b : null);
 export type Analise = {
   periodo: string; funil: Etapa[]; alertas: Alerta[];
   saldo: { novos: DadosLocais["novos"]; perdidos: DadosLocais["perdidos"]; mrr: number };
-  canais: { canal: string; leads: number; fechados: number; receita: number; gasto: number; cac: number | null; nivel: Nivel }[];
-  nota: number; temSite: boolean; temZap: boolean;
+  canais: { canal: string; leads: number; fechados: number; receita: number; nivel: Nivel }[];
+  nota: number; temSite: boolean; temWhats: boolean;
 };
 
 /** Nota de 0 a 10: começa em 10, −2 por vermelho e −0,5 por amarelo. */
@@ -85,11 +84,11 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
     { rot: "Cliques no WhatsApp", valor: A ? A.wa : null, anterior: B ? B.wa : null },
     { rot: "Contatos no WhatsApp", valor: leads, anterior: null },
     { rot: "Propostas enviadas", valor: local.propostasCriadas, anterior: null },
-    { rot: origem ? "Fechados no ZapFlow" : "Propostas aceitas", valor: fechados, anterior: null },
+    { rot: origem ? "Fechados" : "Propostas aceitas", valor: fechados, anterior: null },
   ];
   for (let i = 0; i < funil.length - 1; i++) {
     const a = funil[i].valor, b = funil[i + 1].valor;
-    // as fontes são diferentes (site, ZapFlow, Central): passar de 100% não é conversão, então não mostra
+    // as fontes são diferentes (site, WhatsApp, propostas): passar de 100% não é conversão, então não mostra
     funil[i + 1].taxa = a && b !== null && b <= a ? b / a : null;
   }
 
@@ -116,24 +115,16 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
     if (it.status === "ruim") add({ nivel: "bad", area: it.area, titulo: it.nome, conta: [it.valor, it.porque].filter(Boolean).join(". "), acao: it.acao, href: "/marketing/crescimento?aba=diagnostico" });
   }
 
-  // ---- WhatsApp e canais (ZapFlow)
+  // ---- WhatsApp e canais
   const canais: Analise["canais"] = [];
   if (origem) {
     for (const c of origem.canais) {
-      const cac = c.fechados > 0 && c.gasto > 0 ? Math.round(c.gasto / c.fechados) : null;
-      let nivel: Nivel = c.fechados > 0 ? "ok" : "warn";
-      if (c.gasto > 0 && c.fechados === 0) {
-        nivel = "bad";
-        add({ nivel: "bad", area: "Vendas", titulo: `${nomeCanal(c.canal)}: gasto sem nenhum cliente`, conta: `${reais(c.gasto)} gastos, ${plural(c.leads, "contato")}, nenhum cliente fechado.`, acao: "Pause ou mude esse canal; concentre no que já fecha.", href: "/marketing/origem" });
-      } else if (cac !== null && local.ticketMedio > 0 && cac > LIMITES.cacTickets * local.ticketMedio) {
-        nivel = "warn";
-        add({ nivel: "warn", area: "Vendas", titulo: `${nomeCanal(c.canal)}: cliente caro`, conta: `Custo por cliente ${reais(cac)} = ${n0(cac / local.ticketMedio)}× o honorário mensal médio (${reais(local.ticketMedio)}). Referência: até ${LIMITES.cacTickets}×.`, acao: "Reveja o anúncio ou a oferta desse canal.", href: "/marketing/origem" });
-      }
-      canais.push({ canal: nomeCanal(c.canal), leads: c.leads, fechados: c.fechados, receita: c.receitaMensal + c.receitaEstimada, gasto: c.gasto, cac, nivel });
+      const nivel: Nivel = c.fechados > 0 ? "ok" : "warn";
+      canais.push({ canal: nomeCanal(c.canal), leads: c.leads, fechados: c.fechados, receita: c.receitaMensal + c.receitaEstimada, nivel });
     }
     const t = origem.total;
     if (t.leads >= 10 && origem.semOrigem / t.leads >= LIMITES.semOrigem)
-      add({ nivel: "warn", area: "WhatsApp", titulo: `${pct(origem.semOrigem / t.leads)} dos contatos sem origem`, conta: `${origem.semOrigem} de ${t.leads} contatos.`, acao: "Use os links rastreados do ZapFlow na bio, no site e nos anúncios.", href: "/marketing/origem" });
+      add({ nivel: "warn", area: "WhatsApp", titulo: `${pct(origem.semOrigem / t.leads)} dos contatos sem origem`, conta: `${origem.semOrigem} de ${t.leads} contatos.`, acao: "Preencha “De onde veio” na conversa.", href: "/marketing/origem" });
     const lp = razao(local.propostasCriadas, t.leads);
     if (lp !== null && t.leads >= 10 && lp < 0.2) add({ nivel: "warn", area: "Vendas", titulo: `Poucos contatos viram proposta (${pct(lp)})`, conta: `${local.propostasCriadas} propostas para ${t.leads} contatos.`, acao: "Responda rápido e envie proposta na primeira conversa.", href: "/oportunidades/propostas" });
   }
@@ -148,8 +139,8 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
   const saldo = local.novos.mrr - local.perdidos.mrr;
   if (local.perdidos.mrr > 0 && saldo < 0)
     add({ nivel: "bad", area: "Carteira", titulo: "O escritório encolheu no período", conta: `Entrou ${reais(local.novos.mrr)}/mês, saiu ${reais(local.perdidos.mrr)}/mês: saldo ${reais(saldo)}/mês.`, acao: "Veja os clientes em risco antes que saiam.", href: "/relacionamento/risco" });
-  else if (local.novos.clientes === 0 && origem && origem.total.fechados > 0) add({ nivel: "warn", area: "Carteira", titulo: "Fechou no ZapFlow, mas sem contrato aqui",
-    conta: `${plural(origem.total.fechados, "contato")} em “Fechado” no ZapFlow e 0 contratos iniciados aqui no período.`, acao: "Cadastre os fechados: eles entram no faturamento.", href: "/oportunidades/fechados" });
+  else if (local.novos.clientes === 0 && origem && origem.total.fechados > 0) add({ nivel: "warn", area: "Carteira", titulo: "Fechou, mas sem contrato aqui",
+    conta: `${plural(origem.total.fechados, "contato")} em “Fechado” no WhatsApp e 0 contratos iniciados aqui no período.`, acao: "Cadastre os fechados: eles entram no faturamento.", href: "/whatsapp/fechados" });
   else if (local.novos.clientes === 0) add({ nivel: "warn", area: "Carteira", titulo: "Nenhum cliente novo no período", conta: "0 contratos iniciados.", acao: "Cobre as propostas abertas e reforce o canal que mais fecha.", href: "/oportunidades/propostas" });
 
   const ordem: Record<Nivel, number> = { bad: 0, warn: 1, ok: 2 };
@@ -157,15 +148,14 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
   return {
     periodo: o.periodo ?? snap?.periodo.nome ?? "Últimos 30 dias", funil, alertas, canais,
     saldo: { novos: local.novos, perdidos: local.perdidos, mrr: saldo },
-    nota: notaGeral(alertas), temSite: Boolean(snap), temZap: Boolean(origem),
+    nota: notaGeral(alertas), temSite: Boolean(snap), temWhats: Boolean(origem),
   };
 }
 
-/** Monta a análise com o que estiver ligado (site, ZapFlow) e os dados daqui. Nunca lança erro: o que falhar fica de fora. */
-export async function lerAnalise(db: DB, hoje: string, periodo = "30d", o: { esperaMs?: number } = {}): Promise<Analise & { erros: string[] }> {
+/** Monta a análise com o que estiver ligado (site) e os dados daqui. Nunca lança erro: o que falhar fica de fora. */
+export async function lerAnalise(db: DB, hoje: string, periodo = "30d"): Promise<Analise & { erros: string[] }> {
   const { lerCrescimento, origemPainel } = await import("./crescimento.ts");
   const { buscarOrigens, montarRelatorio } = await import("./origem.ts");
-  const { sistemaZapflow } = await import("./fechados.ts");
   const erros: string[] = [];
   let snap: Snapshot | null = null;
   if (origemPainel(db)) {
@@ -174,12 +164,7 @@ export async function lerAnalise(db: DB, hoje: string, periodo = "30d", o: { esp
   }
   const de = snap?.periodo.de ?? new Date(Date.parse(`${hoje}T12:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
   const ate = snap?.periodo.ate ?? hoje;
-  let origem: ReturnType<typeof montarRelatorio> | null = null;
-  if (sistemaZapflow(db)) {
-    // no Painel espera pouco: se o ZapFlow demorar, a análise sai sem ele em vez de travar a tela
-    const busca = buscarOrigens(db, de);
-    const limite = o.esperaMs ? new Promise<never>((_, rej) => setTimeout(() => rej(new Error("demorou para responder")), o.esperaMs)) : null;
-    try { origem = montarRelatorio(db, await (limite ? Promise.race([busca, limite]) : busca)); } catch (e) { busca.catch(() => {}); erros.push(`ZapFlow: ${(e as Error).message}`); }
-  }
+  const usa = db.prepare(`SELECT 1 FROM wa_contatos LIMIT 1`).get();
+  const origem = usa ? montarRelatorio(db, buscarOrigens(db, de)) : null;
   return { ...analisar({ snap, origem, local: dadosLocais(db, de, ate, hoje), periodo: snap?.periodo.nome }), erros };
 }

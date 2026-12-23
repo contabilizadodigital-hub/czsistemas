@@ -6,16 +6,18 @@ import { Aviso } from "@/components/ui";
 import { Atualizar, Compositor, FimDaConversa, Preparar } from "@/components/whatsapp";
 import { itensPendentes, sugerirItem, sugerirTipo, TIPOS_ARQUIVO } from "@/lib/arquivos-recebidos";
 import { exigirLogin } from "@/lib/auth";
+import { telefoneWhatsApp } from "@/lib/cobranca";
 import { getDb } from "@/lib/db";
 import { prefixoLink } from "@/lib/links-publicos";
 import { mensagemProposta, NOME_CICLO, proposta } from "@/lib/propostas";
 import { pode } from "@/lib/usuarios";
-import { brl, hoje, mesAtual } from "@/lib/util";
+import { brl, hoje, mesAtual, plural } from "@/lib/util";
 import { situacaoWhatsApp } from "@/lib/whatsapp/conexao";
 import {
   buscar, citadosNoTexto, conversas, ETAPAS, indiceClientes, leadDoContato, mensagens, noFiltro, ORIGENS, propostaDoContato, telefoneTela,
   type Filtro, type LinhaConversa, type Mensagem,
 } from "@/lib/whatsapp/contatos";
+import { resumoDaImportacao } from "@/lib/whatsapp/importar-zapflow";
 import { contratoDoCliente, nomeEscritorio, pendenciasDoCliente, retomarProposta } from "@/lib/whatsapp/painel";
 import { cadastrarClienteAcao, guardarAcao, ignorarAcao, ligarClienteAcao, novaConversaAcao, novoContatoAcao, salvarContatoAcao, semRespostaAcao } from "../acoes-whatsapp";
 
@@ -47,6 +49,7 @@ export default async function Conversas({ searchParams }: { searchParams: SP }) 
   const editar = pode(u, "obrigacoes.editar"), financeiro = pode(u, "financeiro.ver");
   const con = situacaoWhatsApp(db), conectado = con.status === "conectado";
   const todas = conversas(db);
+  const resumo = pode(u, "integracoes") ? resumoDaImportacao(db) : null, imp = resumo && !resumo.vista ? resumo : null;
 
   if (!con.ligada && !todas.length) return (
     <>
@@ -55,7 +58,7 @@ export default async function Conversas({ searchParams }: { searchParams: SP }) 
       <div className="card wa-inicio">
         <h2>As conversas do escritório, aqui dentro</h2>
         <p>Cada mensagem já aparece com o cliente, o que está pendente e a resposta preparada. Você confere e clica em Enviar.</p>
-        {pode(u, "integracoes") ? <Link className="btn" href="/whatsapp/conexao">Conectar um número de teste</Link> : <p className="muted">Peça a um administrador para conectar.</p>}
+        {pode(u, "integracoes") ? <Link className="btn" href="/whatsapp/conexao">Conectar o WhatsApp</Link> : <p className="muted">Peça a um administrador para conectar.</p>}
       </div>
     </>
   );
@@ -79,9 +82,10 @@ export default async function Conversas({ searchParams }: { searchParams: SP }) 
       <h1 className="so-leitor">WhatsApp: conversas</h1>
       <Atualizar />
       <div className="wa" data-v={vista}>
-        {(sp.msg || con.erro) && <div className="wa-avisos">
+        {(sp.msg || con.erro || imp) && <div className="wa-avisos">
           <Aviso msg={sp.msg} />
           {con.erro && <div className="aviso erro">{con.erro} {pode(u, "integracoes") && <Link href="/whatsapp/conexao">Ver conexão</Link>}</div>}
+          {imp && <div className="aviso">Veio do ZapFlow: {plural(imp.contatos.novos + imp.contatos.juntados, "contato")} e {plural(imp.mensagens.entraram, "mensagem")}. <Link href="/whatsapp/conexao#importacao">Ver o resumo</Link></div>}
         </div>}
         <div className="wa-tres">
           <section className="wa-lista" aria-label="Lista de conversas">
@@ -146,7 +150,7 @@ function Conversa({ c, editar, conectado, marcar, filtro, lista, quem }: { c: Li
         })}
         <FimDaConversa id={c.id} ultima={ms.at(-1)?.id ?? 0} marcar={marcar} />
       </div>
-      {editar && <Compositor contato={c.id} conectado={conectado} />}
+      {editar && <Compositor contato={c.id} conectado={conectado} telefone={telefoneWhatsApp(c.telefone)} />}
     </section>
   );
 }
@@ -161,10 +165,11 @@ function Balao({ m, c, editar, filtro }: { m: Mensagem; c: LinhaConversa; editar
       {(m.tipo === "arquivo" || (!tem && m.tipo !== "texto" && m.tipo !== "outro")) && (
         <div className="wa-arq"><span aria-hidden="true">{(m.arquivo_nome?.split(".").pop() ?? "").slice(0, 4).toUpperCase() || "ARQ"}</span>
           <div>{tem ? <a href={href} target="_blank" rel="noopener noreferrer">{m.arquivo_nome}</a> : <b>{m.tipo === "audio" ? "Áudio" : m.tipo === "imagem" ? "Foto" : m.arquivo_nome}</b>}
-            <small>{m.erro && !eu ? m.erro : tem ? kb(m.tamanho) : "baixando…"}</small></div></div>
+            <small>{m.erro && !eu ? m.erro : tem ? kb(m.tamanho) : eu || m.historico ? "Abra no celular." : "baixando…"}</small></div></div>
       )}
       {m.texto && <p>{m.texto}</p>}
-      {!eu && m.arquivo_id && <span className="wa-ok">✓ Guardado na ficha{m.guardado ? `: ${TIPOS_ARQUIVO[m.guardado]}` : ""}</span>}
+      {!eu && Boolean(m.na_fila) && <Link className="wa-ok" href="/documentos?aba=arquivos">Em Documentos, para conferir</Link>}
+      {!eu && m.arquivo_id && !m.na_fila && <span className="wa-ok">✓ Guardado na ficha{m.guardado ? `: ${TIPOS_ARQUIVO[m.guardado]}` : ""}</span>}
       {!eu && editar && c.cliente && m.tem_arquivo > 0 && !m.arquivo_id && (m.tipo === "arquivo" || m.tipo === "imagem") && <Guardar m={m} cliente={c.cliente} filtro={filtro} />}
       <time title={new Date(m.em).toLocaleString("pt-BR", { timeZone: TZ })}>{hora(m.em)}{eu ? ` · ${parada ? "sem confirmação, confira no celular" : SITUACAO[m.situacao] ?? ""}${m.por === "celular" ? " pelo celular" : ""}` : ""}</time>
       {eu && m.erro && <small className="wa-erro">{m.erro}</small>}
@@ -233,7 +238,8 @@ async function Quem({ c, editar, financeiro, cadastrar, propor, filtro, conv }: 
       const link = `${prefixoLink(db, "p", `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`).prefixo}${inteira.token_publico}`;
       texto = parado >= 3 ? retomarProposta(c.nome, escritorio, inteira.plano, link) : mensagemProposta(inteira, link, escritorio);
     }
-    const nova = `/oportunidades/propostas?${new URLSearchParams({ lead: leadDoContato(c.id), nome: c.nome ?? "", telefone: c.telefone ? telefoneTela(c.telefone) : "", plano: c.interesse ?? "" })}`;
+    const nova = `/oportunidades/propostas?${new URLSearchParams({ lead: leadDoContato(c.id), nome: c.nome ?? "", telefone: c.telefone ? telefoneTela(c.telefone) : "", plano: c.interesse ?? "", documento: c.documento ?? "", email: c.email ?? "",
+      valor: c.valor_centavos ? (c.valor_centavos / 100).toFixed(2).replace(".", ",") : "" })}`;
     const cad = cadastrar && (
       <BotaoJanela rotulo="Cadastrar como cliente" titulo="Cadastrar como cliente" classe={c.etapa === "fechado" ? "" : "sec"} largura={480}>
         <form action={cadastrarClienteAcao} className="wa-form">{oculto}
@@ -246,12 +252,14 @@ async function Quem({ c, editar, financeiro, cadastrar, propor, filtro, conv }: 
     return (
       <aside className="wa-quem" aria-label="Quem é">{volta}
         {topo(c.titulo, telefoneTela(c.telefone), <span className="tag info">Novo contato</span>)}
-        <form action={salvarContatoAcao} className="wa-sec wa-form" key={`${c.id}${c.etapa}${c.origem}${c.nome}`}>{oculto}
+        <form action={salvarContatoAcao} className="wa-sec wa-form" key={`${c.id}${c.etapa}${c.origem}${c.nome}${c.valor_centavos}${c.anotacoes}`}>{oculto}
           <h3>Venda</h3>
           <label>Nome<input name="nome" defaultValue={c.nome ?? ""} maxLength={80} disabled={!editar} /></label>
           <label>De onde veio<input name="origem" list="wa-origens" defaultValue={c.origem ?? ""} maxLength={40} placeholder="Instagram, site, indicação…" disabled={!editar} /></label>
           <datalist id="wa-origens">{ORIGENS.map((o) => <option key={o} value={o} />)}</datalist>
           <label>Interesse<input name="interesse" defaultValue={c.interesse ?? ""} maxLength={120} placeholder="Abertura, troca de contador…" disabled={!editar} /></label>
+          <label>Valor combinado por mês (R$)<input name="valor" inputMode="decimal" defaultValue={c.valor_centavos ? (c.valor_centavos / 100).toFixed(2).replace(".", ",") : ""} maxLength={20} disabled={!editar} /></label>
+          <label>Anotações<textarea name="anotacoes" rows={3} maxLength={2000} defaultValue={c.anotacoes ?? ""} disabled={!editar} /></label>
           <label>Etapa<select name="etapa" defaultValue={c.etapa} disabled={!editar}>{Object.entries(ETAPAS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
           {editar && <div className="acoes"><button type="submit" className="mini sec">Salvar</button></div>}
         </form>

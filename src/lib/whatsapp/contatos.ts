@@ -19,6 +19,9 @@ export type Contato = {
   id: number; chave: string; telefone: string | null; jid: string | null; lid: string | null; nome: string | null;
   tipo: "desconhecido" | "novo" | "cliente" | "ignorado"; cliente_id: number | null; etapa: Etapa; origem: string | null; interesse: string | null;
   espera_desde: string | null; nao_lidas: number; ultima_em: string | null; criado_em: string;
+  /** funil: valor combinado e dados que ainda não estão no cadastro de clientes */
+  valor_centavos: number; email: string | null; documento: string | null; cidade: string | null; anotacoes: string | null; fechado_em: string | null;
+  origem_canal: string | null; origem_fonte: string | null; origem_meio: string | null; origem_campanha: string | null; zapflow_id: string | null;
 };
 
 /**
@@ -84,26 +87,77 @@ export function sugerirOrigem(texto: string, link: string | null): string | null
 
 export const contato = (db: DB, id: number) => db.prepare(`SELECT * FROM wa_contatos WHERE id = ?`).get(id) as Contato | undefined;
 
+/* ------------------------------ números ocultos (@lid) ------------------------------ */
+
+/** "123:4@lid" e "123@lid" são a mesma pessoa em aparelhos diferentes. */
+export const lidLimpo = (l: string | null | undefined) => (l ? l.replace(/:\d+(?=@)/, "") : null);
+const telefoneDoLid = (db: DB, lid: string | null) =>
+  (lid ? (db.prepare(`SELECT telefone FROM wa_lids WHERE lid = ?`).get(lid) as { telefone: string } | undefined)?.telefone ?? null : null);
+
+/**
+ * Guarda de qual telefone é cada número oculto e refaz o que já tinha chegado sem telefone: a conversa oculta
+ * se junta à do telefone. Devolve quantas conversas ganharam número.
+ */
+export function aplicarLids(db: DB, pares: { lid: string; telefone: string }[]): number {
+  const ins = db.prepare(`INSERT INTO wa_lids (lid, telefone) VALUES (?, ?) ON CONFLICT (lid) DO UPDATE SET telefone = excluded.telefone`);
+  const oculto = db.prepare(`SELECT id, jid FROM wa_contatos WHERE lid = ? AND telefone IS NULL`);
+  return transacao(db, () => {
+    let n = 0;
+    for (const p of pares) {
+      const lid = lidLimpo(p.lid), tel = soDigitos(p.telefone.replace(/[:@].*$/, ""));
+      if (!lid?.endsWith("@lid") || tel.length < 8) continue;
+      ins.run(lid, tel);
+      const c = oculto.get(lid) as { id: number; jid: string | null } | undefined;
+      if (c) { acharContato(db, { telefone: tel, jid: c.jid ?? "", lid, nome: null }); n++; }
+      else db.prepare(`UPDATE wa_contatos SET lid = ? WHERE chave = ? AND lid IS NULL`).run(lid, chaveTelefone(tel) ?? tel);
+    }
+    return n;
+  });
+}
+
+/** Nome que veio da agenda do celular ou do perfil: só preenche quem está sem nome. */
+export function aplicarNomes(db: DB, l: { jid: string; nome: string }[]) {
+  const porLid = db.prepare(`UPDATE wa_contatos SET nome = ? WHERE lid = ? AND nome IS NULL`), porTel = db.prepare(`UPDATE wa_contatos SET nome = ? WHERE chave = ? AND nome IS NULL`);
+  transacao(db, () => {
+    for (const x of l) {
+      const nome = x.nome.trim().slice(0, 80), jid = lidLimpo(x.jid) ?? "";
+      if (!nome) continue;
+      if (jid.endsWith("@lid")) porLid.run(nome, jid);
+      else if (jid.endsWith("@s.whatsapp.net")) { const t = jid.replace(/@.*$/, ""); porTel.run(nome, chaveTelefone(t) ?? t); }
+    }
+  });
+}
+
+/** Junta a conversa oculta na do telefone, sem perder nada que a pessoa já tinha preenchido. */
+function juntar(db: DB, fica: Contato, sai: Contato) {
+  db.prepare(`UPDATE wa_mensagens SET contato_id = ? WHERE contato_id = ?`).run(fica.id, sai.id);
+  db.prepare(`UPDATE propostas SET lead_zapflow = ? WHERE lead_zapflow = ?`).run(leadDoContato(fica.id), leadDoContato(sai.id));
+  db.prepare(`UPDATE OR IGNORE leads_zapflow SET contato_id = ? WHERE contato_id = ?`).run(leadDoContato(fica.id), leadDoContato(sai.id));
+  db.prepare(`DELETE FROM wa_contatos WHERE id = ?`).run(sai.id);
+  db.prepare(`UPDATE wa_contatos SET nome = COALESCE(nome, ?), cliente_id = COALESCE(cliente_id, ?), tipo = CASE WHEN tipo = 'desconhecido' THEN ? ELSE tipo END,
+      etapa = CASE WHEN etapa = 'novo' THEN ? ELSE etapa END, origem = COALESCE(origem, ?), interesse = COALESCE(interesse, ?), fechado_em = COALESCE(fechado_em, ?),
+      valor_centavos = CASE WHEN valor_centavos = 0 THEN ? ELSE valor_centavos END, zapflow_id = COALESCE(zapflow_id, ?),
+      espera_desde = COALESCE(espera_desde, ?), nao_lidas = nao_lidas + ?, ultima_em = NULLIF(MAX(COALESCE(ultima_em, ''), COALESCE(?, '')), '') WHERE id = ?`)
+    .run(sai.nome, sai.cliente_id, sai.tipo, sai.etapa, sai.origem, sai.interesse, sai.fechado_em, sai.valor_centavos, sai.zapflow_id, sai.espera_desde, sai.nao_lidas, sai.ultima_em, fica.id);
+}
+
 /** Acha ou cria o contato. Quem primeiro chegou sem número (@lid) e depois mostrou o número vira um contato só. */
 export function acharContato(db: DB, d: { telefone: string | null; jid: string; lid: string | null; nome: string | null }): Contato {
-  const tel = d.telefone ? telefoneWhatsApp(d.telefone) ?? soDigitos(d.telefone) : null;
+  const lid = lidLimpo(d.lid), numero = d.telefone ?? telefoneDoLid(db, lid);
+  const tel = numero ? telefoneWhatsApp(numero) ?? soDigitos(numero) : null;
   const chave = tel ? chaveTelefone(tel) ?? tel : null;
   const porTel = chave ? db.prepare(`SELECT * FROM wa_contatos WHERE chave = ?`).get(chave) as Contato | undefined : undefined;
-  const porLid = d.lid ? db.prepare(`SELECT * FROM wa_contatos WHERE lid = ? ORDER BY telefone IS NULL LIMIT 1`).get(d.lid) as Contato | undefined : undefined;
+  const porLid = lid ? db.prepare(`SELECT * FROM wa_contatos WHERE lid = ? ORDER BY telefone IS NULL LIMIT 1`).get(lid) as Contato | undefined : undefined;
   let c = porTel ?? porLid;
-  if (porTel && porLid && porTel.id !== porLid.id && !porLid.telefone) {
-    db.prepare(`UPDATE wa_mensagens SET contato_id = ? WHERE contato_id = ?`).run(porTel.id, porLid.id);
-    db.prepare(`UPDATE wa_contatos SET cliente_id = COALESCE(cliente_id, ?), espera_desde = COALESCE(espera_desde, ?), nao_lidas = nao_lidas + ?,
-      ultima_em = MAX(COALESCE(ultima_em, ''), COALESCE(?, '')) WHERE id = ?`).run(porLid.cliente_id, porLid.espera_desde, porLid.nao_lidas, porLid.ultima_em, porTel.id);
-    db.prepare(`DELETE FROM wa_contatos WHERE id = ?`).run(porLid.id);
-  }
+  if (porTel && porLid && porTel.id !== porLid.id && !porLid.telefone) juntar(db, porTel, porLid);
+  if (lid && d.telefone && tel) db.prepare(`INSERT OR IGNORE INTO wa_lids (lid, telefone) VALUES (?, ?)`).run(lid, tel);
   if (!c) {
     const id = db.prepare(`INSERT INTO wa_contatos (chave, telefone, jid, lid, nome) VALUES (?, ?, ?, ?, ?)`)
-      .run(chave ?? `lid:${d.lid ?? d.jid}`, tel, d.jid || null, d.lid, d.nome).lastInsertRowid;
+      .run(chave ?? `lid:${lid ?? d.jid}`, tel, d.jid || null, lid, d.nome).lastInsertRowid;
     c = contato(db, Number(id))!;
   } else {
     db.prepare(`UPDATE wa_contatos SET chave = COALESCE(?, chave), telefone = COALESCE(telefone, ?), jid = COALESCE(NULLIF(?, ''), jid), lid = COALESCE(?, lid), nome = COALESCE(nome, ?) WHERE id = ?`)
-      .run(chave, tel, d.jid, d.lid, d.nome, c.id);
+      .run(chave, tel, d.jid, lid, d.nome, c.id);
     c = contato(db, c.id)!;
   }
   return c;
@@ -115,11 +169,27 @@ export type NovaMensagem = {
   midia?: { nome: string; mime: string; tamanho: number; segundos: number | null } | null;
 };
 
-/** Guarda a mensagem que chegou (ou que você mandou pelo celular). A mesma mensagem duas vezes não duplica: devolve null. */
-export function registrarMensagem(db: DB, m: NovaMensagem): number | null {
+const SEM_MIDIA = "Mensagem antiga: abra o arquivo no celular.";
+
+/**
+ * Guarda a mensagem que chegou (ou que você mandou pelo celular). A mesma mensagem duas vezes não duplica: devolve null.
+ * `historico`: conversa antiga trazida ao conectar. Só entra na conversa: não conta como não lida nem vira pedido.
+ */
+export function registrarMensagem(db: DB, m: NovaMensagem, historico = false): number | null {
   if (db.prepare(`SELECT 1 FROM wa_mensagens WHERE wa_id = ?`).get(m.waId)) return null;
   return transacao(db, () => {
     const c = acharContato(db, m);
+    // já veio na importação, que não tinha o código do WhatsApp nas mensagens enviadas: completa em vez de repetir
+    const igual = db.prepare(`SELECT id FROM wa_mensagens WHERE contato_id = ? AND wa_id IS NULL AND chave LIKE 'zapflow:%' AND de = ? AND texto = ?
+      AND ABS(julianday(em) - julianday(?)) * 86400 <= 120 ORDER BY ABS(julianday(em) - julianday(?)) LIMIT 1`).get(c.id, m.minha ? "escritorio" : "contato", m.texto, m.em, m.em) as { id: number } | undefined;
+    if (igual) { db.prepare(`UPDATE wa_mensagens SET wa_id = ? WHERE id = ?`).run(m.waId, igual.id); return null; }
+    if (historico) {
+      const id = Number(db.prepare(`INSERT INTO wa_mensagens (contato_id, wa_id, de, tipo, texto, arquivo_nome, mime, tamanho, segundos, situacao, por, em, historico, erro)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`).run(c.id, m.waId, m.minha ? "escritorio" : "contato", m.tipo, m.texto, m.midia?.nome ?? null, m.midia?.mime ?? null,
+        m.midia?.tamanho ?? null, m.midia?.segundos ?? null, m.minha ? "enviada" : "recebida", m.minha ? "celular" : null, m.em, m.midia ? SEM_MIDIA : null).lastInsertRowid);
+      db.prepare(`UPDATE wa_contatos SET ultima_em = MAX(COALESCE(ultima_em, ''), ?) WHERE id = ?`).run(m.em, c.id);
+      return id;
+    }
     const primeira = !c.ultima_em;
     const id = Number(db.prepare(`INSERT INTO wa_mensagens (contato_id, wa_id, de, tipo, texto, arquivo_nome, mime, tamanho, segundos, situacao, por, em)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(c.id, m.waId, m.minha ? "escritorio" : "contato", m.tipo, m.texto, m.midia?.nome ?? null, m.midia?.mime ?? null,
@@ -139,6 +209,16 @@ export function registrarMensagem(db: DB, m: NovaMensagem): number | null {
   });
 }
 
+/** Histórico que o WhatsApp manda ao conectar: só os últimos dias, em uma transação por lote. Devolve quantas entraram. */
+export function registrarHistorico(db: DB, ms: NovaMensagem[], dias = 30, agora = Date.now()): number {
+  const corte = new Date(agora - dias * 86_400_000).toISOString();
+  return transacao(db, () => {
+    let n = 0;
+    for (const m of ms) if (m.em >= corte) try { if (registrarMensagem(db, m, true)) n++; } catch (e) { console.error("[whatsapp] mensagem antiga ignorada:", (e as Error).message); }
+    return n;
+  });
+}
+
 export const guardarMidia = (db: DB, id: number, conteudo: Buffer) => db.prepare(`UPDATE wa_mensagens SET conteudo = ?, tamanho = ? WHERE id = ?`).run(conteudo, conteudo.length, id);
 export const erroDaMidia = (db: DB, id: number, erro: string) => db.prepare(`UPDATE wa_mensagens SET erro = ? WHERE id = ?`).run(erro.slice(0, 200), id);
 
@@ -152,11 +232,11 @@ export function atualizarSituacao(db: DB, waId: string, nova: "enviada" | "entre
 
 export type Mensagem = {
   id: number; de: "contato" | "escritorio"; tipo: TipoMensagem; texto: string; arquivo_nome: string | null; mime: string | null; tamanho: number | null; segundos: number | null;
-  tem_arquivo: number; arquivo_id: number | null; guardado: string | null; situacao: string; erro: string | null; por: string | null; em: string;
+  tem_arquivo: number; arquivo_id: number | null; guardado: string | null; na_fila: number; historico: number; situacao: string; erro: string | null; por: string | null; em: string;
 };
 /** As últimas mensagens da conversa, da mais antiga para a mais nova. */
 export function mensagens(db: DB, contatoId: number, limite = 80): Mensagem[] {
-  return (db.prepare(`SELECT m.id, m.de, m.tipo, m.texto, m.arquivo_nome, m.mime, m.tamanho, m.segundos, m.conteudo IS NOT NULL AS tem_arquivo, m.arquivo_id, a.tipo AS guardado, m.situacao, m.erro, m.por, m.em
+  return (db.prepare(`SELECT m.id, m.de, m.tipo, m.texto, m.arquivo_nome, m.mime, m.tamanho, m.segundos, m.conteudo IS NOT NULL AS tem_arquivo, m.arquivo_id, a.tipo AS guardado, a.status = 'conferir' AS na_fila, m.historico, m.situacao, m.erro, m.por, m.em
     FROM wa_mensagens m LEFT JOIN arquivos_recebidos a ON a.id = m.arquivo_id WHERE m.contato_id = ? ORDER BY m.em DESC, m.id DESC LIMIT ?`).all(contatoId, limite) as Mensagem[]).reverse();
 }
 
@@ -185,6 +265,8 @@ export function buscar(l: LinhaConversa[], q: string): LinhaConversa[] {
   return l.filter((c) => c.busca.includes(t) || (d.length >= 4 && (c.telefone ?? "").includes(d)));
 }
 
+/** Já tem conversa guardada ou está conectado: as telas que leem as conversas aparecem. */
+export const usaWhatsApp = (db: DB) => Boolean(db.prepare(`SELECT 1 FROM wa_contatos UNION ALL SELECT 1 FROM wa_conexao WHERE ligada = 1 LIMIT 1`).get());
 export const esperandoResposta = (db: DB) => (db.prepare(`SELECT COUNT(*) AS n FROM wa_contatos WHERE espera_desde IS NOT NULL AND tipo <> 'ignorado'`).get() as { n: number }).n;
 export const ignorados = (db: DB) => db.prepare(`SELECT id, nome, telefone FROM wa_contatos WHERE tipo = 'ignorado' ORDER BY id DESC`).all() as Pick<Contato, "id" | "nome" | "telefone">[];
 
@@ -201,14 +283,30 @@ export const virarNovoContato = (db: DB, id: number) => db.prepare(`UPDATE wa_co
 export const ignorar = (db: DB, id: number) => db.prepare(`UPDATE wa_contatos SET tipo = 'ignorado', espera_desde = NULL, nao_lidas = 0 WHERE id = ?`).run(id);
 export const voltarIgnorado = (db: DB, id: number) => db.prepare(`UPDATE wa_contatos SET tipo = 'desconhecido' WHERE id = ? AND tipo = 'ignorado'`).run(id);
 
-export function salvarContato(db: DB, id: number, d: { nome: string; origem: string; interesse: string; etapa: string }) {
+export function salvarContato(db: DB, id: number, d: { nome: string; origem: string; interesse: string; etapa: string; anotacoes?: string; valor_centavos?: number }) {
   if (!(d.etapa in ETAPAS)) throw new Error("Etapa desconhecida.");
-  db.prepare(`UPDATE wa_contatos SET nome = ?, origem = ?, interesse = ?, etapa = ? WHERE id = ?`)
-    .run(d.nome.trim().slice(0, 80) || null, d.origem.trim().slice(0, 40) || null, d.interesse.trim().slice(0, 120) || null, d.etapa, id);
+  transacao(db, () => {
+    db.prepare(`UPDATE wa_contatos SET nome = ?, origem_canal = CASE WHEN origem IS ? THEN origem_canal END, origem = ?, interesse = ? WHERE id = ?`)
+      .run(d.nome.trim().slice(0, 80) || null, d.origem.trim().slice(0, 40) || null, d.origem.trim().slice(0, 40) || null, d.interesse.trim().slice(0, 120) || null, id);
+    if (d.anotacoes !== undefined) db.prepare(`UPDATE wa_contatos SET anotacoes = ? WHERE id = ?`).run(d.anotacoes.trim().slice(0, 2000) || null, id);
+    if (d.valor_centavos !== undefined) db.prepare(`UPDATE wa_contatos SET valor_centavos = ? WHERE id = ?`).run(Math.max(0, Math.round(d.valor_centavos) || 0), id);
+    porEtapa(db, id, d.etapa as Etapa);
+  });
+}
+/** Troca a etapa e guarda quando fechou. */
+function porEtapa(db: DB, id: number, etapa: Etapa) {
+  db.prepare(`UPDATE wa_contatos SET fechado_em = CASE WHEN ? <> 'fechado' THEN NULL WHEN etapa = 'fechado' THEN COALESCE(fechado_em, ?) ELSE ? END, etapa = ? WHERE id = ?`)
+    .run(etapa, new Date().toISOString(), new Date().toISOString(), etapa, id);
 }
 export function mudarEtapa(db: DB, id: number, etapa: string) {
   if (!(etapa in ETAPAS)) throw new Error("Etapa desconhecida.");
-  db.prepare(`UPDATE wa_contatos SET etapa = ?, tipo = CASE WHEN tipo = 'desconhecido' THEN 'novo' ELSE tipo END WHERE id = ?`).run(etapa, id);
+  porEtapa(db, id, etapa as Etapa);
+  db.prepare(`UPDATE wa_contatos SET tipo = 'novo' WHERE id = ? AND tipo = 'desconhecido'`).run(id);
+}
+/** Virou cliente aqui (cadastro ou proposta assinada): liga o número e fecha a venda. */
+export function virouCliente(db: DB, id: number, clienteId: number) {
+  ligarAoCliente(db, id, clienteId);
+  porEtapa(db, id, "fechado");
 }
 
 /** Abre a conversa com um telefone (nada é enviado). */
@@ -238,8 +336,7 @@ export function cadastrarCliente(db: DB, id: number, d: { nome: string; document
       clienteId = Number(db.prepare(`INSERT INTO clientes (nome, documento, telefone, sistema_origem_id) VALUES (?, ?, ?, ?)`).run(nome, doc, c.telefone ? telefoneTela(c.telefone) : null, sis?.id ?? null).lastInsertRowid);
       iniciarOnboarding(db, clienteId);
     }
-    ligarAoCliente(db, id, clienteId);
-    db.prepare(`UPDATE wa_contatos SET etapa = 'fechado' WHERE id = ?`).run(id);
+    virouCliente(db, id, clienteId);
     return { clienteId, novo: !ja };
   });
 }

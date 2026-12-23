@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { abrirBanco } from "../src/lib/db.ts";
-import { buscarPedidosZapflow, classificar, pedidosParaResponder, resolverPedido, sugerirResposta, vincularCliente } from "../src/lib/autoatendimento.ts";
+import { buscarPedidos, classificar, pedidosParaResponder, resolverPedido, sugerirResposta, vincularCliente } from "../src/lib/autoatendimento.ts";
 
 const HOJE = "2026-12-19";
 
@@ -11,7 +11,6 @@ function preparar() {
   const cli = Number(db.prepare(`INSERT INTO clientes (nome, documento, telefone) VALUES ('Padaria Pão Dourado', '11444777000161', '(27) 99999-0000')`).run().lastInsertRowid);
   const esc = (db.prepare(`SELECT id FROM sistemas WHERE slug = 'esc'`).get() as { id: number } | undefined)?.id
     ?? Number(db.prepare(`INSERT INTO sistemas (slug, nome, area) VALUES ('esc', 'Escritório', 'escritorio')`).run().lastInsertRowid);
-  db.prepare(`INSERT OR REPLACE INTO sistemas (slug, nome, area, api_url, api_token) VALUES ('zapflow', 'ZapFlow', 'zapflow', 'http://zap.local/api/central/{recurso}', 'tk')`).run();
   return { db, cli, esc };
 }
 
@@ -54,31 +53,24 @@ test("autoatendimento: sugestões com os dados da Central (só informação)", (
   assert.doesNotMatch(p("guia"), /11444777000161/);
 });
 
-test("autoatendimento: busca no ZapFlow, identifica o cliente e não repete", async () => {
+test("autoatendimento: separa os pedidos das conversas, identifica o cliente e não repete", () => {
   const { db, cli } = preparar();
-  const urls: string[] = [];
-  let lote = [
-    { id: "m1", texto: "me manda a segunda via do boleto", recebido_em: "2026-12-18T10:00:00.000Z", telefone: "5527999990000", contato_nome: "Padaria" },
-    { id: "m2", texto: "obrigado pelo documento", recebido_em: "2026-12-18T11:00:00.000Z", telefone: "5511988887777" },
-    { id: "m3", texto: "tudo certo?", recebido_em: "2026-12-18T12:00:00.000Z" },
-  ];
-  const f = (async (u: string, init?: RequestInit) => {
-    urls.push(u);
-    assert.equal((init!.headers as Record<string, string>).Authorization, "Bearer tk");
-    return new Response(JSON.stringify({ data: lote }), { status: 200 });
-  }) as typeof fetch;
-  assert.deepEqual(await buscarPedidosZapflow(db, f), { novos: 2, ignorados: 1 });
-  assert.equal(urls[0], "http://zap.local/api/central/pedidos");
+  const ct = (tel: string, nome: string, tipo = "desconhecido") => Number(db.prepare(`INSERT INTO wa_contatos (chave, telefone, nome, tipo) VALUES (?, ?, ?, ?)`).run(tel, tel, nome, tipo).lastInsertRowid);
+  const msg = (c: number, texto: string, em: string, historico = 0, de = "contato") => Number(db.prepare(`INSERT INTO wa_mensagens (contato_id, de, texto, situacao, em, historico) VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(c, de, texto, de === "contato" ? "recebida" : "enviada", em, historico).lastInsertRowid);
+  const a = ct("5527999990000", "Padaria"), b = ct("5511988887777", "Outra"), respondido = ct("5511977776666", "Já respondido"), ign = ct("5511966665555", "Amigo", "ignorado");
+  const m1 = msg(a, "me manda a segunda via do boleto", "2026-12-18T10:00:00.000Z"), m2 = msg(b, "obrigado pelo documento", "2026-12-18T11:00:00.000Z");
+  msg(b, "tudo certo?", "2026-12-18T12:00:00.000Z");
+  msg(a, "preciso da certidão", "2026-10-01T10:00:00.000Z", 1);                     // histórico importado não vira pedido
+  msg(respondido, "qual o valor do DAS?", "2026-12-18T10:00:00.000Z"); msg(respondido, "R$ 150", "2026-12-18T10:05:00.000Z", 0, "escritorio");
+  msg(ign, "manda o boleto", "2026-12-18T10:00:00.000Z");
+  assert.deepEqual(buscarPedidos(db), { novos: 2, ignorados: 1 });
   const l = pedidosParaResponder(db);
-  assert.deepEqual(l.map((p) => [p.externo_id, p.intencao, p.cliente_id]), [["m1", "boleto", cli], ["m2", "documentos", null]]);
-  assert.deepEqual(await buscarPedidosZapflow(db, f), { novos: 0, ignorados: 1 });
-  assert.equal(urls[1], `http://zap.local/api/central/pedidos?desde=${encodeURIComponent("2026-12-18T11:00:00.000Z")}`);
+  assert.deepEqual(l.map((p) => [p.externo_id, p.intencao, p.cliente_id]), [[`wa:${m1}`, "boleto", cli], [`wa:${m2}`, "documentos", null]]);
+  assert.equal(buscarPedidos(db).novos, 0);
   vincularCliente(db, l[1].id, cli);
   assert.equal(pedidosParaResponder(db)[1].cliente_id, cli);
   assert.equal(resolverPedido(db, l[0].id, "descartado", "eu"), 1);
   assert.equal(resolverPedido(db, l[0].id, "enviado", "eu"), 0); // já resolvido
   assert.equal(pedidosParaResponder(db).length, 1);
-  lote = [];
-  const f404 = (async () => new Response("", { status: 404 })) as unknown as typeof fetch;
-  await assert.rejects(buscarPedidosZapflow(db, f404), /Atualize o ZapFlow/);
 });

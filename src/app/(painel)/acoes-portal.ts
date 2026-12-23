@@ -11,10 +11,12 @@ import {
 } from "@/lib/portal-cliente";
 import { auditar } from "@/lib/usuarios";
 import { brl, dataBR, hoje, plural } from "@/lib/util";
+import type { ResultadoWa } from "@/lib/whatsapp/conexao";
+import { enviarPeloWhatsApp } from "@/lib/whatsapp/envio";
 
 /**
  * Portal do cliente (C4): tudo no clique. Publicar no site, trocar o link, tirar do ar, documentos da empresa,
- * guias publicadas/pagas e avisos de vencimento (enviados pelo ZapFlow só depois da sua confirmação).
+ * guias publicadas/pagas e avisos de vencimento (enviados pelo WhatsApp só depois da sua confirmação).
  */
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -122,26 +124,15 @@ export async function guiaPagaAcao(f: FormData) {
   voltar(aqui, `${desfazer ? "Guia voltou para “a pagar”." : "Guia marcada como paga."}${extra}`);
 }
 
-/** Avisos de vencimento: envia pelo ZapFlow só as guias marcadas, depois da confirmação na tela. */
-export async function enviarAvisosAcao(f: FormData) {
+/** Aviso de vencimento de UMA guia (a tela chama uma por vez, com intervalo). O que já saiu hoje não vai de novo. */
+export async function enviarAvisoAcao(id: number): Promise<ResultadoWa> {
   const u = await exigirPermissao("obrigacoes.editar");
-  const db = getDb();
-  const { enviarPeloZapflow, dadosDoEnvio, tipoDaOrigem } = await import("@/lib/zapflow-envio");
-  const marcadas = new Set(ids(f, "aviso"));
-  const aqui = caminhoSeguro(txt(f, "voltar"), "/obrigacoes?aba=guias");
-  if (!marcadas.size) voltar(aqui, "Erro: marque pelo menos uma guia.");
-  const d = hoje();
+  const db = getDb(), d = hoje();
+  const g = guiasParaAvisar(db, d).find((x) => x.id === Number(id));
+  if (!g) return { ok: false, erro: "Esta guia não está mais para avisar." };
   const site = siteConectado(db);
-  let ok = 0;
-  const erros: string[] = [];
-  for (const g of guiasParaAvisar(db, d).filter((x) => marcadas.has(x.id))) {
-    const link = g.publicada && site ? `${site.site}/api/link.php?t=${portalDoCliente(db, g.cliente_id)?.token ?? ""}` : null;
-    const r = await enviarPeloZapflow(db, {
-      telefone: g.telefone, documento: g.documento, texto: mensagemAviso(g, brl, dataBR, link, d), chave: `aviso-guia-${g.id}-${d}`,
-      arquivo: null, tipo: tipoDaOrigem("guias", false), dados: dadosDoEnvio(db, { clienteId: g.cliente_id, guiaId: g.id }),
-    });
-    if (r.ok) { registrarAviso(db, g.id); ok++; } else erros.push(`${g.cliente}: ${r.erro}`);
-  }
-  auditar(db, "avisos_guias", { usuarioId: u.id, email: u.email, detalhe: `${plural(ok, "aviso")}` });
-  voltar(aqui, `${plural(ok, "aviso enviado")} pelo ZapFlow.${erros.length ? ` Erro: ${erros.join("; ")}` : ""}`);
+  const link = g.publicada && site ? `${site.site}/api/link.php?t=${portalDoCliente(db, g.cliente_id)?.token ?? ""}` : null;
+  const r = await enviarPeloWhatsApp(db, { telefone: g.telefone, nome: g.cliente, clienteId: g.cliente_id, texto: mensagemAviso(g, brl, dataBR, link, d), chave: `aviso-guia-${g.id}-${d}`, por: u.nome });
+  if (r.ok) { registrarAviso(db, g.id); auditar(db, "avisos_guias", { usuarioId: u.id, email: u.email, detalhe: `guia ${g.id}` }); }
+  return r;
 }

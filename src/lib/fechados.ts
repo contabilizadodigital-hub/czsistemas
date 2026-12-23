@@ -1,54 +1,38 @@
 import type { DatabaseSync } from "node:sqlite";
 import { transacao } from "./db.ts";
-import type { Sistema } from "./financeiro.ts";
-import { buscarLista, type Fetcher } from "./integracoes.ts";
 import { sugeridosPara } from "./obrigacoes.ts";
 import { iniciarOnboarding } from "./vendas.ts";
 import { avisoDocumento, normalizarDocumento } from "./formatos.ts";
+import { contatoDoLead, indiceClientes, leadDoContato, telefoneTela, virouCliente, type Contato } from "./whatsapp/contatos.ts";
 
 /**
- * Leads fechados no funil do ZapFlow -> clientes do escritório.
- * A Central só lista o que está na etapa "Fechado" do ZapFlow. Nada é cadastrado sozinho:
- * a pessoa confere os dados, escolhe plano e valor e clica em "Cadastrar".
+ * Fechados: quem está na etapa "Fechado" do funil do WhatsApp e ainda não é cliente do escritório.
+ * Nada é cadastrado sozinho: a pessoa confere os dados, escolhe plano e valor e clica em "Cadastrar".
+ * A tabela leads_zapflow guarda quem foi cadastrado por aqui ou marcado "Não cadastrar" ("wa:<id do contato>").
  */
 
 type DB = DatabaseSync;
 
 export type LeadFechado = {
-  id: string; nome: string; telefone: string | null; email: string | null; documento: string | null;
+  id: string; contato: number; nome: string; telefone: string | null; email: string | null; documento: string | null;
   cidade: string | null; observacao: string | null; valor_centavos: number; proposta: string | null; fechado_em: string | null;
-  /** cliente da Central com o mesmo CPF/CNPJ (a assinatura vai para ele, sem criar outro) */
-  existente: { id: number; nome: string } | null;
 };
 
-const str = (v: unknown) => (v === null || v === undefined || String(v).trim() === "" ? null : String(v).trim());
-const soDigitos = (v: string | null) => (v ? v.replace(/\D/g, "") || null : null);
-
-export function sistemaZapflow(db: DB): Sistema | null {
-  const s = db.prepare(`SELECT * FROM sistemas WHERE slug = 'zapflow'`).get() as Sistema | undefined;
-  return s?.api_url && s.api_token ? s : null;
-}
-
-/** Busca no ZapFlow os leads em "Fechado" que ainda não foram cadastrados nem ignorados aqui. */
-export async function buscarFechados(db: DB, f: Fetcher = fetch): Promise<{ leads: LeadFechado[]; ocultos: number }> {
-  const sis = sistemaZapflow(db);
-  if (!sis) throw new Error("ZapFlow não conectado: configure a URL e o token em Integrações.");
-  const lista = await buscarLista(sis, "fechados", f, true);
-  if (lista === null) throw new Error("Esta versão do ZapFlow não tem a lista de fechados. Atualize o ZapFlow.");
-  const tratados = new Set((db.prepare(`SELECT contato_id FROM leads_zapflow`).all() as { contato_id: string }[]).map((r) => r.contato_id));
-  const porDoc = db.prepare(`SELECT id, nome FROM clientes WHERE documento = ? ORDER BY ativo DESC, id LIMIT 1`);
+/** Contatos em "Fechado" que não são clientes: nem ligados a um, nem com o mesmo CPF/CNPJ ou telefone. */
+export function buscarFechados(db: DB): { leads: LeadFechado[]; ocultos: number } {
+  const ix = indiceClientes(db);
+  const tratados = new Map((db.prepare(`SELECT contato_id, situacao FROM leads_zapflow`).all() as { contato_id: string; situacao: string }[]).map((r) => [r.contato_id, r.situacao]));
+  const porDoc = db.prepare(`SELECT 1 FROM clientes WHERE documento = ? AND ativo = 1`);
   const leads: LeadFechado[] = [];
   let ocultos = 0;
-  for (const l of lista) {
-    const id = str(l.id);
-    if (!id) continue;
-    if (tratados.has(id)) { ocultos++; continue; }
-    const doc = normalizarDocumento(str(l.documento));
+  for (const c of db.prepare(`SELECT * FROM wa_contatos WHERE etapa = 'fechado' AND tipo <> 'ignorado' ORDER BY COALESCE(fechado_em, ultima_em, criado_em) DESC`).all() as Contato[]) {
+    const id = leadDoContato(c.id), t = tratados.get(id);
+    if (t === "ignorado") { ocultos++; continue; }
+    if (t || c.tipo === "cliente" || c.cliente_id || ix.doTelefone(c.telefone).length || (c.documento && porDoc.get(c.documento))) continue;
+    const p = db.prepare(`SELECT plano, valor_centavos FROM propostas WHERE lead_zapflow = ? AND status <> 'cancelada' ORDER BY id DESC LIMIT 1`).get(id) as { plano: string; valor_centavos: number } | undefined;
     leads.push({
-      id, nome: str(l.nome) ?? "Sem nome", telefone: str(l.telefone), email: str(l.email), documento: doc,
-      cidade: str(l.cidade), observacao: str(l.observacao), valor_centavos: Math.max(0, Math.round(Number(l.valor_centavos) || 0)),
-      proposta: str(l.proposta), fechado_em: str(l.fechado_em),
-      existente: doc ? ((porDoc.get(doc) as { id: number; nome: string } | undefined) ?? null) : null,
+      id, contato: c.id, nome: c.nome ?? telefoneTela(c.telefone), telefone: c.telefone ? telefoneTela(c.telefone) : null, email: c.email, documento: c.documento,
+      cidade: c.cidade, observacao: c.anotacoes, valor_centavos: p?.valor_centavos || c.valor_centavos, proposta: p?.plano ?? c.interesse, fechado_em: c.fechado_em,
     });
   }
   return { leads, ocultos };
@@ -69,7 +53,8 @@ export function cadastrarFechado(db: DB, d: DadosCadastro): { clienteId: number;
   const sis = db.prepare(`SELECT id FROM sistemas WHERE id = ? AND area = 'escritorio'`).get(d.sistemaId);
   if (!sis) throw new Error("Escolha um sistema do escritório.");
   return transacao(db, () => {
-    if (db.prepare(`SELECT 1 FROM leads_zapflow WHERE contato_id = ?`).get(d.contatoId)) throw new Error("Este lead já foi cadastrado ou ignorado.");
+    if (db.prepare(`SELECT 1 FROM leads_zapflow WHERE contato_id = ?`).get(d.contatoId)) throw new Error("Este contato já foi cadastrado ou ignorado.");
+    const conversa = contatoDoLead(d.contatoId);
     const doc = normalizarDocumento(d.documento);
     const existente = doc ? (db.prepare(`SELECT id FROM clientes WHERE documento = ? ORDER BY ativo DESC, id LIMIT 1`).get(doc) as { id: number } | undefined) : undefined;
     let clienteId: number;
@@ -90,6 +75,7 @@ export function cadastrarFechado(db: DB, d: DadosCadastro): { clienteId: number;
       for (const t of sugeridosPara(db, d.regime)) ins.run(clienteId, t);
     }
     db.prepare(`INSERT INTO leads_zapflow (contato_id, situacao, cliente_id, usuario_nome) VALUES (?, 'cadastrado', ?, ?)`).run(d.contatoId, clienteId, d.usuario);
+    if (conversa) virouCliente(db, conversa, clienteId);
     return { clienteId, novoCliente: !existente };
   });
 }

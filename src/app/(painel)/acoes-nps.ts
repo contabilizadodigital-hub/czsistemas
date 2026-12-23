@@ -8,7 +8,8 @@ import { getDb } from "@/lib/db";
 import { marcarEnviada, mensagemNps, pesquisasDo, prepararLote, registrarNota, tirarDoLote, trimestreDe } from "@/lib/nps";
 import { auditar } from "@/lib/usuarios";
 import { hoje, plural } from "@/lib/util";
-import { dadosDoEnvio, enviarPeloZapflow } from "@/lib/zapflow-envio";
+import type { ResultadoWa } from "@/lib/whatsapp/conexao";
+import { enviarPeloWhatsApp } from "@/lib/whatsapp/envio";
 import { canalDoSite, prefixoLink, publicarPesquisas } from "@/lib/links-publicos";
 
 /** Satisfação: preparar o lote não envia nada; o envio é um clique seu, com confirmação. */
@@ -39,28 +40,25 @@ async function publicarNoSite(db: ReturnType<typeof getDb>, trimestre: string): 
   try { await publicarPesquisas(db, canal, ids); return ""; } catch (e) { return ` Atenção: os links não foram publicados no site (${(e as Error).message}).`; }
 }
 
-/** Envia pelo ZapFlow as pesquisas do lote ainda não enviadas (uma mensagem por cliente). */
-export async function enviarLoteAcao() {
+/** Envia UMA pesquisa do lote (a tela chama uma por vez, com intervalo). A que já saiu não vai de novo. */
+export async function enviarPesquisaAcao(id: number): Promise<ResultadoWa> {
   const u = await exigirPermissao("cadastros.editar");
   const db = getDb();
+  const t = trimestreDe(hoje());
+  let p = pesquisasDo(db, t).find((x) => x.id === Number(id));
+  if (!p || p.nota !== null) return { ok: false, erro: "Pesquisa não encontrada ou já respondida." };
+  if (p.enviada_em) return { ok: true, id: 0 };
   const h = await headers();
   const { prefixo } = prefixoLink(db, "s", `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`);
-  // com o site conectado, só envia links que já estão no ar
-  const aviso = await publicarNoSite(db, trimestreDe(hoje()));
-  if (aviso) voltar(`Nada foi enviado.${aviso}`, "lote");
-  const pend = pesquisasDo(db, trimestreDe(hoje())).filter((p) => !p.enviada_em && p.nota === null && p.telefone);
-  let ok = 0;
-  const falhas: string[] = [];
-  for (const p of pend) {
-    const r = await enviarPeloZapflow(db, {
-      telefone: p.telefone, documento: p.documento, texto: mensagemNps(db, p, prefixo), chave: `nps-${p.id}`,
-      tipo: "satisfacao", dados: dadosDoEnvio(db, { nome: p.cliente, link: `${prefixo}${p.token}` }),
-    });
-    if (r.ok) { marcarEnviada(db, p.id, "zapflow", u.nome); ok++; } else falhas.push(`${p.cliente}: ${r.erro}`);
-    if (falhas.length >= 3 && ok === 0) break; // ZapFlow fora: para logo
+  // com o site conectado, só envia link que já está no ar
+  if (canalDoSite(db) && !p.link_publicado_em) {
+    const aviso = await publicarNoSite(db, t);
+    if (aviso) return { ok: false, erro: `Nada foi enviado.${aviso}` };
+    p = pesquisasDo(db, t).find((x) => x.id === Number(id))!;
   }
-  auditar(db, "nps", { usuarioId: u.id, email: u.email, detalhe: `lote enviado pelo ZapFlow: ${ok} ok, ${falhas.length} com erro` });
-  voltar(falhas.length ? `${plural(ok, "enviada")}. Erro em ${falhas.length}: ${falhas.slice(0, 2).join(" · ")}` : `${plural(ok, "pesquisa enviada")} pelo ZapFlow.`, "lote");
+  const r = await enviarPeloWhatsApp(db, { telefone: p.telefone, nome: p.cliente, clienteId: p.cliente_id, texto: mensagemNps(db, p, prefixo), chave: `nps-${p.id}`, por: u.nome });
+  if (r.ok) { marcarEnviada(db, p.id, "zapflow", u.nome); auditar(db, "nps", { usuarioId: u.id, email: u.email, detalhe: `pesquisa ${p.id} enviada pelo WhatsApp` }); }
+  return r;
 }
 
 export async function publicarLoteAcao() {

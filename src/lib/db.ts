@@ -178,8 +178,6 @@ const SISTEMAS_PADRAO = [
     descricao: "Sistema contábil, em homologação." },
   { slug: "minhas-financas", sso: 0, nome: "Minhas Finanças", status: "producao", cor: "#16a34a",
     descricao: "App de finanças pessoais." },
-  { slug: "zapflow", sso: 1, nome: "ZapFlow (Atendimento e CRM)", status: "producao", cor: "#ea580c",
-    descricao: "Atendimento por WhatsApp, CRM, funil e agenda. Fica separado do escritório." },
 ];
 
 /** Colunas adicionadas depois da primeira versão (bancos antigos recebem via ALTER TABLE). */
@@ -224,7 +222,7 @@ function abrir(arquivo: string): DatabaseSync {
   const ins = db.prepare(
     "INSERT OR IGNORE INTO sistemas (slug, nome, status, descricao, cor, sso, area) VALUES (?, ?, ?, ?, ?, ?, ?)"
   );
-  for (const s of SISTEMAS_PADRAO) ins.run(s.slug, s.nome, s.status, s.descricao, s.cor, s.sso, s.slug === "zapflow" ? "zapflow" : "escritorio");
+  for (const s of SISTEMAS_PADRAO) ins.run(s.slug, s.nome, s.status, s.descricao, s.cor, s.sso, "escritorio");
   semearAdmin(db);
   return db;
 }

@@ -6,9 +6,10 @@ import { exigirPermissao } from "@/lib/auth";
 import { confirmarArquivos, receberArquivo, TIPOS_ARQUIVO } from "@/lib/arquivos-recebidos";
 import { getDb } from "@/lib/db";
 import { auditar, pode } from "@/lib/usuarios";
-import { hoje, mesAtual } from "@/lib/util";
+import { hoje, mesAtual, paraCentavos } from "@/lib/util";
 import { desconectarWhatsApp, enviarWhatsApp, gerarQr, type ResultadoWa } from "@/lib/whatsapp/conexao";
 import { cadastrarCliente, contato, ignorar, indiceClientes, ligarAoCliente, marcarLida, mudarEtapa, novaConversa, salvarContato, semResposta, virarNovoContato, voltarIgnorado } from "@/lib/whatsapp/contatos";
+import { marcarImportacaoVista } from "@/lib/whatsapp/importar-zapflow";
 import { anexoDoPreparo, preparoConfere, registrarPreparo, type Preparo } from "@/lib/whatsapp/painel";
 
 /** WhatsApp próprio: tudo no clique. Quem só consulta não envia nem altera. */
@@ -28,8 +29,8 @@ const conversa = (n: number, f?: FormData) => `/whatsapp?${f && txt(f, "filtro")
 export async function gerarQrAcao(f: FormData) {
   const u = await exigirPermissao("integracoes");
   const db = getDb();
-  if (txt(f, "teste") !== "sim") voltar("/whatsapp/conexao", "Erro: marque que é um número de teste.");
-  auditar(db, "whatsapp", { usuarioId: u.id, email: u.email, detalhe: "pediu o QR Code" });
+  if (txt(f, "ciente") !== "sim") voltar("/whatsapp/conexao", "Erro: marque que entendeu o risco de bloqueio.");
+  auditar(db, "whatsapp", { usuarioId: u.id, email: u.email, detalhe: "ciente do risco de bloqueio; pediu o QR Code" });
   await gerarQr(db);
   voltar("/whatsapp/conexao");
 }
@@ -39,6 +40,11 @@ export async function desconectarAcao() {
   await desconectarWhatsApp(db);
   auditar(db, "whatsapp", { usuarioId: u.id, email: u.email, detalhe: "desconectou" });
   voltar("/whatsapp/conexao", "WhatsApp desconectado. As conversas continuam aqui.");
+}
+export async function importacaoVistaAcao() {
+  await exigirPermissao("integracoes");
+  marcarImportacaoVista(getDb());
+  voltar("/whatsapp/conexao");
 }
 export async function voltarIgnoradoAcao(f: FormData) {
   await quem();
@@ -121,7 +127,7 @@ export async function ignorarAcao(f: FormData) {
 }
 export async function salvarContatoAcao(f: FormData) {
   await quem();
-  try { salvarContato(getDb(), id(f), { nome: txt(f, "nome"), origem: txt(f, "origem"), interesse: txt(f, "interesse"), etapa: txt(f, "etapa") }); }
+  try { salvarContato(getDb(), id(f), { nome: txt(f, "nome"), origem: txt(f, "origem"), interesse: txt(f, "interesse"), etapa: txt(f, "etapa"), anotacoes: txt(f, "anotacoes", 2000), valor_centavos: paraCentavos(txt(f, "valor", 20)) }); }
   catch (e) { voltar(conversa(id(f), f), `Erro: ${(e as Error).message}`); }
   voltar(conversa(id(f), f), "Contato salvo.");
 }

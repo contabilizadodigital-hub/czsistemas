@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Icone } from "@/components/icones";
 import { AbasGrupo, ItemMenu, MenuLateral, RecolherMenu, TituloModulo } from "@/components/menu";
 import { gruposMenu } from "@/lib/menu-grupos";
 import { Suspense } from "react";
@@ -9,10 +8,9 @@ import { contadoresMenu } from "@/lib/menu-contadores";
 import { resumoNotas } from "@/lib/nfse/servico";
 import { hoje } from "@/lib/util";
 import { situacaoWhatsApp } from "@/lib/whatsapp/conexao";
-import { esperandoResposta } from "@/lib/whatsapp/contatos";
+import { esperandoResposta, usaWhatsApp } from "@/lib/whatsapp/contatos";
 
 import { origemPainel } from "@/lib/crescimento";
-import { sistemaZapflow } from "@/lib/fechados";
 import { AvisoPrimeiroAcesso, MenuUsuario } from "@/components/acoes";
 import { encerrarSessao, exigirLogin, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -39,21 +37,14 @@ export default async function Painel({ children }: { children: React.ReactNode }
   const todos = (getDb().prepare(`SELECT slug, nome, cor, app_url, sso, sso_endpoint, area FROM sistemas ORDER BY id`)
     .all() as { slug: string; nome: string; cor: string; app_url: string | null; sso: number; sso_endpoint: string | null; area: string }[])
     .filter((s) => podeAbrir(u, s.slug));
-  // escritório: atalhos para abrir os sistemas; ZapFlow: seção própria no pé do menu
   const sistemas = todos.filter((s) => s.area === "escritorio" && s.app_url).map((s) => ({ ...s, link: linkAbrir(s)! }));
-  const zap = todos.find((s) => s.area === "zapflow");
-  const abrirZap = zap?.app_url ? linkAbrir(zap) : null;
   const siteConectado = Boolean(origemPainel(getDb()));
-  const zapConectado = Boolean(sistemaZapflow(getDb()));
-  const conectar = !siteConectado && !zapConectado ? { href: "/integracoes#conectar", rotulo: "Conectar site/ZapFlow" }
-    : !siteConectado ? { href: "/integracoes#conectar", rotulo: "Conectar site" }
-    : !zapConectado ? { href: "/zapflow", rotulo: "Conectar ZapFlow" } : null;
   const db = getDb();
   const cont = contadoresMenu(db, hoje());
   const notas = pode(u, "financeiro.ver") ? resumoNotas(db) : null;
   const temNotas = Boolean((db.prepare(`SELECT 1 FROM nfse_notas LIMIT 1`).get()));
   const fiscal = notas && (notas.configurada || temNotas) ? { problemas: notas.rejeitadas + notas.semResposta } : null;
-  const grupos = gruposMenu({ pode: (p) => pode(u, p as Parameters<typeof pode>[1]), fiscal: Boolean(fiscal), site: siteConectado, zap: zapConectado,
+  const grupos = gruposMenu({ pode: (p) => pode(u, p as Parameters<typeof pode>[1]), fiscal: Boolean(fiscal), site: siteConectado, conversas: usaWhatsApp(db),
     // antes de conectar, só quem pode conectar vê o item
     whatsapp: pode(u, "integracoes") || situacaoWhatsApp(db).ligada ? esperandoResposta(db) : null,
     cont: { obrigacoes: cont.obrigacoes, cobranca: cont.cobranca, notas: fiscal?.problemas ?? 0 } });
@@ -65,9 +56,8 @@ export default async function Painel({ children }: { children: React.ReactNode }
         topo={<Link href="/" className="sb-logo" title={nome}><span><img src="/logo.png" alt="" /></span>
           <span className="sb-nome sb-rot"><b>{nome}</b><small>{lerConfig(db, "escritorio_subtitulo")}</small></span></Link>}
         pe={<>
-          {zap && zapConectado && abrirZap && <a className="sb-item" href={abrirZap} target="_blank" rel="noopener noreferrer" title="Abrir ZapFlow"><Icone n="externo" /><span className="sb-rot">Abrir ZapFlow</span></a>}
           {/* o que depende de integração fica escondido até conectar: um item só leva para a conexão */}
-          {pode(u, "integracoes") && conectar && <ItemMenu href={conectar.href} icone="externo" rotulo={conectar.rotulo} />}
+          {pode(u, "integracoes") && !siteConectado && <ItemMenu href="/integracoes#conectar" icone="externo" rotulo="Conectar site" />}
           <RecolherMenu />
         </>} />
       <header className="topbar">

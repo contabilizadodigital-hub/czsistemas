@@ -243,7 +243,7 @@ test("whatsapp: pendências preparam o texto e só registram depois do envio, se
 });
 
 test("whatsapp: menu com 9 itens e migração reversível", () => {
-  const ctx = { pode: () => true, fiscal: false, site: false, zap: false, cont: { obrigacoes: 0, cobranca: 0, notas: 0 } };
+  const ctx = { pode: () => true, fiscal: false, site: false, conversas: false, cont: { obrigacoes: 0, cobranca: 0, notas: 0 } };
   const m = gruposMenu({ ...ctx, whatsapp: 3 });
   assert.equal(m.length, 9);
   assert.deepEqual([m[1].rot, m[1].cont, m[1].abas.map((a) => a.rot)], ["WhatsApp", 3, ["Conversas", "Vendas em andamento"]]);
@@ -251,7 +251,7 @@ test("whatsapp: menu com 9 itens e migração reversível", () => {
   const db = abrirBanco(":memory:");
   const c = cliente(db, "Fica", "(27) 99911-0101");
   ligarAoCliente(db, novaConversa(db, { telefone: "(27) 99911-0101", nome: null, clienteId: c }), c);
-  assert.deepEqual(desfazerMigracao(db, "027-whatsapp"), ["027-whatsapp"]);
+  assert.deepEqual(desfazerMigracao(db, "027-whatsapp"), ["028-whatsapp-unico", "027-whatsapp"]);
   assert.equal((db.prepare(`SELECT COUNT(*) AS n FROM clientes`).get() as { n: number }).n, 1);
   aplicarMigracoes(db);
   assert.equal(conversas(db).length, 0);

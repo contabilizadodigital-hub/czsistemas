@@ -17,7 +17,7 @@ import { cifrar, decifrar } from "./nfse/certificado.ts";
  *   [tamanho do nome u16][nome utf8][tamanho u64][bytes].
  *
  * Restaurar nunca troca os arquivos com a Central aberta: prepara em "restauracao-pendente\" e aplica
- * quando a Central abre de novo (antes do banco e do ZapFlow).
+ * quando a Central abre de novo (antes do banco).
  */
 
 type DB = DatabaseSync;
@@ -117,7 +117,7 @@ function pastaInteira(dir: string, prefixo: string, out: ItemBackup[]) {
   }
 }
 
-/** O que entra no backup: banco da Central (pela conexão aberta), config.env, chave dos segredos e a pasta zapflow. */
+/** O que entra no backup: banco da Central (pela conexão aberta), config.env, chave dos segredos e a pasta zapflow (dados antigos, se ainda existir). */
 export function juntarItens(db: DB, base: string): ItemBackup[] {
   const tmp = path.join(os.tmpdir(), `czbak-${crypto.randomBytes(6).toString("hex")}.db`);
   const itens: ItemBackup[] = [];
@@ -338,7 +338,7 @@ export function cancelarRestauracao(base = pastaDados().base) {
 }
 
 /**
- * Aplica a restauração preparada. Chamado ao abrir (pelo iniciador do pacote antes da Central e do ZapFlow,
+ * Aplica a restauração preparada. Chamado ao abrir (pelo iniciador do pacote antes da Central,
  * e pela Central antes de abrir o banco). O que é trocado vai antes para "antes-da-restauracao-<data>\".
  */
 export function aplicarRestauracaoPendente(base: string, banco = path.join(base, "central.db")): string | null {

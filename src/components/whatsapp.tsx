@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { enviarAcao, lidaAcao } from "@/app/(painel)/acoes-whatsapp";
@@ -51,7 +52,7 @@ type Rascunho = { texto: string; preparada: Preparada | null; anexar: boolean };
 const rascunhos = new Map<number, Rascunho>(); // troca de conversa sem perder o que estava escrevendo
 
 /** Caixa de mensagem: só sai no "Enviar" (ou Ctrl+Enter). A chave do clique impede envio dobrado. */
-export function Compositor({ contato, conectado }: { contato: number; conectado: boolean }) {
+export function Compositor({ contato, conectado, telefone }: { contato: number; conectado: boolean; telefone: string | null }) {
   const [r, setR] = useState<Rascunho>({ texto: "", preparada: null, anexar: true });
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -109,7 +110,7 @@ export function Compositor({ contato, conectado }: { contato: number; conectado:
       {arquivo && !comAnexo && <div className="wa-anexo"><span>{arquivo.name}</span><button type="button" className="mini sec" disabled={enviando} onClick={() => { setArquivo(null); chave.current = ""; }}>Tirar</button></div>}
       {longo && <div className="aviso erro" role="status">Máximo de {limite} caracteres{limite === 1024 ? " com arquivo" : ""}. Encurte o texto.</div>}
       {erro && <div className="aviso erro" role="alert">{erro}</div>}
-      {!conectado && <p className="muted wa-off">WhatsApp desconectado: dá para ler, mas não para enviar.</p>}
+      {!conectado && <p className="muted wa-off">WhatsApp desconectado: seu texto fica aqui. <Link href="/whatsapp/conexao">Conectar</Link>{telefone && r.texto.trim() && <> ou <a href={`https://wa.me/${telefone}?text=${encodeURIComponent(r.texto)}`} target="_blank" rel="noopener noreferrer">abrir no WhatsApp ↗</a></>}</p>}
       <div className="wa-linha">
         <label className="btn sec wa-clipe" title="Anexar arquivo (até 5 MB)"><span aria-hidden="true">+</span><input type="file" className="so-leitor" aria-label="Anexar arquivo" disabled={enviando || !conectado}
           onChange={(e) => {

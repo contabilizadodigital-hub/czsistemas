@@ -15,9 +15,23 @@ Para abrir de novo: dois cliques no .exe (se já estiver aberto, ele só abre o 
 
 O QUE VEM JUNTO
 - Central do Escritório (faturamento, despesas, projeção, clientes, usuários, integrações)
-- ZapFlow (WhatsApp, CRM, agenda), que abre pela Central já logado:
-  menu "Abrir sistemas > ZapFlow"
+- WhatsApp do escritório dentro da própria Central (conversas, funil e envios).
+  Nada é enviado sem o seu clique.
 - Não precisa instalar Node nem nada: está tudo nesta pasta.
+
+CONECTAR O WHATSAPP
+1. Na Central: WhatsApp > Conexão. Leia o aviso e marque que entendeu: a conexão por
+   QR Code não é a oficial da Meta e o WhatsApp pode bloquear o número.
+2. Clique em Gerar QR Code. No celular do escritório: WhatsApp > Aparelhos conectados >
+   Conectar um aparelho > leia o código.
+3. Nas próximas vezes a Central reconecta sozinha ao abrir.
+
+QUEM USAVA O ZAPFLOW (até a versão 0.4.0)
+Ele não abre mais: tudo passou para o WhatsApp da Central. Na primeira abertura, os
+contatos e as mensagens entram na Central, uma vez só, depois de uma cópia de segurança em
+dados\antes-da-importacao-AAAA-MM-DD. O resumo aparece em WhatsApp > Conexão.
+A pasta dados\zapflow continua lá, sem uso. Não precisa apagar.
+No celular, em Aparelhos conectados, desconecte o aparelho antigo do ZapFlow.
 
 LIGAR O SITE (Portal + Minhas Finanças)
 1. Na Central: Integrações > Site do escritório > Conectar site > Baixar central-config.php
@@ -28,12 +42,11 @@ LIGAR O SITE (Portal + Minhas Finanças)
 SEUS DADOS
 Tudo fica na pasta "dados":
   dados\config.env     configuração e segredos deste computador (não compartilhe)
-  dados\central.db     banco da Central
-  dados\zapflow\       ZapFlow (clientes, conversas, sessão do WhatsApp)
+  dados\central.db     banco da Central (clientes, faturas, notas e conversas do WhatsApp)
   dados\logs\          registro do que aconteceu (útil se algo der errado)
 BACKUP: ligue em Configurações > Backup (pasta do Google Drive/OneDrive, pendrive
 opcional, hora e senha do backup). Todo dia a Central grava um arquivo .czbak
-criptografado com o banco, o config.env e o ZapFlow, e guarda os últimos 30.
+criptografado com o banco e o config.env, e guarda os últimos 30.
 ANOTE A SENHA DO BACKUP: sem ela o arquivo não abre.
 Restaurar: Configurações > Backup > Restaurar um backup... e depois feche e abra o programa.
 
@@ -47,20 +60,17 @@ O backup precisa estar configurado (Configurações > Backup).
 
 Para chegar à 0.2.0 (uma vez só, manual): feche a janela, extraia o zip por cima da
 pasta instalada (substitui "app", "node" e o .exe) e abra de novo. A pasta "dados"
-(banco, ZapFlow, conexão do WhatsApp, modelos da Meta, chaves) não é tocada.
+(banco, conversas, conexão do WhatsApp, chaves) não é tocada.
 
 ACESSAR DE OUTROS COMPUTADORES DA REDE (opcional)
 Abra dados\config.env no Bloco de Notas e troque:
   CENTRAL_HOST=0.0.0.0
-  ZAPFLOW_HOST=0.0.0.0
   CENTRAL_PUBLIC_URL=http://IP-DESTE-COMPUTADOR:3000
-  ZAPFLOW_PUBLIC_URL=http://IP-DESTE-COMPUTADOR:4180
 Feche e abra o programa de novo. Nos outros computadores, acesse o endereço acima.
 Para acessar de fora do escritório use um serviço com HTTPS (ex.: Cloudflare Tunnel).
 
 PROBLEMAS
-- "porta em uso": outro programa usa a porta 3000 ou 4180. Troque CENTRAL_PORT
-  ou ZAPFLOW_PORT em dados\config.env.
+- "porta em uso": outro programa usa a porta 3000. Troque CENTRAL_PORT em dados\config.env.
 - Esqueceu a senha: na tela de entrada, "Esqueci a senha" com um código de recuperação.
   Sem códigos: outro administrador gera uma senha temporária em "Usuários e acessos".
   Único administrador sem códigos: feche a Central e dê dois cliques em

@@ -73,19 +73,10 @@ Não substitui nenhum arquivo e não acessa a internet.
 `pix_ler($codigo)` confere um código recebido (estrutura, CRC, moeda, valor) e devolve `ok` e `problemas`.
 Não acessa a internet e não registra nada em banco: só monta e lê o texto.
 
-## WhatsApp oficial (Meta) — arquivos novos, só se for usar
+## Arquivos que não são mais usados
 
-Nenhum deles substitui arquivo existente.
-
-| Arquivo | O que faz |
-|---|---|
-| `api/whatsapp-webhook.php` | Recebe os avisos da Meta, confere o formato da assinatura e guarda numa fila. O ZapFlow busca a fila a cada 15 s e confere a assinatura com o App Secret (que **não** fica no site). |
-| `api/zapflow-config.php` | **Não vem no zip.** Baixe no ZapFlow (**Conexões › WhatsApp oficial › Baixar zapflow-config.php**) e envie para `public_html/api/`. Tem só os dois códigos da fila/verificação. |
-| `api/zapflow-config.exemplo.php` | Só exemplo. Não precisa enviar. |
-| `whatsapp-cadastro/index.html` e `.htaccess` | Página do "Conectar WhatsApp (oficial)" (cadastro incorporado da Meta). O `.htaccess` dessa pasta libera só o SDK do Facebook nela; o `.htaccess` principal do site não muda. |
-
-Na Meta: URL do webhook `https://SEU-SITE/api/whatsapp-webhook.php`, token de verificação = o que está no `zapflow-config.php`,
-campos assinados `messages`, `smb_message_echoes`, `history`, `smb_app_state_sync`, `account_update`.
+Desde a Central 0.5.0 o WhatsApp é conectado direto na Central, por QR Code. Se você chegou a enviar para o site
+`api/whatsapp-webhook.php`, `api/zapflow-config.php` e a pasta `whatsapp-cadastro/`, eles não fazem mais nada e podem ser apagados do site.
 
 ## Painel de crescimento (`painel/`) — fora deste pacote
 

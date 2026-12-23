@@ -41,7 +41,7 @@ export default async function Usuarios({ searchParams }: { searchParams: SP }) {
   const eu = await exigirLogin("usuarios");
   const sp = await searchParams;
   const db = getDb();
-  const sistemas = db.prepare(`SELECT slug, nome FROM sistemas ORDER BY id`).all() as { slug: string; nome: string }[];
+  const sistemas = db.prepare(`SELECT slug, nome FROM sistemas WHERE area = 'escritorio' ORDER BY id`).all() as { slug: string; nome: string }[];
   const nomeSistema = (slug: string) => sistemas.find((s) => s.slug === slug)?.nome.split(" (")[0] ?? slug;
 
   if (sp.id) {
@@ -80,11 +80,11 @@ export default async function Usuarios({ searchParams }: { searchParams: SP }) {
           </div>
           <div className="card">
             <h2>Senha</h2>
-            <p className="muted" style={{ marginTop: 0 }}>Gera uma senha temporária, encerra as sessões da pessoa (inclusive no ZapFlow) e exige troca no próximo acesso.</p>
+            <p className="muted" style={{ marginTop: 0 }}>Gera uma senha temporária, encerra as sessões da pessoa e exige troca no próximo acesso.</p>
             <form action={gerarNovaSenha}>
               <input type="hidden" name="id" value={u.id} />
               <BotaoConfirmar rotulo="Gerar nova senha" classe="perigo" titulo="Gerar nova senha" confirmar="Gerar nova senha"
-                texto={<>A senha atual de <strong>{u.nome}</strong> deixa de valer e todas as sessões dela são encerradas, inclusive no ZapFlow.</>} />
+                texto={<>A senha atual de <strong>{u.nome}</strong> deixa de valer e todas as sessões dela são encerradas.</>} />
             </form>
             {u.id === eu.id && <p className="muted">Este é você: para trocar sua própria senha use <Link href="/conta">Minha conta</Link>.</p>}
           </div>

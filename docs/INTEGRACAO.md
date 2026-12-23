@@ -83,20 +83,6 @@ Cada um responde `{ "data": [ ... ] }` (ou só o array) com os mesmos campos da 
 Se a URL base tiver `{recurso}`, a Central troca pelo nome do recurso em vez de acrescentar `/central/...`. Exemplo (site em PHP, sem regras de reescrita): `https://contabilizadodigital.com/api/central.php?sistema=portal&recurso={recurso}`. Da mesma forma, o login unificado aceita um endereço com `{acao}` (`sso` ou `sso-logout`) no lugar do padrão `{app_url}/api/auth/{acao}`.
 Com `SYNC_INTERVAL_MIN` no `.env` da Central, isso roda sozinho a cada N minutos para todos os sistemas com URL configurada.
 
-O **ZapFlow** já implementa essas rotas (`zapflow/server/central-bridge.mjs`): contatos, contratos de cliente, contas a receber e contas a pagar. Veja o README.
-
-O ZapFlow também responde `GET {url_base}/central/fechados`: os leads na etapa **Fechado** do funil comercial (`id`, `nome`, `telefone`, `email`, `documento`, `cidade`, `observacao`, `valor_centavos` da proposta aceita ou do negócio, `proposta`, `fechado_em`). A Central só lê essa lista na tela **Fechados no ZapFlow**; o cadastro do cliente e da assinatura é feito à mão, no clique. Essa rota não entra na sincronização.
-
-E `GET {url_base}/central/origens?de=AAAA-MM-DD`: `{ data: { leads: [...], gastos: [...] } }`, com a origem de cada lead criado a partir da data (`canal`, `fonte`, `meio`, `campanha`, `etapa`, `criado_em`, `fechado_em`, `valor_centavos`) e o gasto com anúncios por canal (das métricas de campanha do Rastreamento). A Central usa na tela **Origem dos clientes**. Também só leitura, fora da sincronização.
-
-E `GET {url_base}/central/contato?id=&doc=&tel=`: `{ data: { id, nome, telefone, etapa, etapa_nome, canal, campanha, criado_em, ultima_mensagem_em, mensagens, recebidas, ultima_mensagem, agenda, propostas } }` (404 se não achar). Procura pelo id do contato (lead que originou o cliente), depois pelo CPF/CNPJ e por fim pelos 8 últimos dígitos do telefone. A Central usa na **ficha do cliente**. Só leitura.
-
-E `GET {url_base}/central/atividade`: `{ data: [{ id, documento, telefone, ultima_recebida_em, ultima_enviada_em, sem_resposta }] }`, um item por contato com mensagens: quando o cliente escreveu pela última vez, quando o escritório escreveu e quantas mensagens do escritório estão sem resposta. A Central usa em **Clientes em risco** (casa pelo lead, CPF/CNPJ ou 8 últimos dígitos do telefone). Só leitura.
-
-E `POST {url_base}/central/enviar` (uma das duas rotas que escrevem): corpo `{ telefone, documento, texto, chave }`. Envia **uma** mensagem de texto pelo WhatsApp conectado ao ZapFlow e a registra na conversa do contato (procurado pelo CPF/CNPJ ou pelos 8 últimos dígitos do telefone) como enviada por "Central do Escritório". A Central só chama depois que a pessoa clica em **Enviar pelo ZapFlow** e confirma o texto na janela. `chave` é única por janela: a mesma chave em até 10 minutos responde `409` e não envia de novo. Respostas: `200 { ok, contato, provider }`, `400` (texto vazio, maior que 4096 caracteres ou telefone inválido), `409` (já enviada), `502` (o WhatsApp não confirmou o envio). Não existe envio em lote nem agendado.
-
-E `POST {url_base}/central/enviar-arquivo`: corpo `{ telefone, documento, texto, chave, arquivo: { nome, tipo: "application/pdf", base64 } }`. Envia **um** PDF (até 5 MB, conferido pelo cabeçalho `%PDF-`) com `texto` como legenda (até 1024 caracteres), com as mesmas regras de chave e registro na conversa. Usada para o boleto com Pix do Inter (Cobrança) e o DANFSe (menu da nota), sempre buscados pela Central no servidor e enviados só depois do **Enviar com PDF** na janela de confirmação, onde a pessoa pode desmarcar o anexo. Por enquanto só funciona com o WhatsApp conectado por QR Code no ZapFlow (Baileys: `document`, `mimetype`, `fileName`, `caption`); com outro provedor responde `502` com essa explicação. Uma versão do ZapFlow sem esta rota responde `404`, e a Central avisa que nada foi enviado.
-
 Para testar sem o Portal real: `npm run portal-mock` e use `http://localhost:4010` / token `teste`.
 
 ---
@@ -135,7 +121,7 @@ O sistema deve conferir assinatura, `aud`, `exp` e **recusar nonce repetido**; d
 
 **Sair (sistema → Central):** o sistema manda o navegador para `GET {central}/sair`, que encerra a Central e avisa os demais sistemas.
 
-O ZapFlow já implementa isso em `zapflow/server/central-sso.mjs`. Para o Portal, basta implementar as mesmas duas rotas e marcar **Login unificado** em Sistemas.
+Para o Portal, basta implementar as mesmas duas rotas e marcar **Login unificado** em Sistemas.
 
 ---
 
@@ -179,22 +165,17 @@ Exemplo:
 | lançado | `fechamento.etapa` = `lancado`, ou marcado à mão |
 | apurado | `fechamento.etapa` = `apurado`, ou marcado à mão |
 | guias geradas | Uma guia confirmada para cada obrigação que tem guia (PGDAS-D, DAS-MEI, FGTS, DCTFWeb, PIS/COFINS, IRPJ/CSLL) |
-| guias enviadas | Cada guia confirmada foi enviada: o envio pelo ZapFlow é registrado sozinho, ou você clica em "Marcar como enviada" |
+| guias enviadas | Cada guia confirmada foi enviada: o envio pelo WhatsApp da Central é registrado sozinho, ou você clica em "Marcar como enviada" |
 | concluído | Todas as tarefas do mês concluídas ou dispensadas |
 
 ---
 
 ## 6. Arquivos dos clientes (WhatsApp, Portal) e o Cz
 
-**ZapFlow (WhatsApp):**
-- O ZapFlow guarda os documentos e fotos que os contatos mandam: PDF, XML, OFX, CSV, planilha e JPG/PNG, até 5 MB cada.
-- A Central busca esses arquivos **no clique** em Documentos › Arquivos recebidos › **Buscar no WhatsApp**:
-  - `GET {url_base}/central/arquivos` → `{ data: [{ id, telefone, nome, mime, base64, legenda, recebido_em, contato, contato_nome, documento }] }`. Vem no máximo 20 por vez, só os que ainda não foram entregues.
-  - `POST {url_base}/central/arquivos/recebidos` com `{ ids: [...] }` → o ZapFlow apaga o conteúdo e guarda só o registro.
-- Um ZapFlow sem essa rota responde 404, e a Central avisa para atualizar.
+**WhatsApp da Central:** os documentos e fotos ficam na conversa (até 5 MB cada). Em Documentos › Arquivos recebidos › **Buscar no WhatsApp** eles entram na fila para conferir.
 
-**Portal (ou ZapFlow, empurrando):**
-- O evento é `arquivo.recebido`, mandado pelo webhook da seção 1. Só `portal` e `zapflow` podem mandá-lo.
+**Portal (empurrando):**
+- O evento é `arquivo.recebido`, mandado pelo webhook da seção 1. Só o `portal` pode mandá-lo.
 - **Obrigatórios:** `nome` e `base64`.
 - **Opcionais:** `id`, `mime`, `documento` (CPF/CNPJ do cliente), `telefone`, `legenda` e `recebido_em`.
 - O base64 não vai para o log. O mesmo arquivo reenviado não duplica.
@@ -254,15 +235,13 @@ Exemplo:
   - A Central busca em Documentos › Arquivos recebidos › **Buscar no Portal** (ou na sincronização). O arquivo entra na fila para conferir, já com o cliente do link.
 - **Paga e avisos:**
   - "Marcar como paga" é feito na Central (⋯ da guia) e atualiza o Portal.
-  - Os avisos de vencimento (guias que vencem em até 3 dias) são preparados em Obrigações › Guias e enviados pelo ZapFlow só depois da confirmação.
+  - Os avisos de vencimento (guias que vencem em até 3 dias) são preparados em Obrigações › Guias e enviados pelo WhatsApp só depois da confirmação.
 - **Arquivos do site para atualizar:** `api/central-links.php`, `api/central-links-api.php` e `api/link.php`. O `ping` responde `versao: 2`.
 
 ## 9. Autoatendimento no WhatsApp (modo sugestão)
 
-- **O ZapFlow só entrega, não responde.** `GET /api/central/pedidos?desde=ISO` (token da Central) devolve até 50 mensagens recebidas de clientes que parecem um pedido padrão: 2ª via do boleto, guia, documentos que faltam, certidão, informe de rendimentos.
-  - Campos: `id`, `texto`, `recebido_em`, `contato`, `contato_nome`, `telefone`, `documento`.
-  - Sem `desde`: últimos 7 dias.
-- **A Central sugere.** Relacionamento › Pedidos do WhatsApp (só aparece com o ZapFlow conectado) › **Buscar no WhatsApp**.
+- **De onde vem.** Das conversas do WhatsApp da Central: mensagens recebidas que parecem um pedido padrão (2ª via do boleto, guia, documentos que faltam, certidão, informe de rendimentos) e que você ainda não respondeu. O histórico antigo não conta.
+- **A Central sugere.** Relacionamento › Pedidos do WhatsApp  › **Buscar no WhatsApp**.
   - O cliente é identificado pelo CPF/CNPJ ou pelos 8 últimos dígitos do telefone. Sem identificação, dá para escolher no ⋯.
   - A resposta é montada com o que a Central já tem, sempre atual:
     - boleto: faturas em aberto, com o Pix e o código de barras do Inter quando houver;
@@ -271,4 +250,4 @@ Exemplo:
     - certidão: as certidões válidas salvas em Vencimentos;
     - informe: só confirma o recebimento.
   - Com o Portal publicado, a resposta traz o link.
-- **Você envia.** O texto pode ser editado. Enviar resposta → janela de confirmação → `POST /central/enviar`, com a chave `pedido-{id}`. Também dá para Descartar. Nada é respondido sozinho, e nada é emitido nem gerado.
+- **Você envia.** O texto pode ser editado. Enviar resposta → janela de confirmação → a mensagem sai pelo WhatsApp da Central. Também dá para Descartar. Nada é respondido sozinho, e nada é emitido nem gerado.

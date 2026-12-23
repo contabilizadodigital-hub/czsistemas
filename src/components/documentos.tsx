@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { Copiar } from "./cobranca";
-import { EnviarZapflow, type DadosZap } from "./zapflow";
+import { EnviarWhats, type DadosEnvio } from "./envio";
 
 /** Pedido de documentos: o texto pronto para revisar. "Abrir no WhatsApp" só abre a conversa; quem envia é a pessoa. */
-export function PedidoTexto({ inicial, telefone, zap }: { inicial: string; telefone: string | null; zap?: DadosZap | null }) {
+export function PedidoTexto({ inicial, telefone, envio }: { inicial: string; telefone: string | null; envio?: DadosEnvio | null }) {
   const [texto, setTexto] = useState(inicial);
   const link = telefone ? `https://wa.me/${telefone}?text=${encodeURIComponent(texto)}` : null;
   return (
@@ -17,7 +17,7 @@ export function PedidoTexto({ inicial, telefone, zap }: { inicial: string; telef
         {link
           ? <a className="btn" href={link} target="_blank" rel="noopener noreferrer">Abrir no WhatsApp ↗</a>
           : <span className="muted">Sem telefone válido: cadastre o telefone na ficha do cliente para abrir no WhatsApp.</span>}
-        {zap && <EnviarZapflow texto={texto} telefone={telefone} zap={zap} />}
+        {envio && <EnviarWhats texto={texto} telefone={telefone} envio={envio} />}
         <Copiar texto={texto} rotulo="Copiar mensagem" />
       </div>
     </div>
