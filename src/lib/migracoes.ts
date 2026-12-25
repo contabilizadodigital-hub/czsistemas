@@ -704,6 +704,28 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       desce: [`DROP TABLE IF EXISTS wa_importacao`, `DROP TABLE IF EXISTS wa_lids`, `DROP INDEX IF EXISTS uq_wa_contatos_zapflow`, ...p.desce, ...m.desce, ...c.desce],
     };
   })(),
+  {
+    id: "029-despesas-portal",
+    descricao: "Despesas do Portal que o site voltou a marcar como pagas sem registro de pagamento, depois da correção 023 "
+      + "(voltam para a pagar; as conciliadas recuperam a data do extrato; valores antigos guardados para desfazer)",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS correcao_029_despesas (despesa_id INTEGER PRIMARY KEY, status TEXT NOT NULL, pago_em TEXT, status_origem TEXT)`,
+      `INSERT OR IGNORE INTO correcao_029_despesas (despesa_id, status, pago_em, status_origem)
+        SELECT d.id, d.status, d.pago_em, d.status_origem FROM despesas d JOIN sistemas s ON s.id = d.sistema_id
+        WHERE s.slug = 'portal' AND d.externo_id LIKE 'd%' AND d.status = 'paga' AND d.status_origem = 'paga' AND d.pago_em = d.competencia || '-01'`,
+      `UPDATE despesas SET status_origem = 'sem_informacao',
+          pago_em = (SELECT MAX(l.data) FROM extrato_lancamentos l WHERE l.despesa_id = despesas.id AND l.situacao = 'conciliado'),
+          status = CASE WHEN EXISTS (SELECT 1 FROM extrato_lancamentos l WHERE l.despesa_id = despesas.id AND l.situacao = 'conciliado') THEN 'paga' ELSE 'a_pagar' END
+        WHERE id IN (SELECT despesa_id FROM correcao_029_despesas)`,
+    ],
+    desce: [
+      `UPDATE despesas SET status = (SELECT c.status FROM correcao_029_despesas c WHERE c.despesa_id = despesas.id),
+                           pago_em = (SELECT c.pago_em FROM correcao_029_despesas c WHERE c.despesa_id = despesas.id),
+                           status_origem = (SELECT c.status_origem FROM correcao_029_despesas c WHERE c.despesa_id = despesas.id)
+        WHERE id IN (SELECT despesa_id FROM correcao_029_despesas)`,
+      `DROP TABLE IF EXISTS correcao_029_despesas`,
+    ],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {
