@@ -726,6 +726,26 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       `DROP TABLE IF EXISTS correcao_029_despesas`,
     ],
   },
+  {
+    id: "030-despesas-portal-pagas",
+    descricao: "O escritório só lança no Portal despesa já paga: as que as correções 023 e 029 deixaram a pagar voltam a ficar pagas, "
+      + "sem data (o site não registra a data; valores antigos guardados para desfazer)",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS correcao_030_despesas (despesa_id INTEGER PRIMARY KEY, status TEXT NOT NULL, pago_em TEXT, status_origem TEXT)`,
+      `INSERT OR IGNORE INTO correcao_030_despesas (despesa_id, status, pago_em, status_origem)
+        SELECT d.id, d.status, d.pago_em, d.status_origem FROM despesas d JOIN sistemas s ON s.id = d.sistema_id
+        WHERE s.slug = 'portal' AND d.externo_id LIKE 'd%' AND d.status = 'a_pagar' AND d.status_origem = 'sem_informacao'
+          AND d.competencia <= strftime('%Y-%m', 'now', '-3 hours')`,
+      `UPDATE despesas SET status = 'paga', pago_em = NULL, status_origem = 'paga' WHERE id IN (SELECT despesa_id FROM correcao_030_despesas)`,
+    ],
+    desce: [
+      `UPDATE despesas SET status = (SELECT c.status FROM correcao_030_despesas c WHERE c.despesa_id = despesas.id),
+                           pago_em = (SELECT c.pago_em FROM correcao_030_despesas c WHERE c.despesa_id = despesas.id),
+                           status_origem = (SELECT c.status_origem FROM correcao_030_despesas c WHERE c.despesa_id = despesas.id)
+        WHERE id IN (SELECT despesa_id FROM correcao_030_despesas)`,
+      `DROP TABLE IF EXISTS correcao_030_despesas`,
+    ],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

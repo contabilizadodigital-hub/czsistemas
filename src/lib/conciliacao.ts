@@ -231,7 +231,7 @@ export function candidatos(db: DB, l: { data: string; valor_centavos: number; de
     const rows = db.prepare(`
       SELECT f.id, f.descricao, f.valor_centavos, f.vencimento, f.status, c.nome, c.documento, s.nome AS sistema FROM faturas f
       JOIN clientes c ON c.id = f.cliente_id JOIN sistemas s ON s.id = f.sistema_id
-      WHERE f.valor_centavos = ? AND (f.status = 'pendente' OR (f.status = 'paga' AND f.pago_em BETWEEN date(?, '-7 day') AND date(?, '+7 day')))
+      WHERE f.valor_centavos = ? AND (f.status = 'pendente' OR (f.status = 'paga' AND (f.pago_em IS NULL OR f.pago_em BETWEEN date(?, '-7 day') AND date(?, '+7 day'))))
         AND NOT EXISTS (SELECT 1 FROM extrato_lancamentos e WHERE e.fatura_id = f.id AND e.situacao = 'conciliado')
         AND f.vencimento BETWEEN date(?, '-120 day') AND date(?, '+60 day')
       ORDER BY f.vencimento`).all(v, l.data, l.data, l.data, l.data) as
@@ -243,7 +243,7 @@ export function candidatos(db: DB, l: { data: string; valor_centavos: number; de
   } else {
     const rows = db.prepare(`
       SELECT d.id, d.descricao, d.fornecedor, d.categoria, d.valor_centavos, d.vencimento, d.status FROM despesas d
-      WHERE d.valor_centavos = ? AND (d.status = 'a_pagar' OR (d.status = 'paga' AND d.pago_em BETWEEN date(?, '-7 day') AND date(?, '+7 day')))
+      WHERE d.valor_centavos = ? AND (d.status = 'a_pagar' OR (d.status = 'paga' AND (d.pago_em IS NULL OR d.pago_em BETWEEN date(?, '-7 day') AND date(?, '+7 day'))))
         AND NOT EXISTS (SELECT 1 FROM extrato_lancamentos e WHERE e.despesa_id = d.id AND e.situacao = 'conciliado')
         AND d.vencimento BETWEEN date(?, '-120 day') AND date(?, '+60 day')
       ORDER BY d.vencimento`).all(v, l.data, l.data, l.data, l.data) as
@@ -295,6 +295,9 @@ function formaPeloTexto(descricao: string): string {
   return "depósito";
 }
 
+/** Valor de `baixou` quando já estava paga sem data (veio assim do sistema) e o extrato só completou a data. */
+const SO_A_DATA = 3;
+
 /** Liga o lançamento à fatura/despesa e dá baixa nela com a data do extrato (se ainda estava em aberto). */
 export function conciliar(db: DB, lancamentoId: number, alvo: { tipo: "fatura" | "despesa"; id: number }, usuario: string | null) {
   return transacao(db, () => {
@@ -307,24 +310,30 @@ export function conciliar(db: DB, lancamentoId: number, alvo: { tipo: "fatura" |
     let baixou = 0;
     if (alvo.tipo === "fatura") {
       if (l.valor_centavos <= 0) throw new Error("Saída do extrato não pode baixar fatura de cliente.");
-      const f = db.prepare(`SELECT status FROM faturas WHERE id = ?`).get(alvo.id) as { status: string } | undefined;
+      const f = db.prepare(`SELECT status, pago_em FROM faturas WHERE id = ?`).get(alvo.id) as { status: string; pago_em: string | null } | undefined;
       if (!f || f.status === "cancelada") throw new Error("Fatura não encontrada ou cancelada.");
       if (f.status === "pendente") {
         db.prepare(`UPDATE faturas SET status = 'paga', pago_em = ?, forma_pagamento = ? WHERE id = ?`).run(l.data, formaPeloTexto(l.descricao), alvo.id);
         baixou = 1;
+      } else if (!f.pago_em) {
+        db.prepare(`UPDATE faturas SET pago_em = ? WHERE id = ?`).run(l.data, alvo.id);
+        baixou = SO_A_DATA;
       }
     } else {
       if (l.valor_centavos >= 0) throw new Error("Entrada do extrato não pode baixar despesa.");
-      const d = db.prepare(`SELECT status FROM despesas WHERE id = ?`).get(alvo.id) as { status: string } | undefined;
+      const d = db.prepare(`SELECT status, pago_em FROM despesas WHERE id = ?`).get(alvo.id) as { status: string; pago_em: string | null } | undefined;
       if (!d || d.status === "cancelada") throw new Error("Despesa não encontrada ou cancelada.");
       if (d.status === "a_pagar") {
         db.prepare(`UPDATE despesas SET status = 'paga', pago_em = ? WHERE id = ?`).run(l.data, alvo.id);
         baixou = 1;
+      } else if (!d.pago_em) {
+        db.prepare(`UPDATE despesas SET pago_em = ? WHERE id = ?`).run(l.data, alvo.id);
+        baixou = SO_A_DATA;
       }
     }
     db.prepare(`UPDATE extrato_lancamentos SET situacao = 'conciliado', ${col} = ?, baixou = ?, usuario_nome = ?, conciliado_em = datetime('now') WHERE id = ?`)
       .run(alvo.id, baixou, usuario, lancamentoId);
-    return { baixou: !!baixou };
+    return { baixou: baixou === 1 };
   });
 }
 
@@ -340,6 +349,9 @@ export function desfazer(db: DB, lancamentoId: number) {
     if (l.situacao === "conciliado" && l.baixou === 2 && l.despesa_id) {
       db.prepare(`UPDATE extrato_lancamentos SET despesa_id = NULL WHERE id = ?`).run(lancamentoId);
       db.prepare(`DELETE FROM despesas WHERE id = ?`).run(l.despesa_id);
+    } else if (l.situacao === "conciliado" && l.baixou === SO_A_DATA) {
+      if (l.fatura_id) db.prepare(`UPDATE faturas SET pago_em = NULL WHERE id = ? AND pago_em = ?`).run(l.fatura_id, l.data);
+      if (l.despesa_id) db.prepare(`UPDATE despesas SET pago_em = NULL WHERE id = ? AND pago_em = ?`).run(l.despesa_id, l.data);
     } else if (l.situacao === "conciliado" && l.baixou) {
       if (l.fatura_id) db.prepare(`UPDATE faturas SET status = 'pendente', pago_em = NULL WHERE id = ? AND status = 'paga' AND pago_em = ?`).run(l.fatura_id, l.data);
       if (l.despesa_id) db.prepare(`UPDATE despesas SET status = 'a_pagar', pago_em = NULL WHERE id = ? AND status = 'paga' AND pago_em = ?`).run(l.despesa_id, l.data);

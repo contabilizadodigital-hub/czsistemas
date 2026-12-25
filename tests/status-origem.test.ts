@@ -6,10 +6,14 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { abrirBanco } from "../src/lib/db.ts";
 import { aplicarEvento, competenciaValida, dataValida, sincronizar, statusDeOrigem, STATUS_ORIGEM_FATURA } from "../src/lib/integracoes.ts";
-import { aplicarMigracoes, desfazerMigracao } from "../src/lib/migracoes.ts";
+import { aplicarMigracoes, desfazerMigracao, MIGRACOES_REVERSIVEIS } from "../src/lib/migracoes.ts";
 import type { Sistema } from "../src/lib/financeiro.ts";
 
+import { candidatos, conciliar, desfazer } from "../src/lib/conciliacao.ts";
+import { mesAtual, somarMeses } from "../src/lib/util.ts";
+
 const novo = () => abrirBanco(":memory:");
+const ate = (id: string) => MIGRACOES_REVERSIVEIS.slice(0, MIGRACOES_REVERSIVEIS.findIndex((m) => m.id.startsWith(id)) + 1);
 const portal = (db: ReturnType<typeof novo>) => {
   db.prepare("UPDATE sistemas SET api_url='http://portal/api', api_token='t' WHERE slug='portal'").run();
   return db.prepare("SELECT * FROM sistemas WHERE slug='portal'").get() as unknown as Sistema;
@@ -70,13 +74,19 @@ test("faturas: estornada/dispensada saem da cobrança, sem informação não mud
   assert.deepEqual(fat(db, "F5"), { status: "paga", status_origem: "sem_informacao", pago_em: "2026-11-12", competencia: "2026-11" });
 });
 
-test("despesas: mês passado não é paga; sem informação entra a pagar", async () => {
+test("despesas: no Portal só entra o que já foi pago; nos outros sistemas, sem informação fica a pagar", async () => {
   const db = novo();
   const s = portal(db);
   const base = { descricao: "Aluguel", valor: 100, vencimento: "2020-01-01", competencia: "2020-01" };
-  await sincronizar(db, s, api({ despesas: [{ ...base, id: "d1" }, { ...base, id: "d2", status: "paga", pago_em: "2020-01-05" }] }));
-  assert.deepEqual(desp(db, "d1"), { status: "a_pagar", status_origem: "sem_informacao", pago_em: null });
+  const futuro = somarMeses(mesAtual(), 1);
+  await sincronizar(db, s, api({ despesas: [{ ...base, id: "d1" }, { ...base, id: "d2", status: "paga", pago_em: "2020-01-05" },
+    { ...base, id: "d3", competencia: futuro, vencimento: `${futuro}-01` }] }));
+  assert.deepEqual(desp(db, "d1"), { status: "paga", status_origem: "paga", pago_em: null });
   assert.deepEqual(desp(db, "d2"), { status: "paga", status_origem: "paga", pago_em: "2020-01-05" });
+  assert.deepEqual(desp(db, "d3"), { status: "a_pagar", status_origem: "a_pagar", pago_em: null });
+  const cz = db.prepare("SELECT id FROM sistemas WHERE slug='contabil'").get() as { id: number };
+  aplicarEvento(db, cz.id, "despesa.upsert", { ...base, id: "x1" });
+  assert.deepEqual(desp(db, "x1"), { status: "a_pagar", status_origem: "sem_informacao", pago_em: null });
 });
 
 test("eventos fatura.paga e despesa.paga exigem a data do pagamento", () => {
@@ -102,7 +112,7 @@ test("migração 023: corrige só as despesas do Portal pagas por suposição e 
   ins.run(s.id, "data real", "paga", "2026-10-07", "d2");      // baixa com data real: não mexe
   ins.run(s.id, "a pagar", "a_pagar", null, "d3");
   ins.run(null, "manual", "paga", "2026-10-01", null);         // lançada na Central: não mexe
-  aplicarMigracoes(db);
+  aplicarMigracoes(db, ate("023"));
   const todas = () => db.prepare("SELECT descricao, status, pago_em FROM despesas ORDER BY id").all().map((r) => ({ ...r }));
   assert.deepEqual(todas(), [
     { descricao: "suposta", status: "a_pagar", pago_em: null },
@@ -115,21 +125,30 @@ test("migração 023: corrige só as despesas do Portal pagas por suposição e 
   aplicarMigracoes(db);
 });
 
-test("Portal com o arquivo antigo: 'paga' no dia 1º é suposição e não muda o que está na Central", async () => {
+test("Portal com o arquivo antigo: fica paga, mas a data inventada do dia 1º não entra nem apaga a real", async () => {
   const db = novo();
   const s = portal(db);
   const base = { descricao: "Aluguel", valor: 100, vencimento: "2026-10-01", competencia: "2026-10", status: "paga", pago_em: "2026-10-01" };
   const dados = { despesas: [{ ...base, id: "d1" }, { ...base, id: "d2" }, { ...base, id: "d3", baixa_registrada: true }] };
   await sincronizar(db, s, api(dados));
-  assert.deepEqual(desp(db, "d1"), { status: "a_pagar", status_origem: "sem_informacao", pago_em: null });
-  assert.deepEqual(desp(db, "d3"), { status: "paga", status_origem: "paga", pago_em: "2026-10-01" });
-  db.prepare("UPDATE despesas SET status='paga', pago_em='2026-10-08' WHERE externo_id='d2'").run();
+  assert.deepEqual(desp(db, "d1"), { status: "paga", status_origem: "paga", pago_em: null });
+  assert.equal(desp(db, "d3").pago_em, "2026-10-01");
+  db.prepare("UPDATE despesas SET pago_em='2026-10-08' WHERE externo_id='d2'").run();
   await sincronizar(db, s, api(dados));
-  assert.deepEqual(desp(db, "d2"), { status: "paga", status_origem: "sem_informacao", pago_em: "2026-10-08" });
-  // outro sistema que manda pagamento no dia 1º não é afetado
-  const cz = db.prepare("SELECT id FROM sistemas WHERE slug='contabil'").get() as { id: number };
-  aplicarEvento(db, cz.id, "despesa.upsert", { ...base, id: "x1" });
-  assert.equal(desp(db, "x1").pago_em, "2026-10-01");
+  assert.equal(desp(db, "d2").pago_em, "2026-10-08");
+});
+
+test("conciliação: despesa paga sem data recebe a data do extrato, e desfazer só tira a data", async () => {
+  const db = novo();
+  const s = portal(db);
+  await sincronizar(db, s, api({ despesas: [{ id: "d1", descricao: "Internet", valor: 100, vencimento: "2026-10-01", competencia: "2026-10" }] }));
+  const l = Number(db.prepare("INSERT INTO extrato_lancamentos (chave, data, valor_centavos, descricao) VALUES ('k', '2026-10-15', -10000, 'PIX INTERNET')").run().lastInsertRowid);
+  const [c] = candidatos(db, { data: "2026-10-15", valor_centavos: -10000, descricao: "PIX INTERNET" });
+  assert.equal(c.jaPaga, true);
+  assert.deepEqual(conciliar(db, l, c, "Ana"), { baixou: false });
+  assert.deepEqual(desp(db, "d1"), { status: "paga", status_origem: "paga", pago_em: "2026-10-15" });
+  desfazer(db, l);
+  assert.deepEqual(desp(db, "d1"), { status: "paga", status_origem: "paga", pago_em: null });
 });
 
 test("honorário pago sem data no site não apaga a data que a Central já tem", async () => {
@@ -158,8 +177,13 @@ test("migração 029: conserta o que o site remarcou depois da 023 e desfaz volt
   db.prepare("INSERT INTO extrato_lancamentos (chave, data, valor_centavos, descricao, situacao, despesa_id) VALUES ('k', '2026-10-05', -100, 'PIX', 'conciliado', ?)").run(c);
   const ver = () => db.prepare("SELECT status, pago_em FROM despesas ORDER BY id").all().map((r) => Object.values(r).join(" "));
   const antes = ver();
-  aplicarMigracoes(db);
+  aplicarMigracoes(db, ate("029"));
   assert.deepEqual(ver(), ["a_pagar ", "paga 2026-10-01", "paga 2026-10-07", "paga 2026-10-05", "paga 2026-10-01"]);
+  // 030: o escritório só lança o que já pagou, então a remarcada volta a ficar paga, sem a data inventada
+  aplicarMigracoes(db);
+  assert.deepEqual(ver(), ["paga ", "paga 2026-10-01", "paga 2026-10-07", "paga 2026-10-05", "paga 2026-10-01"]);
+  desfazerMigracao(db, "030-despesas-portal-pagas");
+  assert.equal(ver()[0], "a_pagar ");
   desfazerMigracao(db, "029-despesas-portal");
   assert.deepEqual(ver(), antes);
 });
@@ -189,6 +213,6 @@ test("central-escritorio.php corrigido: só manda paga com registro, e a Central
     assert.deepEqual(r.erros, []);
     assert.deepEqual(["m1", "m2", "m3", "m4"].map((i) => { const f = fat(db, i); return `${f.status} ${f.pago_em}`; }),
       ["paga 2026-08-12", "paga null", "pendente null", "cancelada null"]);
-    assert.deepEqual(desp(db, "d7"), { status: "a_pagar", status_origem: "sem_informacao", pago_em: null });
+    assert.deepEqual(desp(db, "d7"), { status: "paga", status_origem: "paga", pago_em: null });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

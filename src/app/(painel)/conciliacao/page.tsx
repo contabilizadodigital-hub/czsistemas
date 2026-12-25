@@ -177,7 +177,7 @@ export default async function Conciliacao({ searchParams }: { searchParams: SP }
                     <td>{dataBR(l.data)}</td>
                     <td style={{ maxWidth: 320 }}>{l.descricao}</td>
                     <td className="num"><Valor v={l.valor_centavos} /></td>
-                    <td>{aba === "conciliado" ? <>{alvoDe(db, l)}{l.baixou === 0 && <div className="muted">já estava baixada; só ligada ao extrato</div>}{l.baixou === 2 && <div className="muted">despesa criada a partir do extrato</div>}</> : ""}</td>
+                    <td>{aba === "conciliado" ? <>{alvoDe(db, l)}{l.baixou === 0 && <div className="muted">já estava baixada; só ligada ao extrato</div>}{l.baixou === 3 && <div className="muted">já estava paga; o extrato completou a data</div>}{l.baixou === 2 && <div className="muted">despesa criada a partir do extrato</div>}</> : ""}</td>
                     <td className="muted">{equipe ? (l.usuario_nome ?? "—") : ""}{l.conciliado_em ? `${equipe ? " · " : ""}${dataBR(l.conciliado_em)}` : ""}</td>
                     {editar && <td>{aba === "conciliado"
                       ? <BotaoConfirmar rotulo="Desfazer" classe="mini sec" name="desfazer" value={l.id} titulo="Desfazer conciliação" confirmar="Desfazer"
