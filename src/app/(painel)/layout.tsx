@@ -10,7 +10,7 @@ import { hoje } from "@/lib/util";
 import { situacaoWhatsApp } from "@/lib/whatsapp/conexao";
 import { esperandoResposta, usaWhatsApp } from "@/lib/whatsapp/contatos";
 
-import { origemPainel } from "@/lib/crescimento";
+import { mostrarMetricasDoSite, origemPainel } from "@/lib/crescimento";
 import { AvisoPrimeiroAcesso, MenuUsuario } from "@/components/acoes";
 import { encerrarSessao, exigirLogin, usuarioAtual } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -44,7 +44,7 @@ export default async function Painel({ children }: { children: React.ReactNode }
   const notas = pode(u, "financeiro.ver") ? resumoNotas(db) : null;
   const temNotas = Boolean((db.prepare(`SELECT 1 FROM nfse_notas LIMIT 1`).get()));
   const fiscal = notas && (notas.configurada || temNotas) ? { problemas: notas.rejeitadas + notas.semResposta } : null;
-  const grupos = gruposMenu({ pode: (p) => pode(u, p as Parameters<typeof pode>[1]), fiscal: Boolean(fiscal), site: siteConectado, conversas: usaWhatsApp(db),
+  const grupos = gruposMenu({ pode: (p) => pode(u, p as Parameters<typeof pode>[1]), fiscal: Boolean(fiscal), site: mostrarMetricasDoSite(db), conversas: usaWhatsApp(db),
     // antes de conectar, só quem pode conectar vê o item
     whatsapp: pode(u, "integracoes") || situacaoWhatsApp(db).ligada ? esperandoResposta(db) : null,
     cont: { obrigacoes: cont.obrigacoes, cobranca: cont.cobranca, notas: fiscal?.problemas ?? 0 } });

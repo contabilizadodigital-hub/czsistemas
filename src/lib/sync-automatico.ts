@@ -2,7 +2,7 @@ import { getDb } from "./db.ts";
 import { lerConfig } from "./config.ts";
 import type { Sistema } from "./financeiro.ts";
 import { sincronizar } from "./integracoes.ts";
-import { buscarCrescimento } from "./crescimento.ts";
+import { sincronizarPainel } from "./crescimento.ts";
 import { buscarERegistrar, canalDoSite } from "./links-publicos.ts";
 import { hoje } from "./util.ts";
 import { fazerBackup, horaDoAutomatico } from "./backup.ts";
@@ -27,9 +27,8 @@ export async function sincronizarTodos() {
   // respostas dos links públicos (aceites, contratos assinados, notas) que ficaram no site
   const canal = canalDoSite(db);
   if (canal) await buscarERegistrar(db, canal, hoje()).catch((e) => console.error(`[central] respostas do site:`, (e as Error).message));
-  // números do Painel de crescimento (redes, site, Google): guarda uma cópia dos últimos 30 dias
-  const r = await buscarCrescimento(db, "30d");
-  if (r.erro) console.error(`[central] crescimento:`, r.erro);
+  // painel de marketing do site (opcional): só se estiver ligado em Integrações; guarda uma cópia dos últimos 30 dias
+  await sincronizarPainel(db);
 }
 
 /** Backup automático: uma vez por dia, depois da hora marcada em Configurações › Backup. */

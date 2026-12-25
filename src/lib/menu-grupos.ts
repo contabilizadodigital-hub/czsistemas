@@ -9,7 +9,7 @@ export type Grupo = { id: string; rot: string; icone: Icone; abas: Aba[]; cont?:
 
 export type CtxMenu = {
   pode: (p: string) => boolean;
-  fiscal: boolean; site: boolean; /** há conversas do WhatsApp guardadas ou ele está conectado */ conversas: boolean;
+  fiscal: boolean; /** painel de marketing do site ligado (opcional) */ site: boolean; /** há conversas do WhatsApp guardadas ou ele está conectado */ conversas: boolean;
   /** WhatsApp próprio da Central: null = não mostra; número = conversas esperando resposta */ whatsapp?: number | null;
   cont: { obrigacoes: number; cobranca: number; notas: number };
 };
