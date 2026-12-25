@@ -1,0 +1,21 @@
+[Unit]
+Description=Central do Escritorio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=central
+Group=central
+WorkingDirectory=/opt/central
+ExecStart=/usr/bin/env node --no-warnings servidor.cjs
+Restart=on-failure
+RestartSec=45
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/central
+
+[Install]
+WantedBy=multi-user.target

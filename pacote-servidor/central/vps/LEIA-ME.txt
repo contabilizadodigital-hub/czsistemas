@@ -1,0 +1,15 @@
+VPS (servidor próprio, Linux) — para quem for instalar
+======================================================
+Requisitos: Linux 64 bits, Node.js 22 (nodejs.org), Caddy (HTTPS automático), 2 GB de memória.
+
+1. Usuário próprio, sem senha e sem shell:  useradd --system --home /opt/central --shell /usr/sbin/nologin central
+2. Copie a pasta 1-central para /opt/central e:  chown -R central:central /opt/central
+3. Preencha /opt/central/dados/servidor.env e coloque o backup em dados/trazer.
+4. Copie central.service para /etc/systemd/system/ e:  systemctl enable --now central
+5. Ajuste o endereço no Caddyfile, copie para /etc/caddy/Caddyfile e recarregue o Caddy.
+6. Firewall: libere só 22 (de preferência só para o seu IP), 80 e 443. A porta 3000 fica fechada.
+7. SSH só com chave, sem senha. Atualizações de segurança automáticas ligadas.
+8. Relógio certo (timedatectl): NFS-e com hora adiantada é recusada (E0008).
+
+Rode UMA instância só. Nada de cluster, PM2 em modo cluster ou réplicas.
+Log: dados/logs/servidor.log  ou  journalctl -u central

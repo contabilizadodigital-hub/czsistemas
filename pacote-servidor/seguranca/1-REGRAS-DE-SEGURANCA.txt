@@ -1,0 +1,49 @@
+REGRAS DE SEGURANÇA — CENTRAL DO ESCRITÓRIO
+===========================================
+CONFIDENCIAL. Uso interno do escritório.
+
+Na internet, a Central guarda o que há de mais sensível: certificado digital, acesso ao banco,
+WhatsApp, notas fiscais e dados dos clientes. Quem entra nela age em nome do escritório.
+
+NUNCA
+1. Nunca coloque a pasta da Central, um backup ou um certificado em public_html.
+2. Nunca mande por WhatsApp, e-mail ou chat (nem para uma IA): Client Secret, senha do certificado,
+   arquivo .pfx, .p12, .key ou .crt, config.env, servidor.env, .chave-nfse, central-config.php,
+   token ou senha do backup. Quem precisa de ajuda manda a MENSAGEM DE ERRO, não o segredo.
+3. Nunca escreva segredo no admin.html, em JavaScript ou em página do site. Qualquer visitante lê.
+4. Nunca ponha segredo no GitHub, mesmo em repositório fechado. O histórico guarda para sempre.
+5. Nunca abra a Central sem o cadeado (https).
+6. Nunca deixe duas Centrais abertas com os mesmos dados (computador e servidor).
+7. Nunca apague a pasta "dados" nem o arquivo .chave-nfse. Sem ele, certificado, Inter e WhatsApp
+   guardados não abrem mais.
+
+SEMPRE
+1. Senha só da Central, longa, e o código do celular (duas etapas), que é obrigatório para o administrador.
+2. Guarde os códigos de recuperação em papel, longe do computador.
+3. Um usuário para cada pessoa, com a menor permissão que resolva. Saiu do escritório, desative na hora.
+4. Duas etapas também no cPanel, no registro do domínio, no e-mail e no GitHub.
+   Quem entra no cPanel alcança a Central inteira.
+5. Backup criptografado ligado e uma cópia FORA do servidor toda semana (baixe dados\backups).
+   Guarde a senha do backup em outro lugar.
+6. Teste a restauração de vez em quando: Configurações > Backup > Testar.
+7. Olhe a auditoria (Usuários) de vez em quando: entrada em horário estranho é sinal de alerta.
+8. Se o suporte da hospedagem entrou na conta, troque a senha do cPanel depois.
+
+O QUE A CENTRAL JÁ FAZ SOZINHA
+- Não abre em pasta pública, sem https ou sem administrador criado.
+- Cookie de login só por https; bloqueio depois de várias senhas erradas; duas etapas para administrador.
+- Certificados, credenciais do Inter e da ZapSign e a sessão do WhatsApp ficam criptografados no banco.
+- Segredos não aparecem na tela nem no registro.
+- Não aparece no Google e não abre dentro de outro site.
+- Nada é emitido, cobrado, enviado ou cancelado sem clique de uma pessoa.
+
+O QUE ELA NÃO RESOLVE
+- A chave da criptografia (.chave-nfse) fica na mesma pasta do banco. Quem copiar a pasta "dados"
+  inteira consegue abrir tudo. Por isso a pasta e o cPanel precisam estar bem protegidos.
+- O token do Portal e os segredos de integração entre os sistemas ficam no banco sem essa criptografia.
+- Os dados dos clientes (nome, CPF/CNPJ, valores, conversas) também não são criptografados um a um.
+
+DADOS PESSOAIS (LGPD)
+O escritório responde pelos dados dos clientes. Use só para o serviço contratado, dê acesso só a quem
+precisa e, se houver vazamento com risco para as pessoas, avalie com um advogado o aviso à ANPD e aos
+clientes. Este texto é orientação de uso, não é parecer jurídico.

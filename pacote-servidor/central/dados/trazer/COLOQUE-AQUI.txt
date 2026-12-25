@@ -1,0 +1,6 @@
+Para trazer os dados do computador, coloque nesta pasta:
+  1. o backup .czbak mais novo (Configurações > Backup, na Central do computador)
+  2. um arquivo senha.txt só com a senha desse backup
+
+Ao abrir, a Central lê os dois, apaga o senha.txt e guarda o backup em dados\backups.
+Se esta Central já tiver dados, nada é trocado.

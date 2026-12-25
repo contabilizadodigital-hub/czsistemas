@@ -1,0 +1,19 @@
+O QUE MUDA NO PORTAL
+====================
+Ordem certa: só depois que a Central estiver no ar e conferida.
+
+1. Arquivos da pasta "api": envie para public_html/api.
+   São os da última entrega. Se você já enviou, não muda nada.
+   NÃO substitua: api/config.php, api/central.php, api/central-guard.php, admin.html, .htaccess.
+
+2. central-config.php novo: na Central nova, em Integrações, abra o "..." do cartão
+   "Portal e site" e baixe o arquivo. Envie para public_html/api, no lugar do antigo.
+   Ele passa a ter o endereço novo da Central. Contém segredos: apague do seu computador
+   depois de enviar, não edite e não mande por mensagem.
+
+3. Botão no menu do admin: abra botao-menu-admin.html e cole o trecho no admin.html, no menu
+   lateral, dentro de "Gestão". Guarde uma cópia do admin.html antes. Troque o endereço.
+
+4. Na Central: Integrações > "Sincronizar agora". Clientes, faturas e visitas têm de entrar.
+
+5. Teste: no admin, saia e use "Entrar pela Central do Escritório".

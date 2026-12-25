@@ -1,0 +1,40 @@
+SE ALGO VAZAR
+=============
+Vazou = foi para o site, GitHub, e-mail, conversa, computador perdido ou pessoa que saiu.
+Na dúvida, trate como vazado. Apagar a mensagem não resolve: é preciso TROCAR o segredo.
+
+PRIMEIROS 10 MINUTOS
+1. Pare a Central (cPanel: Stop; VPS: systemctl stop central). Não apague nada: os registros ajudam.
+2. Troque a senha do cPanel e do e-mail e confira se as duas etapas estão ligadas.
+3. Troque o que vazou, conforme a lista.
+
+O QUE VAZOU > O QUE FAZER
+  Client Secret ou .key do Inter
+      No Internet Banking do Inter, desative a integração e crie outra. Coloque a nova na Central.
+      Confira o extrato e as cobranças.
+  Certificado A1 (.pfx) ou a senha dele
+      Peça a REVOGAÇÃO à certificadora que emitiu e compre outro. Trocar a senha do arquivo não
+      adianta: a cópia vazada continua valendo. Confira as notas emitidas.
+  Sessão do WhatsApp
+      No celular: WhatsApp > Aparelhos conectados > desconecte. Depois conecte de novo por QR Code.
+  Token da ZapSign
+      Gere outro na ZapSign e troque na Central.
+  central-config.php (CENTRAL_TOKEN e CENTRAL_SSO_SECRET)
+      Com a Central parada, apague a linha SSO_SECRET de dados/config.env. Ligue: ela cria outro.
+      Em Integrações > "Endereço, token e webhook", escreva um token novo, igual no Portal e no
+      Minhas Finanças: 40 ou mais letras e números sorteados, sem espaço.
+      Baixe o central-config.php novo e envie ao site.
+  config.env (SESSION_SECRET e SSO_SECRET)
+      Com a Central parada, apague as duas linhas e ligue: ela cria outras e todos entram de novo.
+      Baixe e envie o central-config.php novo.
+  api/config.php do site
+      Troque a senha do banco no cPanel e no arquivo.
+  Pasta "dados" inteira, ou backup .czbak com a senha
+      Trate TUDO acima como vazado, mais os dados dos clientes.
+  Senha de usuário
+      Troque a senha e encerre as outras sessões em Minha conta.
+
+DEPOIS
+- Veja a auditoria da Central e os acessos no cPanel.
+- Se saíram dados de clientes, procure orientação sobre o aviso à ANPD e aos clientes (LGPD).
+- Anote o que houve, quando e o que foi trocado.

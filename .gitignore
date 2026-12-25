@@ -16,3 +16,4 @@ data/.chave-nfse
 .chave-nfse
 *.pfx
 *.p12
+pacote-servidor/dist/

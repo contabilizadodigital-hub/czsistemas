@@ -1,0 +1,68 @@
+CENTRAL DO ESCRITÓRIO NA INTERNET — PACK COMPLETO
+=================================================
+
+ANTES DE TUDO
+1. Não solte este pack dentro de public_html. Se fizer isso por engano, ele não funciona
+   e, em outra hospedagem, pode ficar à mostra. Leia "3-seguranca" antes de subir.
+2. A Central NÃO é um arquivo PHP. Ela não vira uma aba do admin só copiando arquivos.
+   Ela roda em Node.js 22, ligada o tempo todo, em um endereço próprio, por exemplo:
+       https://central.seudominio.com.br
+   No admin do portal entra um botão que abre esse endereço.
+3. Este pack não traz nenhuma senha, Client ID, Client Secret, certificado ou dado de cliente.
+   Isso vem do seu computador, no backup criptografado, ou é digitado na tela da Central.
+
+O QUE TEM AQUI
+  1-central\        o programa, pronto para o servidor
+  2-portal\         o que muda no portal (PHP) e o botão do menu do admin
+  3-seguranca\      regras, onde fica cada segredo e o que fazer se algo vazar
+  4-codigo-fonte\   o código inteiro, para quem for dar manutenção
+  PARA-QUEM-CUIDA-DO-PORTAL.md   explicação técnica: mande para quem mexe no seu site
+  CONFERIR.txt      tamanho e SHA-256 dos arquivos principais
+
+PASSO 1 — ONDE VAI RODAR
+No cPanel, procure "Setup Node.js App" (ou "Configurar aplicativo Node.js") com a versão 22.
+  A) Tem: dá para testar na hospedagem que você já paga. Atenção: hospedagem comum costuma
+     fechar programas parados. Aí o WhatsApp desconecta e a sincronização e o backup
+     automáticos param até alguém abrir a tela. Pergunte ao suporte:
+     "Meu plano roda um app Node.js 22 ligado o tempo todo, sem ser encerrado?"
+  B) Não tem: precisa de um VPS (servidor próprio), que é pago. Não contrate antes de ver
+     o preço da RENOVAÇÃO, que costuma ser bem maior que o da oferta.
+
+PASSO 2 — NO SEU COMPUTADOR
+1. Atualize a Central do computador para a versão mais nova que você recebeu.
+2. Em Configurações > Backup, defina a senha e clique para fazer um backup agora.
+   Anote a senha. Sem ela o arquivo .czbak não abre.
+3. FECHE a Central do computador e não abra mais depois que a do servidor estiver no ar.
+   Duas Centrais abertas derrubam o WhatsApp e podem repetir o número da NFS-e.
+   Guarde a pasta antiga: ela é a sua volta, se precisar.
+
+PASSO 3 — NO SERVIDOR
+1. Crie o subdomínio (ex.: central.seudominio.com.br) com HTTPS (cadeado).
+2. Envie a pasta 1-central para FORA de public_html. Ex.: /home/SUACONTA/central-escritorio
+3. Em dados\, copie servidor.env.exemplo para servidor.env e preencha CENTRAL_PUBLIC_URL.
+4. Em dados\trazer\, coloque o backup .czbak e um arquivo senha.txt só com a senha dele.
+   Ao abrir, a Central traz tudo e apaga o senha.txt.
+5. Ligue o programa:
+   - cPanel: Setup Node.js App > versão 22, modo Production, pasta central-escritorio,
+     o subdomínio criado e, no arquivo de início, servidor.cjs. Clique em Create e Start.
+     Não clique em "Run NPM Install": já vem tudo.
+   - VPS: siga 1-central\vps\LEIA-ME.txt.
+6. Se não abrir, veja dados\logs\servidor.log. A última linha diz o motivo em português.
+
+PASSO 4 — CONFERIR ANTES DE USAR
+[ ] O endereço abre com cadeado e pede senha e código do celular.
+[ ] Clientes e faturas são os mesmos do computador.
+[ ] Integrações: "Testar conexão" no Inter e na NFS-e. O teste não cobra nem emite nada.
+[ ] WhatsApp > Conexão está "Conectado".
+[ ] NFS-e: a última nota da lista é a mesma do computador.
+[ ] Portal: faça o que está em 2-portal.
+[ ] Backup: faça um agora e baixe para o seu computador (dados\backups).
+
+VOLTAR ATRÁS
+Desligue a Central do servidor antes de abrir a do computador. O que você fez no servidor
+não aparece no computador: restaure lá o último backup do servidor (Configurações > Backup).
+
+ATUALIZAR DEPOIS
+A atualização pela tela só existe na versão do Windows. No servidor: faça um backup, pare o
+programa, troque a pasta "central" e o "servidor.cjs" pelos novos e ligue de novo.
+NUNCA apague nem troque a pasta "dados".

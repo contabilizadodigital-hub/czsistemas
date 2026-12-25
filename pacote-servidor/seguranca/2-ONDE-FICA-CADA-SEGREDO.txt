@@ -1,0 +1,41 @@
+ONDE FICA CADA SEGREDO
+======================
+Este pack NÃO traz nenhum destes valores. Não preencha nada neste arquivo.
+"Digitar na tela" = dentro da Central, já com o cadeado (https) no endereço.
+
+BANCO INTER
+  Client ID ............ identifica a integração. Sozinho não abre a conta, mas não divulgue.
+  Client Secret ........ SEGREDO. É a senha da integração.
+  Certificado .crt ..... não divulgue.
+  Chave .key ........... SEGREDO. Junto com o Client Secret, acessa a integração.
+  Onde vai ............. Central > Configurações > Banco Inter (digitar na tela).
+  Cuidado .............. libere na integração só as permissões que você usa.
+
+NFS-e E CERTIFICADO DIGITAL A1
+  Arquivo .pfx/.p12 .... SEGREDO. Assina em nome do escritório.
+  Senha do .pfx ........ SEGREDO.
+  Onde vai ............. Central > Configurações > Fiscal (enviar na tela).
+  Cuidado .............. apague cópias soltas em Downloads, e-mail e conversas.
+
+WHATSAPP
+  Sessão do QR Code .... SEGREDO. Quem tem, lê e manda mensagem pelo número.
+  Onde vai ............. fica sozinha no banco da Central, criptografada.
+
+ZAPSIGN
+  Token da API ......... SEGREDO. Central > Configurações (digitar na tela).
+
+PORTAL E SITE
+  CENTRAL_TOKEN ........ SEGREDO. A Central lê clientes e finanças do Portal com ele.
+  CENTRAL_SSO_SECRET ... SEGREDO. Quem tem, entra no admin do Portal sem senha.
+  Onde ficam ........... public_html/api/central-config.php. Baixe pronto da Central, não digite.
+  api/config.php ....... SEGREDO. Tem a senha do banco do site. Nunca mande para ninguém.
+
+SERVIDOR DA CENTRAL (pasta dados)
+  config.env ........... SEGREDO. Assina o login (SESSION_SECRET) e a entrada no Portal (SSO_SECRET).
+  .chave-nfse .......... SEGREDO. Abre tudo que está criptografado no banco.
+  central.db ........... dados dos clientes, notas e conversas.
+  backups\*.czbak ...... criptografado. A segurança dele é a senha do backup.
+  trazer\senha.txt ..... temporário. A Central apaga sozinha: confira se sumiu.
+
+HOSPEDAGEM
+  Senha do cPanel, do domínio e SSH: SEGREDO. Com duas etapas ligadas.

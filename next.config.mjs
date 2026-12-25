@@ -17,6 +17,9 @@ const nextConfig = {
       { key: "X-Frame-Options", value: "SAMEORIGIN" },
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "same-origin" },
+      // na internet: sempre https (o navegador ignora em http, como no computador) e fora do Google
+      { key: "Strict-Transport-Security", value: "max-age=31536000" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
     ] }];
   },
   poweredByHeader: false,

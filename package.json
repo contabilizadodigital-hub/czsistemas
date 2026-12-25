@@ -1,6 +1,6 @@
 {
   "name": "central-cz",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
@@ -13,6 +13,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "escritorio": "node --experimental-strip-types --no-warnings scripts/escritorio.ts",
     "escritorio:preparar": "npm install && npm run build",
+    "pacote:servidor": "bash pacote-servidor/empacotar.sh",
     "pacote:windows": "bash pacote-windows/empacotar.sh"
   },
   "dependencies": {
