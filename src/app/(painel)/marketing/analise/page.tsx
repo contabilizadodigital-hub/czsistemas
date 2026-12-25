@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { origemPainel, painelLigado } from "@/lib/crescimento";
 import { LIMITES, lerAnalise } from "@/lib/analise-crescimento";
 import { brl, hoje } from "@/lib/util";
 import { Ajuda } from "@/components/ui";
@@ -10,7 +11,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AnaliseCrescimento() {
   await exigirLogin("financeiro.ver");
-  const a = await lerAnalise(getDb(), hoje());
+  const db = getDb();
+  const a = await lerAnalise(db, hoje());
+  const soPainelDesligado = Boolean(origemPainel(db)) && !painelLigado(db);   // o site está conectado; falta só o painel, que é opcional
   const nota = notaTela(a), siteErro = a.erros.some((e) => e.startsWith("Site"));
   const ruins = a.alertas.filter((x) => x.nivel === "bad").length, atencao = a.alertas.filter((x) => x.nivel === "warn").length;
   return (
@@ -27,7 +30,7 @@ export default async function AnaliseCrescimento() {
         <h2>Do Instagram ao cliente <Ajuda texto="Cada número é do mesmo período. O percentual entre as caixas é quantos passaram para a etapa seguinte. ▲▼ compara com o período anterior." /></h2>
         <Funil etapas={a.funil} />
         {(!a.temSite || !a.temWhats) && <p className="muted" style={{ marginTop: 8 }}>
-          {!a.temSite && (siteErro ? <>O painel do site não respondeu: as três primeiras etapas ficam vazias. <Link href="/marketing/crescimento">Ver o erro</Link>. </> : <>Sem o site conectado, as três primeiras etapas ficam vazias. <Link href="/integracoes#conectar">Conectar site</Link>. </>)}
+          {!a.temSite && (siteErro ? <>O painel do site não respondeu: as três primeiras etapas ficam vazias. <Link href="/marketing/crescimento">Ver o erro</Link>. </> : soPainelDesligado ? <>As três primeiras etapas vêm do painel de marketing (opcional), que está desligado. </> : <>Sem o site conectado, as três primeiras etapas ficam vazias. <Link href="/integracoes#conectar">Conectar site</Link>. </>)}
           {!a.temWhats && <>Sem conversas na Central, os contatos do WhatsApp ficam vazios. <Link href="/whatsapp">Abrir o WhatsApp</Link>.</>}</p>}
       </div>
 
