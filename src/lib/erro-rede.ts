@@ -27,3 +27,9 @@ export function causaDaRede(e: unknown, servidor: string): string {
   for (const [r, frase] of regras) { const c = tem(r); if (c) return `${frase} (${c}).`; }
   return msg || `${servidor} não respondeu${cs[0] ? ` (${cs[0]})` : ""}.`;
 }
+
+/** true quando nem houve conexão: o servidor com certeza não recebeu o pedido. Na dúvida, false. */
+export function pedidoNaoSaiu(e: unknown): boolean {
+  const cs = codigos(e).filter((c) => c !== "ERR_UNHANDLED_ERROR");
+  return cs.length > 0 && cs.every((c) => /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)$/.test(c));
+}
