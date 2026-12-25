@@ -47,6 +47,7 @@ export type Configuracoes = {
   projecao_modo: "historico" | "manual"; // Base calculado do histórico real ou valores fixos dos cenários
   projecao_variacao_pct: number;  // quanto o pessimista/otimista variam em torno do Base (% sobre cada premissa)
   nfe_dist_ambiente: "1" | "2";   // NF-e dos clientes na SEFAZ: 2 = homologação (padrão), 1 = produção (só você troca, com confirmação)
+  painel_marketing: boolean;      // painel de marketing do site (pasta painel/, Windsor.ai): opcional, desligado por padrão (Integrações)
   saldo_inter: { valor_centavos: number; consultado_em: string; data_referencia: string | null } | null; // última consulta do saldo no Inter
 };
 
@@ -125,6 +126,7 @@ export const PADRAO: Configuracoes = {
   projecao_modo: "historico",
   projecao_variacao_pct: 50,
   nfe_dist_ambiente: "2",
+  painel_marketing: false,
   saldo_inter: null,
 };
 

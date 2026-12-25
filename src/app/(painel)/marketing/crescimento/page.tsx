@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
-import { lerCrescimento, origemPainel, PERIODOS, variacao, type AreaDiagnostico, type Numeros, type Snapshot } from "@/lib/crescimento";
+import { lerCrescimento, origemPainel, painelLigado, PERIODOS, variacao, type AreaDiagnostico, type Numeros, type Snapshot } from "@/lib/crescimento";
 import { diagnosticoFinanceiro } from "@/lib/diagnostico";
 import { getDb } from "@/lib/db";
 import { brl, dataBR } from "@/lib/util";
@@ -255,13 +255,24 @@ function Fontes({ d }: { d: Snapshot }) {
   );
 }
 
-export default async function Crescimento({ searchParams }: { searchParams: Promise<{ p?: string; aba?: string; msg?: string }> }) {
+export default async function Crescimento({ searchParams }: { searchParams: Promise<{ p?: string; aba?: string; msg?: string; falhou?: string }> }) {
   await exigirLogin("financeiro.ver");
   const sp = await searchParams;
   const p = sp.p && sp.p in PERIODOS ? sp.p : "30d";
   const aba = ABAS.some(([k]) => k === sp.aba) || ABAS_OCULTAS.includes(sp.aba ?? "") ? sp.aba! : "visao";
   const db = getDb();
-  const l = await lerCrescimento(db, p);
+  if (!painelLigado(db)) return (
+    <>
+      <div className="barra"><h1>{aba === "diagnostico" ? "Diagnóstico financeiro" : "Métricas do site"}</h1></div>
+      <div className="card">
+        <h2>Painel de marketing não instalado (opcional)</h2>
+        <p className="muted" style={{ margin: 0 }}>A Central funciona normalmente sem ele. Se um dia instalar, ligue em <Link href="/integracoes#conectar">Integrações</Link>.</p>
+      </div>
+      {/* o diagnóstico financeiro é da própria Central: o Painel continua trazendo para cá */}
+      {aba === "diagnostico" && <div style={{ marginTop: 16 }}><Diagnostico areas={[diagnosticoFinanceiro(db)]} /></div>}
+    </>
+  );
+  const l = await lerCrescimento(db, p, sp.falhou ? 0 : 30);   // depois de uma falha, não esconde o erro atrás da cópia recente
   const o = origemPainel(db);
   const d = l.dados;
   const areas = [diagnosticoFinanceiro(db), ...(d?.diagnostico ?? [])];
@@ -280,6 +291,18 @@ export default async function Crescimento({ searchParams }: { searchParams: Prom
       </div>
       <Aviso msg={sp.msg} />
       {l.erro && <div className="aviso erro">Não consegui ler o painel do site: {l.erro}{d ? ` Mostrando a cópia de ${quando(l.buscadoEm)}.` : ""}</div>}
+      {l.semPainel && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h2>Como instalar</h2>
+          <ol style={{ margin: 0, paddingLeft: 18 }}>
+            <li>Envie a pasta <code>painel</code> para o <code>public_html</code> do site. Ela não vem no <code>subir-no-site.zip</code>.</li>
+            <li>Na pasta, copie <code>config.example.php</code> como <code>config.php</code> e preencha o banco de dados e a chave do Windsor.ai (pago depois do período de teste).</li>
+            <li>Abra <code>/painel/</code> no site, crie a senha e, em Status, clique em Sincronizar agora.</li>
+            <li>Volte aqui e clique em Atualizar agora.</li>
+          </ol>
+          <p className="muted" style={{ margin: "10px 0 0" }}>Não usa o painel? Desligue em <Link href="/integracoes">Integrações</Link>.</p>
+        </div>
+      )}
       {!l.configurado && (
         <div className="aviso">
           Para ver redes, site e Google aqui, conecte o site em <Link href="/integracoes">Configurações → Integrações e site</Link> e

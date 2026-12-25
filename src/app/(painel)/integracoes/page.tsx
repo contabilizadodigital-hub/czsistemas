@@ -14,6 +14,8 @@ import { Ajuda, Aviso, Tag } from "@/components/ui";
 import { desde, situacaoSync } from "@/lib/situacao-sync";
 import { testarConexaoNfse } from "../acoes-fiscal";
 import { testarConexaoInter } from "../acoes-inter";
+import { ligarPainelMarketing } from "../acoes-crescimento";
+import { origemPainel, painelLigado } from "@/lib/crescimento";
 import { infoCertificado } from "@/lib/nfse/certificado";
 import { faltasFiscais, lerFiscal, resumoNotas } from "@/lib/nfse/servico";
 import { NOME_AMBIENTE } from "@/lib/nfse/tipos";
@@ -38,6 +40,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
   const notas = resumoNotas(db);
   const apiKey = Boolean(chaveApiPortal(db));
   const wa = situacaoWhatsApp(db);
+  const painelMkt = painelLigado(db);
 
   const portal = sistemas.find((s) => s.slug === "portal");
   const siteConectado = Boolean(portal?.sso_endpoint && portal.api_token);
@@ -50,7 +53,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
   const sistemasLigados = sistemas.filter(ligado);
   const outros = sistemas.filter((s) => !ligado(s) && s.slug !== "portal" && s.slug !== "minhas-financas");
   const disponiveis = [!siteConectado && "Site do escritório (Portal + Minhas Finanças)", !wa.ligada && "WhatsApp", !nfseLigada && "NFS-e Nacional",
-    !ri.configurado && "Banco Inter", ...outros.map((s) => s.nome.split(" (")[0])].filter(Boolean) as string[];
+    !ri.configurado && "Banco Inter", ...outros.map((s) => s.nome.split(" (")[0]), !painelMkt && "Painel de marketing"].filter(Boolean) as string[];
   const amb = (producao: boolean, teste: string) => <span className={`tag ${producao ? "bad" : "info"}`}>{producao ? "Produção" : teste}</span>;
 
   return (
@@ -120,6 +123,17 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
             <div className="acoes"><Link className="btn sec" href="/whatsapp">Abrir conversas</Link><Link className="btn sec" href="/whatsapp/conexao">Ver conexão</Link></div>
           </div>
         )}
+
+        {painelMkt && (
+          <div className="card integ">
+            <div className="integ-topo"><h2>Painel de marketing</h2><span className="tag info">Ligado</span></div>
+            <p className="muted">{origemPainel(db) ? "Redes, site e Google, pelo painel instalado no site." : "Falta conectar o site do escritório."}</p>
+            <div className="acoes">
+              {origemPainel(db) && <Link className="btn sec" href="/marketing/crescimento">Ver métricas</Link>}
+              <form action={ligarPainelMarketing}><input type="hidden" name="ligado" value="0" /><button type="submit" className="sec">Desligar</button></form>
+            </div>
+          </div>
+        )}
       </div>
 
       {disponiveis.length > 0 && (
@@ -140,6 +154,13 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
             {!nfseLigada && <div><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>NFS-e Nacional</h3><p className="muted" style={{ marginTop: 0 }}>Falta: {faltaNfse.join(", ")}.</p><Link className="btn sec" href="/configuracoes#fiscal">Configurar</Link></div>}
             {!ri.configurado && <div><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>Banco Inter</h3><Link className="btn sec" href="/configuracoes#inter">Configurar</Link></div>}
             {outros.map((s) => <div key={s.id}><h3 style={{ fontSize: 14, margin: "0 0 6px" }}>{s.nome.split(" (")[0]}</h3><p className="muted" style={{ marginTop: 0 }}>Informe o endereço e o token em Detalhes técnicos, ou gere o segredo do webhook.</p></div>)}
+            {!painelMkt && (
+              <div>
+                <h3 style={{ fontSize: 14, margin: "0 0 6px" }}>Painel de marketing (opcional)</h3>
+                <p className="muted" style={{ marginTop: 0 }}>Só para quem instalou a pasta <code>painel</code> no site. Ela usa o Windsor.ai, que é pago depois do período de teste.</p>
+                <form action={ligarPainelMarketing}><input type="hidden" name="ligado" value="1" /><button type="submit" className="sec">Ligar painel de marketing</button></form>
+              </div>
+            )}
           </div>
         </details>
       )}

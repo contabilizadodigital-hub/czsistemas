@@ -1,10 +1,10 @@
 import type { DB } from "./db.ts";
-import { origemPainel } from "./crescimento.ts";
+import { mostrarMetricasDoSite } from "./crescimento.ts";
 import { usaWhatsApp } from "./whatsapp/contatos.ts";
 
 /** Abas do grupo Vendas. Integração não ligada não aparece (a aba some, e o item some se ficar sem abas). */
 export function abasVendas(db: DB) {
-  const site = Boolean(origemPainel(db));
+  const site = mostrarMetricasDoSite(db);
   const conversas = usaWhatsApp(db);
   const so = (cond: boolean, aba: [string, string]) => (cond ? [aba] : []);
   return {

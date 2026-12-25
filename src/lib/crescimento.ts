@@ -1,10 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
+import { lerConfig } from "./config.ts";
 
 /**
  * Crescimento: números de marketing que o Painel de crescimento do site coleta
  * (Instagram, TikTok, GA4, Search Console, Google Meu Negócio, Meta Ads, cliques no WhatsApp,
  * tendências do Google). A Central lê de {site}/painel/central.php com o mesmo token do Portal
  * e guarda uma cópia, para a tela abrir rápido e funcionar mesmo se o site estiver fora do ar.
+ * O painel é opcional: desligado em Integrações (padrão), nada é consultado e nenhum erro aparece.
  */
 
 type DB = DatabaseSync;
@@ -64,7 +66,20 @@ export function origemPainel(db: DB): { url: string; token: string } | null {
   }
 }
 
-export type Leitura = { dados: Snapshot | null; buscadoEm: string | null; erro: string | null; configurado: boolean };
+/** Ligado em Integrações › Painel de marketing. */
+export function painelLigado(db: DB): boolean {
+  return lerConfig(db, "painel_marketing") === true;
+}
+
+/** A tela Métricas do site só entra no menu com o painel ligado e o site conectado. */
+export function mostrarMetricasDoSite(db: DB): boolean {
+  return painelLigado(db) && Boolean(origemPainel(db));
+}
+
+/** `semPainel`: o site respondeu 404, ou seja, a pasta painel/ não foi enviada. */
+export type Leitura = { dados: Snapshot | null; buscadoEm: string | null; erro: string | null; configurado: boolean; semPainel?: boolean };
+
+const DESLIGADO: Leitura = { dados: null, buscadoEm: null, erro: null, configurado: false };
 
 export function lerCache(db: DB, periodo: string): { dados: Snapshot; buscadoEm: string } | null {
   garantir(db);
@@ -75,17 +90,20 @@ export function lerCache(db: DB, periodo: string): { dados: Snapshot; buscadoEm:
 
 /** Busca no site e guarda. Em caso de falha devolve a última cópia guardada com o erro. */
 export async function buscarCrescimento(db: DB, periodo = "30d", f: typeof fetch = fetch): Promise<Leitura> {
+  if (!painelLigado(db)) return DESLIGADO;
   if (!(periodo in PERIODOS)) periodo = "30d";
   const o = origemPainel(db);
   const cache = lerCache(db, periodo);
   if (!o) return { dados: cache?.dados ?? null, buscadoEm: cache?.buscadoEm ?? null, erro: null, configurado: false };
+  let semPainel = false;
   try {
     const url = new URL(o.url);
     url.searchParams.set("p", periodo);
     const r = await f(url, { headers: { Authorization: `Bearer ${o.token}`, Accept: "application/json" }, signal: AbortSignal.timeout(60_000) });
+    if (r.status === 404) { semPainel = true; throw new Error(`o painel de marketing não está em ${new URL("/painel/", o.url)} (HTTP 404).`); }
     const txt = await r.text();
     let j: unknown;
-    try { j = JSON.parse(txt); } catch { throw new Error(`O painel respondeu algo que não é JSON (HTTP ${r.status}). Ele já foi enviado para public_html/painel/?`); }
+    try { j = JSON.parse(txt); } catch { throw new Error(`O painel respondeu algo que não é JSON (HTTP ${r.status}).`); }
     const obj = j as Record<string, unknown>;
     if (!r.ok || obj.error) throw new Error(String(obj.error ?? `HTTP ${r.status}`));
     if (typeof obj.versao !== "number" || !obj.atual) throw new Error("Resposta do painel em formato inesperado.");
@@ -94,16 +112,25 @@ export async function buscarCrescimento(db: DB, periodo = "30d", f: typeof fetch
                 ON CONFLICT(periodo) DO UPDATE SET json = excluded.json, buscado_em = excluded.buscado_em`).run(periodo, txt);
     return { dados: obj as unknown as Snapshot, buscadoEm: lerCache(db, periodo)!.buscadoEm, erro: null, configurado: true };
   } catch (e) {
-    return { dados: cache?.dados ?? null, buscadoEm: cache?.buscadoEm ?? null, erro: (e as Error).message, configurado: true };
+    return { dados: cache?.dados ?? null, buscadoEm: cache?.buscadoEm ?? null, erro: (e as Error).message, configurado: true, semPainel };
   }
 }
 
 /** Usa a cópia guardada se tiver menos de `maxMin` minutos; senão busca no site. */
 export async function lerCrescimento(db: DB, periodo = "30d", maxMin = 30): Promise<Leitura> {
+  if (!painelLigado(db)) return DESLIGADO;
   const c = lerCache(db, periodo);
   const idadeMin = c ? (Date.now() - Date.parse(c.buscadoEm.replace(" ", "T") + "Z")) / 60000 : Infinity;
   if (c && idadeMin < maxMin) return { dados: c.dados, buscadoEm: c.buscadoEm, erro: null, configurado: !!origemPainel(db) };
   return buscarCrescimento(db, periodo);
+}
+
+/** Leitura da sincronização automática. O mesmo erro vai para o log uma vez só, até mudar ou o painel voltar a responder. */
+const g = globalThis as unknown as { __painelUltimoErro?: string | null };
+export async function sincronizarPainel(db: DB, f: typeof fetch = fetch, registrar: (m: string) => void = (m) => console.error("[central] painel de marketing:", m)) {
+  const { erro } = await buscarCrescimento(db, "30d", f);
+  if (erro && erro !== g.__painelUltimoErro) registrar(erro);
+  g.__painelUltimoErro = erro;
 }
 
 export function variacao(a: number, b: number): number | null {

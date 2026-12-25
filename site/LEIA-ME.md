@@ -75,6 +75,7 @@ Desde a Central 0.5.0 o WhatsApp é conectado direto na Central, por QR Code. Se
 ## Painel de crescimento (`painel/`) — fora deste pacote
 
 O `painel/` é um produto separado (métricas de redes, Google, Meta Ads, cliques no WhatsApp). Não é preciso para a Central.
+- Na Central ele vem desligado. Depois de instalar, ligue em **Integrações › Ligar outra integração › Painel de marketing**.
 - Usa o **Windsor.ai** para buscar as métricas. O Windsor é **pago** depois do período de teste. Por isso o painel não entra neste pacote.
 - Cria só tabelas com prefixo `pc_`: `pc_kv`, `pc_metricas`, `pc_posts`, `pc_sync_log`, `pc_wa_cliques`, `pc_clientes`, `pc_lancamentos`, `pc_tendencias`, `pc_regras`.
 - Se quiser colocá-lo no ar, peça o pacote do painel, que traz o `config.example.php` e o trecho da aba para o admin.
