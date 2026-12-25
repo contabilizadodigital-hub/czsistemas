@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { abrirBanco } from "../src/lib/db.ts";
 import { aplicarEvento, competenciaValida, dataValida, sincronizar, statusDeOrigem, STATUS_ORIGEM_FATURA } from "../src/lib/integracoes.ts";
 import { aplicarMigracoes, desfazerMigracao } from "../src/lib/migracoes.ts";
@@ -15,7 +19,7 @@ const api = (dados: Record<string, unknown[]>) => async (url: string) =>
 const fat = (db: ReturnType<typeof novo>, id: string) =>
   ({ ...(db.prepare("SELECT status, status_origem, pago_em, competencia FROM faturas WHERE externo_id = ?").get(id) as Record<string, unknown>) });
 const desp = (db: ReturnType<typeof novo>, id: string) =>
-  ({ ...(db.prepare("SELECT status, status_origem, pago_em FROM despesas WHERE externo_id = ?").get(id) as object) });
+  ({ ...(db.prepare("SELECT status, status_origem, pago_em FROM despesas WHERE externo_id = ?").get(id) as Record<string, unknown>) });
 
 test("status de origem: só os nomes do contrato; o resto é sem informação", () => {
   assert.equal(statusDeOrigem("Paga", STATUS_ORIGEM_FATURA), "paga");
@@ -109,4 +113,82 @@ test("migração 023: corrige só as despesas do Portal pagas por suposição e 
   desfazerMigracao(db, "023-status-de-origem");
   assert.deepEqual(todas()[0], { descricao: "suposta", status: "paga", pago_em: "2026-10-01" });
   aplicarMigracoes(db);
+});
+
+test("Portal com o arquivo antigo: 'paga' no dia 1º é suposição e não muda o que está na Central", async () => {
+  const db = novo();
+  const s = portal(db);
+  const base = { descricao: "Aluguel", valor: 100, vencimento: "2026-10-01", competencia: "2026-10", status: "paga", pago_em: "2026-10-01" };
+  const dados = { despesas: [{ ...base, id: "d1" }, { ...base, id: "d2" }, { ...base, id: "d3", baixa_registrada: true }] };
+  await sincronizar(db, s, api(dados));
+  assert.deepEqual(desp(db, "d1"), { status: "a_pagar", status_origem: "sem_informacao", pago_em: null });
+  assert.deepEqual(desp(db, "d3"), { status: "paga", status_origem: "paga", pago_em: "2026-10-01" });
+  db.prepare("UPDATE despesas SET status='paga', pago_em='2026-10-08' WHERE externo_id='d2'").run();
+  await sincronizar(db, s, api(dados));
+  assert.deepEqual(desp(db, "d2"), { status: "paga", status_origem: "sem_informacao", pago_em: "2026-10-08" });
+  // outro sistema que manda pagamento no dia 1º não é afetado
+  const cz = db.prepare("SELECT id FROM sistemas WHERE slug='contabil'").get() as { id: number };
+  aplicarEvento(db, cz.id, "despesa.upsert", { ...base, id: "x1" });
+  assert.equal(desp(db, "x1").pago_em, "2026-10-01");
+});
+
+test("honorário pago sem data no site não apaga a data que a Central já tem", async () => {
+  const db = novo();
+  const s = portal(db);
+  const f = { id: "m1", cliente_id: "1", valor: 100, vencimento: "2026-11-10", competencia: "2026-11", status: "paga" };
+  const clientes = [{ id: "1", nome: "A" }];
+  await sincronizar(db, s, api({ clientes, faturas: [{ ...f, pago_em: "2026-11-12" }] }));
+  await sincronizar(db, s, api({ clientes, faturas: [f] }));
+  assert.equal(fat(db, "m1").pago_em, "2026-11-12");
+  await sincronizar(db, s, api({ clientes, faturas: [{ ...f, status: "pendente" }] }));
+  assert.deepEqual(fat(db, "m1"), { status: "pendente", status_origem: "pendente", pago_em: null, competencia: "2026-11" });
+});
+
+test("migração 029: conserta o que o site remarcou depois da 023 e desfaz voltando os valores", () => {
+  const db = novo();
+  const s = portal(db);
+  desfazerMigracao(db, "029-despesas-portal");
+  const ins = db.prepare(`INSERT INTO despesas (sistema_id, categoria, descricao, competencia, valor_centavos, vencimento, status, pago_em, externo_id, status_origem)
+    VALUES (?, 'Outros', ?, '2026-10', 100, '2026-10-01', 'paga', ?, ?, ?)`);
+  ins.run(s.id, "remarcada", "2026-10-01", "d1", "paga");
+  ins.run(s.id, "baixa manual no dia 1", "2026-10-01", "d2", "sem_informacao");
+  ins.run(s.id, "data real", "2026-10-07", "d3", "paga");
+  const c = Number(ins.run(s.id, "conciliada", "2026-10-01", "d4", "paga").lastInsertRowid);
+  ins.run(null, "lançada na Central", "2026-10-01", null, null);
+  db.prepare("INSERT INTO extrato_lancamentos (chave, data, valor_centavos, descricao, situacao, despesa_id) VALUES ('k', '2026-10-05', -100, 'PIX', 'conciliado', ?)").run(c);
+  const ver = () => db.prepare("SELECT status, pago_em FROM despesas ORDER BY id").all().map((r) => Object.values(r).join(" "));
+  const antes = ver();
+  aplicarMigracoes(db);
+  assert.deepEqual(ver(), ["a_pagar ", "paga 2026-10-01", "paga 2026-10-07", "paga 2026-10-05", "paga 2026-10-01"]);
+  desfazerMigracao(db, "029-despesas-portal");
+  assert.deepEqual(ver(), antes);
+});
+
+const temPhp = spawnSync("php", ["-v"]).status === 0;
+test("central-escritorio.php corrigido: só manda paga com registro, e a Central aceita", { skip: !temPhp && "sem PHP" }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "site-"));
+  fs.copyFileSync(new URL("../site/api/central-escritorio.php", import.meta.url), path.join(dir, "central-escritorio.php"));
+  fs.writeFileSync(path.join(dir, "central-config.php"), "<?php define('CENTRAL_TOKEN', 'tok ');");
+  fs.writeFileSync(path.join(dir, "config.php"), `<?php function getDB() { static $d; if ($d) return $d; $d = new PDO('sqlite::memory:');
+    $d->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $d->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    $d->exec("CREATE TABLE usuarios (id INTEGER, nome TEXT, empresa TEXT, cnpj TEXT, email TEXT, telefone TEXT, status TEXT);
+      INSERT INTO usuarios VALUES (1, 'Ana', 'Ana Ltda', '', '', '', 'ativo');
+      CREATE TABLE mensalidades (id INTEGER, usuario_id INTEGER, competencia TEXT, valor REAL, vencimento TEXT, status TEXT);
+      INSERT INTO mensalidades VALUES (1,1,'2026-08-01',100,'2026-08-10','pago'),(2,1,'2026-09-01',100,'2026-09-10','pago'),
+        (3,1,'2026-10-01',100,'2026-10-10','atrasado'),(4,1,'2026-11-01',100,'2026-11-10','cancelado');
+      CREATE TABLE cobranca_eventos (mensalidade_id INTEGER, tipo TEXT, criado_em TEXT); INSERT INTO cobranca_eventos VALUES (1,'pago','2026-08-12 10:00:00');
+      CREATE TABLE despesas_escritorio (id INTEGER, nome TEXT, categoria TEXT, competencia TEXT, valor REAL); INSERT INTO despesas_escritorio VALUES (7,'Internet','infraestrutura','2026-08-01',99.9);"); return $d; }`);
+  const pedir = (recurso: string, token = "tok") => spawnSync("php", ["-r",
+    `$_GET=['sistema'=>'portal','recurso'=>$argv[1]]; $_SERVER['HTTP_AUTHORIZATION']='Bearer '.$argv[2]; require $argv[3];`,
+    "--", recurso, token, path.join(dir, "central-escritorio.php")], { encoding: "utf8" }).stdout;
+  try {
+    assert.match(pedir("clientes", "errado"), /Não autorizado/);
+    const db = novo();
+    const s = portal(db);
+    const r = await sincronizar(db, s, async (url: string) => new Response(pedir(url.split("/central/")[1])));
+    assert.deepEqual(r.erros, []);
+    assert.deepEqual(["m1", "m2", "m3", "m4"].map((i) => { const f = fat(db, i); return `${f.status} ${f.pago_em}`; }),
+      ["paga 2026-08-12", "paga null", "pendente null", "cancelada null"]);
+    assert.deepEqual(desp(db, "d7"), { status: "a_pagar", status_origem: "sem_informacao", pago_em: null });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -18,7 +18,7 @@
 | Arquivo no ar | Por quê |
 |---|---|
 | `api/central.php` | O do site é outro: delega `?recurso`/`?acao` para `central-escritorio.php` e serve o `action=resumo` do dashboard com `requireAdmin()`. |
-| `api/central-escritorio.php` | É onde vive a API com token (`CENTRAL_TOKEN`) da sincronização e o login unificado. Continua igual. |
+| `api/central-escritorio.php` | É onde vive a API com token (`CENTRAL_TOKEN`) da sincronização e o login unificado. Há uma versão corrigida, enviada à parte (veja abaixo). |
 | `api/central-guard.php` | O do site (1.711 bytes) é mais novo. |
 | `api/config.php` | Já termina com `@include_once __DIR__ . '/central-guard.php';`. |
 | `admin.html` | O do site é mais novo e **já tem** o botão "Entrar pela Central do Escritório". |
@@ -43,22 +43,15 @@ Antes, a publicação dos links (`?acao=links-...`) ficava dentro do `central.ph
 que é independente: lê o mesmo `CENTRAL_TOKEN`, aplica `trim()` nos dois lados e cria só as tabelas `central_links` e
 `central_respostas`. Nada do `central.php` nem do `central-escritorio.php` muda.
 
-## Opcional: trim() no central-escritorio.php
+## central-escritorio.php corrigido
 
-Para que um espaço acidental no `central-config.php` não cause 401 também na sincronização, troque na linha 47 do
-`api/central-escritorio.php`:
+`site/api/central-escritorio.php` é a cópia do arquivo que está no ar, com quatro correções na parte da sincronização
+(o login unificado não mudou). Ele **não** entra no `subir-no-site.zip`: é enviado à parte, trocando o que está no ar.
 
-```php
-$esperado = cc_const('CENTRAL_TOKEN');
-```
-
-por:
-
-```php
-$esperado = trim(cc_const('CENTRAL_TOKEN'));
-```
-
-O arquivo gerado pela Central já sai sem espaços, então isso é só uma proteção extra.
+- Despesa só vai como paga com registro de pagamento (antes, toda despesa até o mês atual ia como paga no dia 1º).
+- Honorário cancelado, estornado ou dispensado vai com o status certo (antes ia como pendente).
+- Honorário pago sem data registrada vai sem data (antes ia com o vencimento).
+- Espaço a mais no `central-config.php` não causa mais 401.
 
 ## Validação de CPF/CNPJ para o Portal (opcional)
 

@@ -142,7 +142,8 @@ export function upsertFatura(db: DB, sistemaId: number, d: Obj): string {
     ON CONFLICT (sistema_id, externo_id) DO UPDATE SET
       descricao = excluded.descricao, valor_centavos = excluded.valor_centavos, vencimento = excluded.vencimento,
       status = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN faturas.status ELSE excluded.status END,
-      pago_em = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN faturas.pago_em ELSE excluded.pago_em END,
+      pago_em = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN faturas.pago_em
+                     WHEN excluded.status = 'paga' THEN COALESCE(excluded.pago_em, faturas.pago_em) ELSE excluded.pago_em END,
       forma_pagamento = COALESCE(excluded.forma_pagamento, faturas.forma_pagamento),
       status_origem = excluded.status_origem
   `).run(
@@ -156,7 +157,11 @@ export function upsertDespesa(db: DB, sistemaId: number, d: Obj): string {
   exigir(d, "id", "descricao", "vencimento");
   const venc = dataValida(d.vencimento, "vencimento")!;
   const competencia = competenciaValida(d.competencia, venc);
-  const origem = statusDeOrigem(d.status, STATUS_ORIGEM_DESPESA);
+  let origem = statusDeOrigem(d.status, STATUS_ORIGEM_DESPESA);
+  // O central-escritorio.php antigo do site manda "paga" no dia 1º para toda despesa até o mês atual, sem registro de pagamento.
+  // Isso é suposição, não baixa: vale como sem informação. O arquivo novo avisa com baixa_registrada quando o pagamento é real.
+  if (origem === "paga" && d.baixa_registrada !== true && String(d.pago_em ?? "").slice(0, 10) === `${competencia}-01`
+    && db.prepare(`SELECT 1 FROM sistemas WHERE id = ? AND slug = 'portal'`).get(sistemaId)) origem = SEM_INFORMACAO;
   const pagoEm = origem === "paga" ? dataValida(d.pago_em, "pago_em") : null;
   // Mês passado não quer dizer paga: sem informação, despesa nova entra "a pagar" e a que já existe mantém o que está na Central.
   const status = origem === SEM_INFORMACAO ? "a_pagar" : (LOCAL[origem] ?? origem);
@@ -167,7 +172,8 @@ export function upsertDespesa(db: DB, sistemaId: number, d: Obj): string {
       categoria = excluded.categoria, descricao = excluded.descricao, fornecedor = excluded.fornecedor,
       competencia = excluded.competencia, valor_centavos = excluded.valor_centavos, vencimento = excluded.vencimento,
       status = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN despesas.status ELSE excluded.status END,
-      pago_em = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN despesas.pago_em ELSE excluded.pago_em END,
+      pago_em = CASE WHEN excluded.status_origem = '${SEM_INFORMACAO}' THEN despesas.pago_em
+                     WHEN excluded.status = 'paga' THEN COALESCE(excluded.pago_em, despesas.pago_em) ELSE excluded.pago_em END,
       status_origem = excluded.status_origem
   `).run(
     sistemaId, String(d.categoria ?? "Outros"), String(d.descricao), str(d.fornecedor),

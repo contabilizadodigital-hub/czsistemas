@@ -71,7 +71,7 @@ if (isset($_GET['recurso'])) {
     $comp7 = function ($v) { $c = substr(trim((string)$v), 0, 7); return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $c) ? $c : (string)$v; };
     // Status do site → contrato da Central. Nome que não estiver aqui vai como "sem_informacao" (nunca vira "paga").
     $statusFat = function ($v) {
-        $m = ['pago' => 'paga', 'paga' => 'paga', 'pendente' => 'pendente', 'cancelado' => 'cancelada', 'cancelada' => 'cancelada',
+        $m = ['pago' => 'paga', 'paga' => 'paga', 'pendente' => 'pendente', 'atrasado' => 'pendente', 'atrasada' => 'pendente', 'cancelado' => 'cancelada', 'cancelada' => 'cancelada',
               'estornado' => 'estornada', 'estornada' => 'estornada', 'dispensado' => 'dispensada', 'dispensada' => 'dispensada'];
         return $m[strtolower(trim((string)$v))] ?? 'sem_informacao';
     };
@@ -146,7 +146,8 @@ if (isset($_GET['recurso'])) {
                 $out[] = ['id' => 'd' . $d['id'], 'descricao' => $d['nome'], 'categoria' => $cat[$d['categoria']] ?? 'Outros',
                           'fornecedor' => null, 'competencia' => $comp, 'valor_centavos' => $centavos($d['valor']),
                           'vencimento' => !empty($d['vencimento']) ? $dia($d['vencimento']) : $comp . '-01',
-                          'status' => $st, 'pago_em' => $st === 'paga' && !empty($d['pago_em']) ? $dia($d['pago_em']) : null];
+                          'status' => $st, 'pago_em' => $st === 'paga' && !empty($d['pago_em']) ? $dia($d['pago_em']) : null,
+                          'baixa_registrada' => $st === 'paga'];
             }
             cc_json(['data' => $out]);
         }

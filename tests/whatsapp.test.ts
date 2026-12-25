@@ -251,7 +251,7 @@ test("whatsapp: menu com 9 itens e migração reversível", () => {
   const db = abrirBanco(":memory:");
   const c = cliente(db, "Fica", "(27) 99911-0101");
   ligarAoCliente(db, novaConversa(db, { telefone: "(27) 99911-0101", nome: null, clienteId: c }), c);
-  assert.deepEqual(desfazerMigracao(db, "027-whatsapp"), ["028-whatsapp-unico", "027-whatsapp"]);
+  assert.deepEqual(desfazerMigracao(db, "027-whatsapp"), ["029-despesas-portal", "028-whatsapp-unico", "027-whatsapp"]);
   assert.equal((db.prepare(`SELECT COUNT(*) AS n FROM clientes`).get() as { n: number }).n, 1);
   aplicarMigracoes(db);
   assert.equal(conversas(db).length, 0);
