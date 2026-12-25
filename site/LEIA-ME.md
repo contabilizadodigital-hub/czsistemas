@@ -48,7 +48,8 @@ que é independente: lê o mesmo `CENTRAL_TOKEN`, aplica `trim()` nos dois lados
 `site/api/central-escritorio.php` é a cópia do arquivo que está no ar, com quatro correções na parte da sincronização
 (o login unificado não mudou). Ele **não** entra no `subir-no-site.zip`: é enviado à parte, trocando o que está no ar.
 
-- Despesa só vai como paga com registro de pagamento (antes, toda despesa até o mês atual ia como paga no dia 1º).
+- Despesa só vai como paga com registro de pagamento (antes ia com a data inventada do dia 1º). Sem registro, a Central
+  considera paga, sem data, porque o escritório só lança no Portal o que já pagou.
 - Honorário cancelado, estornado ou dispensado vai com o status certo (antes ia como pendente).
 - Honorário pago sem data registrada vai sem data (antes ia com o vencimento).
 - Espaço a mais no `central-config.php` não causa mais 401.

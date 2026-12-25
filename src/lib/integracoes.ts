@@ -158,12 +158,16 @@ export function upsertDespesa(db: DB, sistemaId: number, d: Obj): string {
   const venc = dataValida(d.vencimento, "vencimento")!;
   const competencia = competenciaValida(d.competencia, venc);
   let origem = statusDeOrigem(d.status, STATUS_ORIGEM_DESPESA);
-  // O central-escritorio.php antigo do site manda "paga" no dia 1º para toda despesa até o mês atual, sem registro de pagamento.
-  // Isso é suposição, não baixa: vale como sem informação. O arquivo novo avisa com baixa_registrada quando o pagamento é real.
-  if (origem === "paga" && d.baixa_registrada !== true && String(d.pago_em ?? "").slice(0, 10) === `${competencia}-01`
-    && db.prepare(`SELECT 1 FROM sistemas WHERE id = ? AND slug = 'portal'`).get(sistemaId)) origem = SEM_INFORMACAO;
-  const pagoEm = origem === "paga" ? dataValida(d.pago_em, "pago_em") : null;
-  // Mês passado não quer dizer paga: sem informação, despesa nova entra "a pagar" e a que já existe mantém o que está na Central.
+  // Portal: o escritório só lança ali despesa que já foi paga, mas o site não guarda a data. Sem registro de pagamento (sem status,
+  // ou "paga" no dia 1º, que o site antigo inventa), a do mês atual ou passado entra como paga SEM data; a de mês futuro, a pagar.
+  let semData = false;
+  const suposta = origem === "paga" && d.baixa_registrada !== true && String(d.pago_em ?? "").slice(0, 10) === `${competencia}-01`;
+  if ((suposta || origem === SEM_INFORMACAO) && db.prepare(`SELECT 1 FROM sistemas WHERE id = ? AND slug = 'portal'`).get(sistemaId)) {
+    origem = competencia <= hoje().slice(0, 7) ? "paga" : "a_pagar";
+    semData = true;
+  }
+  const pagoEm = origem === "paga" && !semData ? dataValida(d.pago_em, "pago_em") : null;
+  // Nos outros sistemas, mês passado não quer dizer paga: sem informação, despesa nova entra "a pagar" e a que já existe mantém o que está na Central.
   const status = origem === SEM_INFORMACAO ? "a_pagar" : (LOCAL[origem] ?? origem);
   db.prepare(`
     INSERT INTO despesas (sistema_id, categoria, descricao, fornecedor, competencia, valor_centavos, vencimento, status, pago_em, externo_id, status_origem)

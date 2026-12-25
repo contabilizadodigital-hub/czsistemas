@@ -140,7 +140,7 @@ if (isset($_GET['recurso'])) {
             foreach ($db->query("SELECT * FROM despesas_escritorio")->fetchAll() as $d) {
                 $comp = $comp7($d['competencia']);
                 // Mês passado não quer dizer paga. Só vai "paga" com registro de pagamento (coluna pago_em ou status, se o site tiver);
-                // sem registro vai "sem_informacao" e a Central deixa como está (nova entra "a pagar").
+                // sem registro vai "sem_informacao" e quem decide é a Central (até o mês atual: paga, sem data).
                 $st = !empty($d['pago_em']) ? 'paga' : (isset($d['status']) ? $statusFat($d['status']) : 'sem_informacao');
                 if ($st === 'pendente') $st = 'a_pagar';
                 $out[] = ['id' => 'd' . $d['id'], 'descricao' => $d['nome'], 'categoria' => $cat[$d['categoria']] ?? 'Outros',
