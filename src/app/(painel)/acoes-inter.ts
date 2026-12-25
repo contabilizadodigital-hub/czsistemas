@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { causaDaRede } from "@/lib/erro-rede";
+import { NOME_AMBIENTE_INTER } from "@/lib/inter/api";
 import { registrarEvento } from "@/lib/integracoes";
 import {
   apiInter, atualizarCobrancasInter, atualizarSaldoInter, cancelarCobrancaInter, darBaixaConfirmada, gerarCobrancaInter, gravarInter,
@@ -84,13 +86,14 @@ export async function testarConexaoInter(f?: FormData) {
   const db = getDb();
   const api = apiInter(db);
   if (!api) await volta("Envie as credenciais do Inter antes de testar.");
+  const onde = NOME_AMBIENTE_INTER[lerInter(db).ambiente];
   let msg: string;
   try {
     await api!.obterToken();
-    msg = `Conexão com o Inter (${lerInter(db).ambiente === "producao" ? "produção" : "sandbox"}) funcionando.`;
+    msg = `Conexão com o Inter (${onde}) funcionando.`;
     registrarEvento(db, null, "saida", "inter.testar", "ok", msg);
   } catch (e) {
-    msg = `Não foi possível conectar ao Inter: ${(e as Error).message}`;
+    msg = `Não foi possível conectar ao Inter (${onde}): ${causaDaRede(e, "o servidor do Inter")}`;
     registrarEvento(db, null, "saida", "inter.testar", "erro", msg);
   }
   await volta(msg);

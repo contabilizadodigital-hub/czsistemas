@@ -111,7 +111,7 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
             {ri.confirmados.length > 0 && <p style={{ margin: "0 0 8px" }}><Link className="tag warn" href="/faturamento#inter">{plural(ri.confirmados.length, "pagamento")} para dar baixa</Link></p>}
             <div className="acoes">
               <form action={testarConexaoInter}><input type="hidden" name="voltar" value="integracoes" /><button type="submit" className="sec">Testar conexão</button></form>
-              <MenuMais><Link href="/configuracoes#inter">Configurações do Inter</Link><Link href="/inter">Boletos no Inter</Link></MenuMais>
+              <MenuMais><Link href="/configuracoes#inter">Configurações do Inter</Link><Link href="/faturamento#inter">Boletos no Inter</Link></MenuMais>
             </div>
           </div>
         )}

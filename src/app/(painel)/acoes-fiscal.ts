@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { exigirPermissao } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { avisoDocumento, cnpjValido, normalizarDocumento, soDigitos } from "@/lib/formatos";
+import { causaDaRede } from "@/lib/erro-rede";
 import { registrarEvento } from "@/lib/integracoes";
 import { guardarCertificado, removerCertificado } from "@/lib/nfse/certificado";
 import { gravarFiscal, lerFiscal, provedorPadrao } from "@/lib/nfse/servico";
@@ -118,7 +119,7 @@ export async function testarConexaoNfse(f?: FormData) {
     registrarEvento(db, null, "saida", "nfse.testar", r.ok ? "ok" : "erro", r.mensagem, { http: r.status, erros: r.erros });
     msg = r.mensagem;
   } catch (e) {
-    msg = `Não foi possível conectar: ${(e as Error).message}`;
+    msg = `Não foi possível conectar à Sefin (ambiente de ${cfg.ambiente === "1" ? "produção" : "teste"}): ${causaDaRede(e, "o servidor da NFS-e Nacional")}`;
     registrarEvento(db, null, "saida", "nfse.testar", "erro", msg);
   }
   if (deIntegracoes) { revalidatePath("/", "layout"); redirect(`/integracoes?msg=${encodeURIComponent(msg)}`); }
