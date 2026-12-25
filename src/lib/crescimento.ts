@@ -71,9 +71,17 @@ export function painelLigado(db: DB): boolean {
   return lerConfig(db, "painel_marketing") === true;
 }
 
-/** A tela Métricas do site só entra no menu com o painel ligado e o site conectado. */
+/** A tela Métricas do site usa o contador do próprio site: basta o site conectado (o painel é opcional). */
 export function mostrarMetricasDoSite(db: DB): boolean {
-  return painelLigado(db) && Boolean(origemPainel(db));
+  return Boolean(origemPainel(db));
+}
+
+/** Visitas e cliques no WhatsApp vêm só do contador do site: o que o painel diz sobre eles fica de fora, para não haver dois números. */
+export function semVisitasDoPainel(areas: AreaDiagnostico[]): AreaDiagnostico[] {
+  return areas.map((a) => {
+    const itens = a.itens.filter((i) => !/^(Visitas no site|Visita → WhatsApp|Cliques no WhatsApp)/.test(i.nome));
+    return itens.length === a.itens.length ? a : { ...a, itens, nota: notaArea(itens) };
+  }).filter((a) => a.itens.length);
 }
 
 /** `semPainel`: o site respondeu 404, ou seja, a pasta painel/ não foi enviada. */

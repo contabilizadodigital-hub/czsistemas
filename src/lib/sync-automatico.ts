@@ -3,6 +3,7 @@ import { lerConfig } from "./config.ts";
 import type { Sistema } from "./financeiro.ts";
 import { sincronizar } from "./integracoes.ts";
 import { sincronizarPainel } from "./crescimento.ts";
+import { sincronizarVisitas } from "./visitas-site.ts";
 import { buscarERegistrar, canalDoSite } from "./links-publicos.ts";
 import { hoje } from "./util.ts";
 import { fazerBackup, horaDoAutomatico } from "./backup.ts";
@@ -24,6 +25,8 @@ export async function sincronizarTodos() {
       console.error(`[central] sync ${s.slug}:`, (e as Error).message);
     }
   }
+  // visitas do site, à parte: se falhar, clientes, faturas e despesas já entraram (o erro fica no registro)
+  await sincronizarVisitas(db);
   // respostas dos links públicos (aceites, contratos assinados, notas) que ficaram no site
   const canal = canalDoSite(db);
   if (canal) await buscarERegistrar(db, canal, hoje()).catch((e) => console.error(`[central] respostas do site:`, (e as Error).message));

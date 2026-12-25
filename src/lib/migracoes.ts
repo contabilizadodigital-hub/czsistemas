@@ -746,6 +746,20 @@ export const MIGRACOES_REVERSIVEIS: Migracao[] = [
       `DROP TABLE IF EXISTS correcao_030_despesas`,
     ],
   },
+  {
+    id: "031-visitas-do-site",
+    descricao: "Visitas do site: totais por dia, o que já foi lido e as listas de cada período (só tabelas novas)",
+    sobe: [
+      `CREATE TABLE IF NOT EXISTS visitas_dia (
+        dia TEXT PRIMARY KEY, views INTEGER NOT NULL DEFAULT 0, entradas INTEGER NOT NULL DEFAULT 0, whatsapp INTEGER NOT NULL DEFAULT 0,
+        telefone INTEGER NOT NULL DEFAULT 0, contratar INTEGER NOT NULL DEFAULT 0, calculadora INTEGER NOT NULL DEFAULT 0)`,
+      `CREATE TABLE IF NOT EXISTS visitas_estado (
+        id INTEGER PRIMARY KEY CHECK (id = 1), desde TEXT, de TEXT, ate TEXT, buscado_em TEXT, erro TEXT)`,
+      `CREATE TABLE IF NOT EXISTS visitas_periodo (
+        periodo TEXT PRIMARY KEY, de TEXT NOT NULL, ate TEXT NOT NULL, json TEXT NOT NULL, buscado_em TEXT NOT NULL)`,
+    ],
+    desce: [`DROP TABLE IF EXISTS visitas_periodo`, `DROP TABLE IF EXISTS visitas_estado`, `DROP TABLE IF EXISTS visitas_dia`],
+  },
 ];
 
 function existeColuna(db: DB, sql: string): boolean {

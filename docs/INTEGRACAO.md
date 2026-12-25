@@ -80,6 +80,17 @@ Authorization: Bearer {token}
 
 Cada um responde `{ "data": [ ... ] }` (ou só o array) com os mesmos campos da tabela acima.
 
+Só do Portal, a Central lê também as visitas do site (totais por dia; páginas, origens e botões são os 20 primeiros do período pedido):
+
+```
+GET {url_base}/central/visitas?de=AAAA-MM-DD&ate=AAAA-MM-DD      (até 400 dias; 404 = arquivo do site antigo)
+{ "data": { "de", "ate", "desde": "AAAA-MM-DD" ou null,
+  "por_dia":  [{ "dia", "views", "entradas", "whatsapp", "telefone", "contratar", "calculadora" }],
+  "paginas":  [{ "pagina", ...mesmas contas }], "origens": [{ "origem", "n" }], "botoes": [{ "botao", "pagina", "n" }] } }
+```
+
+Dia sem movimento não vem na lista: depois de `desde` ele vale zero; antes, é "sem dados". Falha aqui não afeta os outros recursos.
+
 Se a URL base tiver `{recurso}`, a Central troca pelo nome do recurso em vez de acrescentar `/central/...`. Exemplo (site em PHP, sem regras de reescrita): `https://contabilizadodigital.com/api/central.php?sistema=portal&recurso={recurso}`. Da mesma forma, o login unificado aceita um endereço com `{acao}` (`sso` ou `sso-logout`) no lugar do padrão `{app_url}/api/auth/{acao}`.
 Com `SYNC_INTERVAL_MIN` no `.env` da Central, isso roda sozinho a cada N minutos para todos os sistemas com URL configurada.
 

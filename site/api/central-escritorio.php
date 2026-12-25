@@ -3,7 +3,7 @@
 //  central.php — ligação do site com a Central do Escritório
 //
 //  1) Financeiro para a Central (somente leitura, com token):
-//     ?sistema=portal&recurso=clientes|assinaturas|faturas|despesas
+//     ?sistema=portal&recurso=clientes|assinaturas|faturas|despesas|visitas
 //        clientes do escritório, honorários (mensalidades) e despesas do escritório
 //     ?sistema=minhas-financas&recurso=clientes|assinaturas|faturas
 //        assinantes e cobranças do Minhas Finanças
@@ -138,6 +138,35 @@ if (isset($_GET['recurso'])) {
                           'baixa_registrada' => $st === 'paga'];
             }
             cc_json(['data' => $out]);
+        }
+        if ($recurso === 'visitas') {
+            // Contador do proprio site (tabela site_visitas, gravada pelo site.php). So totais: nada que identifique o visitante.
+            // Mesmas contas da tela de visitas do admin: views = paginas vistas; entradas = chegadas de fora do site.
+            $okDia = function ($v) { return is_string($v) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $p) && checkdate((int)$p[2], (int)$p[3], (int)$p[1]); };
+            $de = $_GET['de'] ?? date('Y-m-d', strtotime('-29 days'));
+            $ate = $_GET['ate'] ?? date('Y-m-d');
+            if (!$okDia($de) || !$okDia($ate) || $de > $ate) cc_json(['error' => 'Período inválido: use de e ate em AAAA-MM-DD'], 400);
+            if ((strtotime($ate) - strtotime($de)) / 86400 > 400) cc_json(['error' => 'Período máximo de 400 dias'], 400);
+            try { $desde = $db->query("SELECT MIN(dia) FROM site_visitas")->fetchColumn(); }
+            catch (Exception $e) { cc_json(['error' => 'Contador de visitas não encontrado no site'], 404); }
+            $soma = function ($ev, $nome) { return "SUM(CASE WHEN evento='$ev' THEN 1 ELSE 0 END) AS $nome"; };
+            $cols = $soma('view', 'views') . ", SUM(CASE WHEN evento='view' AND origem<>'interno' THEN 1 ELSE 0 END) AS entradas, "
+                  . $soma('whatsapp', 'whatsapp') . ', ' . $soma('telefone', 'telefone') . ', ' . $soma('contratar', 'contratar') . ', ' . $soma('calculadora', 'calculadora');
+            $lista = function ($sql, $textos) use ($db, $de, $ate) {
+                $s = $db->prepare($sql); $s->execute([$de, $ate]); $out = [];
+                foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    foreach ($r as $k => $v) $r[$k] = in_array($k, $textos, true) ? (string)$v : (int)$v;
+                    $out[] = $r;
+                }
+                return $out;
+            };
+            cc_json(['data' => [
+                'de' => $de, 'ate' => $ate, 'desde' => $dia($desde),
+                'por_dia' => $lista("SELECT dia, $cols FROM site_visitas WHERE dia BETWEEN ? AND ? GROUP BY dia ORDER BY dia", ['dia']),
+                'paginas' => $lista("SELECT path AS pagina, $cols FROM site_visitas WHERE dia BETWEEN ? AND ? GROUP BY path ORDER BY views DESC, path LIMIT 20", ['pagina']),
+                'origens' => $lista("SELECT origem, COUNT(*) AS n FROM site_visitas WHERE dia BETWEEN ? AND ? AND evento='view' AND origem<>'interno' GROUP BY origem ORDER BY n DESC, origem LIMIT 20", ['origem']),
+                'botoes' => $lista("SELECT alvo AS botao, path AS pagina, COUNT(*) AS n FROM site_visitas WHERE dia BETWEEN ? AND ? AND evento='whatsapp' GROUP BY alvo, path ORDER BY n DESC, alvo LIMIT 20", ['botao', 'pagina']),
+            ]]);
         }
     }
 

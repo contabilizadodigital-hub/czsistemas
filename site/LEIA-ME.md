@@ -45,7 +45,7 @@ que é independente: lê o mesmo `CENTRAL_TOKEN`, aplica `trim()` nos dois lados
 
 ## central-escritorio.php corrigido
 
-`site/api/central-escritorio.php` é a cópia do arquivo que está no ar, com quatro correções na parte da sincronização
+`site/api/central-escritorio.php` é a cópia do arquivo que está no ar, com quatro correções na parte da sincronização e o recurso `visitas`
 (o login unificado não mudou). Ele **não** entra no `subir-no-site.zip`: é enviado à parte, trocando o que está no ar.
 
 - Despesa só vai como paga com registro de pagamento (antes ia com a data inventada do dia 1º). Sem registro, a Central
@@ -53,6 +53,7 @@ que é independente: lê o mesmo `CENTRAL_TOKEN`, aplica `trim()` nos dois lados
 - Honorário cancelado, estornado ou dispensado vai com o status certo (antes ia como pendente).
 - Honorário pago sem data registrada vai sem data (antes ia com o vencimento).
 - Espaço a mais no `central-config.php` não causa mais 401.
+- `recurso=visitas`: totais do contador do site (`site_visitas`) para a Central, com as mesmas contas do admin. Sem ele, a Central mostra "Falta atualizar o arquivo do site".
 
 ## Validação de CPF/CNPJ para o Portal (opcional)
 

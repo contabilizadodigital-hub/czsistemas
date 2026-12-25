@@ -1,23 +1,31 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { origemPainel, painelLigado } from "@/lib/crescimento";
+import { origemPainel } from "@/lib/crescimento";
 import { LIMITES, lerAnalise } from "@/lib/analise-crescimento";
-import { brl, hoje } from "@/lib/util";
+import { brl, dataBR, hoje } from "@/lib/util";
 import { Ajuda } from "@/components/ui";
+import { AvisoAlcance } from "@/components/visitas-site";
+import { PERIODOS_VISITAS } from "@/lib/visitas-site";
 import { Funil, ListaAlertas, notaTela, Saldo } from "@/components/crescimento-analise";
 
 export const dynamic = "force-dynamic";
 
-export default async function AnaliseCrescimento() {
+export default async function AnaliseCrescimento({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   await exigirLogin("financeiro.ver");
   const db = getDb();
-  const a = await lerAnalise(db, hoje());
-  const soPainelDesligado = Boolean(origemPainel(db)) && !painelLigado(db);   // o site está conectado; falta só o painel, que é opcional
-  const nota = notaTela(a), siteErro = a.erros.some((e) => e.startsWith("Site"));
+  const a = await lerAnalise(db, hoje(), (await searchParams).p);
+  const { estado, periodo } = a.visitas, conectado = Boolean(origemPainel(db));
+  const nota = notaTela(a), painelErro = a.erros.some((e) => e.startsWith("Painel"));
   const ruins = a.alertas.filter((x) => x.nivel === "bad").length, atencao = a.alertas.filter((x) => x.nivel === "warn").length;
   return (
     <>
+      <div className="barra">
+        <span className="muted">{dataBR(periodo.de)} a {dataBR(periodo.ate)}</span>
+        <div className="alternar">
+          {Object.entries(PERIODOS_VISITAS).map(([k, nome]) => <Link key={k} href={`/marketing/analise?p=${k}`} className={k === periodo.p ? "ativa" : undefined}>{nome}</Link>)}
+        </div>
+      </div>
       <div className="grid kpis">
         <div className="card kpi"><div className="rot">Nota do período <Ajuda texto="Começa em 10: cada ponto ruim tira 2 e cada ponto de atenção tira 0,5." /></div>
           <div className={`val nota ${nota.tom}`}>{nota.val}{nota.val !== "—" && <small>/10</small>}</div><div className="det">{nota.det || a.periodo}</div></div>
@@ -27,10 +35,15 @@ export default async function AnaliseCrescimento() {
       </div>
 
       <div className="card">
-        <h2>Do Instagram ao cliente <Ajuda texto="Cada número é do mesmo período. O percentual entre as caixas é quantos passaram para a etapa seguinte. ▲▼ compara com o período anterior." /></h2>
+        <h2>{a.painel ? "Do Instagram ao cliente" : "Do site ao cliente"} <Ajuda texto="Cada número é do mesmo período. O percentual entre as caixas é quantos passaram para a etapa seguinte. ▲▼ compara com o período anterior." /></h2>
         <Funil etapas={a.funil} />
+        {a.temSite && <p className="muted" style={{ marginTop: 8 }}><AvisoAlcance r={a.visitas} /></p>}
+        {painelErro && <p className="muted" style={{ marginTop: 8 }}>O painel de marketing não respondeu: o alcance pode ficar vazio. <Link href="/marketing/crescimento?aba=visao">Ver o erro</Link>.</p>}
         {(!a.temSite || !a.temWhats) && <p className="muted" style={{ marginTop: 8 }}>
-          {!a.temSite && (siteErro ? <>O painel do site não respondeu: as três primeiras etapas ficam vazias. <Link href="/marketing/crescimento">Ver o erro</Link>. </> : soPainelDesligado ? <>As três primeiras etapas vêm do painel de marketing (opcional), que está desligado. </> : <>Sem o site conectado, as três primeiras etapas ficam vazias. <Link href="/integracoes#conectar">Conectar site</Link>. </>)}
+          {!a.temSite && (!conectado ? <>Sem o site conectado, as visitas e os cliques ficam vazios. <Link href="/integracoes#conectar">Conectar site</Link>. </>
+            : estado.erro ? <>{estado.erro}. <Link href={`/marketing/crescimento?p=${periodo.p}`}>Ver Métricas do site</Link>. </>
+            : !estado.ate ? <>As visitas do site ainda não foram lidas: elas entram na próxima sincronização do Portal. </>
+            : <>O contador do site não tem registro neste período{estado.desde ? ` (começou em ${dataBR(estado.desde)})` : ""}. </>)}
           {!a.temWhats && <>Sem conversas na Central, os contatos do WhatsApp ficam vazios. <Link href="/whatsapp">Abrir o WhatsApp</Link>.</>}</p>}
       </div>
 

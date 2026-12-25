@@ -127,9 +127,9 @@ export default async function Integracoes({ searchParams }: { searchParams: Prom
         {painelMkt && (
           <div className="card integ">
             <div className="integ-topo"><h2>Painel de marketing</h2><span className="tag info">Ligado</span></div>
-            <p className="muted">{origemPainel(db) ? "Redes, site e Google, pelo painel instalado no site." : "Falta conectar o site do escritório."}</p>
+            <p className="muted">{origemPainel(db) ? "Redes sociais, Google e anúncios, pelo painel instalado no site." : "Falta conectar o site do escritório."}</p>
             <div className="acoes">
-              {origemPainel(db) && <Link className="btn sec" href="/marketing/crescimento">Ver métricas</Link>}
+              {origemPainel(db) && <Link className="btn sec" href="/marketing/crescimento?aba=visao">Ver métricas</Link>}
               <form action={ligarPainelMarketing}><input type="hidden" name="ligado" value="0" /><button type="submit" className="sec">Desligar</button></form>
             </div>
           </div>
