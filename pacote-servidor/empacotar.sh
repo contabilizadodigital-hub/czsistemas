@@ -30,7 +30,9 @@ for d in "" /1-central /1-central/dados /2-portal /3-seguranca /4-codigo-fonte; 
 
 # trava: nenhum dado nem segredo do escritório
 if find "$P" -type f | grep -E '\.(db|sqlite|czbak|pfx|p12|key|crt|pem)(-wal|-shm)?$|/(config|servidor)\.env$|/\.env(\.local)?$|\.chave-nfse$|/central-config\.php$|/api/config\.php$|/senha\.txt$'; then echo "ERRO: o pack levaria dados ou segredos" >&2; exit 1; fi
-if grep -rlE -- '-----BEGIN (RSA |EC |ENCRYPTED )?PRIVATE KEY-----[[:space:]]*[A-Za-z0-9+/=]{40}' "$P" --include='*' --exclude-dir=node_modules; then echo "ERRO: chave privada no pack" >&2; exit 1; fi
+achou=0; grep -rlE --exclude-dir=node_modules -e '-----BEGIN (RSA |EC |ENCRYPTED )?PRIVATE KEY-----[[:space:]]*(\\n)?[A-Za-z0-9+/=]{40}|MII[A-Za-z0-9+/]{200}' "$P" || achou=$?
+[ "$achou" = 0 ] && { echo "ERRO: chave privada ou certificado no pack" >&2; exit 1; }
+[ "$achou" = 1 ] || { echo "ERRO: a conferência de segredos não rodou" >&2; exit 1; }
 
 ( cd "$P" && { echo "Tamanho (bytes) e SHA-256. Versão $V. A pasta central tem milhares de arquivos: aqui vão os principais."; echo
   for f in 1-central/servidor.cjs 1-central/central/server.js 2-portal/api/*.php 3-seguranca/*.txt; do printf '%9s  %s  %s\n' "$(wc -c < "$f")" "$(sha256sum "$f" | cut -c1-64)" "$f"; done; } | sed 's/$/\r/' > CONFERIR.txt )
