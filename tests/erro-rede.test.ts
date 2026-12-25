@@ -5,7 +5,7 @@ import https from "node:https";
 import net from "node:net";
 import path from "node:path";
 import { causaDaRede } from "../src/lib/erro-rede.ts";
-import { ErroInter, transporteMtls } from "../src/lib/inter/api.ts";
+import { ErroInter, InterApi, transporteMtls } from "../src/lib/inter/api.ts";
 
 const S = "o servidor do Inter";
 const erro = (code: string, message = "") => Object.assign(new Error(message), { code });
@@ -38,6 +38,17 @@ test("Inter: servidor que aceita a conexão e não responde vira mensagem clara"
     const t = transporteMtls("", "", 200);
     await assert.rejects(() => t({ metodo: "GET", url: `https://127.0.0.1:${(srv.address() as net.AddressInfo).port}/`, cabecalhos: {} }), /^Error: o servidor do Inter não respondeu\./);
   } finally { abertas.forEach((s) => s.destroy()); srv.close(); }
+});
+
+test("Inter: sem resposta ao gerar boleto manda conferir no banco, sem sugerir repetir", async () => {
+  const api = (falha: Error) => new InterApi({ ambiente: "sandbox", clientId: "a", clientSecret: "b", transporte: async (p) => {
+    if (p.url.endsWith("/oauth/v2/token")) return { status: 200, corpo: JSON.stringify({ access_token: "tk", expires_in: 3600 }) };
+    throw new Error("falhou", { cause: falha });
+  } });
+  const corpo = {} as never;
+  await assert.rejects(() => api(erro("ETIMEDOUT")).emitir(corpo), /confira no Internet Banking/);
+  await assert.rejects(() => api(erro("ECONNRESET")).emitir(corpo), /confira no Internet Banking/);
+  await assert.rejects(() => api(erro("ECONNREFUSED")).emitir(corpo), /^Error: falhou$/);
 });
 
 test("links fixos das telas: nenhum aponta para endereço que não existe", () => {

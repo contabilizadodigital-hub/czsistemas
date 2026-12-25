@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import https from "node:https";
-import { causaDaRede } from "../erro-rede.ts";
+import { causaDaRede, pedidoNaoSaiu } from "../erro-rede.ts";
 
 /**
  * Cliente da API Cobrança (Boleto com Pix) v3 do Banco Inter.
@@ -30,15 +30,17 @@ export type Transporte = (p: PedidoHttp) => Promise<RespostaHttp>;
 export function transporteMtls(certPem: string, chavePem: string, timeoutMs = 30_000): Transporte {
   const agente = new https.Agent({ cert: certPem, key: chavePem, keepAlive: false });
   return (p) => new Promise((resolve, reject) => {
+    const falhou = (e: Error) => reject(new Error(causaDaRede(e, "o servidor do Inter"), { cause: e }));
     const req = https.request(p.url, { method: p.metodo, agent: agente, headers: p.cabecalhos, timeout: timeoutMs,
       // o padrão do Node desiste de cada IP em 250 ms: numa internet lenta isso virava falha com o servidor no ar
       autoSelectFamilyAttemptTimeout: 5_000 } as https.RequestOptions, (res) => {
       const partes: Buffer[] = [];
+      res.on("error", falhou); // conexão cortada no meio da resposta
       res.on("data", (c: Buffer) => partes.push(c));
       res.on("end", () => resolve({ status: res.statusCode ?? 0, corpo: Buffer.concat(partes).toString("utf8") }));
     });
     req.on("timeout", () => req.destroy(Object.assign(new Error("O Banco Inter não respondeu a tempo."), { code: "ETIMEDOUT" })));
-    req.on("error", (e) => reject(new Error(causaDaRede(e, "o servidor do Inter"), { cause: e })));
+    req.on("error", falhou);
     if (p.corpo) req.write(p.corpo);
     req.end();
   });
@@ -168,7 +170,15 @@ export class InterApi {
 
   /** POST /cobrancas → { codigoSolicitacao }. A emissão é assíncrona: os dados do boleto/Pix vêm depois, na consulta. */
   async emitir(c: EmitirCobranca): Promise<string> {
-    const r = await this.chamar("POST", "/cobrancas", c);
+    await this.obterToken(); // falha aqui = nada foi pedido ainda
+    let r: RespostaHttp;
+    try {
+      r = await this.chamar("POST", "/cobrancas", c);
+    } catch (e) {
+      // sem resposta depois do pedido: o boleto pode existir no banco. Não sugerir repetir, para não cobrar o cliente duas vezes.
+      if (e instanceof ErroInter || pedidoNaoSaiu(e)) throw e;
+      throw new Error("o Inter não confirmou se criou o boleto. Antes de gerar de novo, confira no Internet Banking se ele já existe, para não cobrar duas vezes.", { cause: e });
+    }
     const j = JSON.parse(r.corpo) as { codigoSolicitacao?: string };
     if (!j.codigoSolicitacao) throw new ErroInter("O Inter não devolveu o código da cobrança.", r.status);
     return j.codigoSolicitacao;
