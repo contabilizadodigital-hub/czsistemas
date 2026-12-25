@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import https from "node:https";
+import { causaDaRede } from "../erro-rede.ts";
 
 /**
  * Cliente da API Cobrança (Boleto com Pix) v3 do Banco Inter.
@@ -9,6 +10,7 @@ import https from "node:https";
  */
 
 export type AmbienteInter = "sandbox" | "producao";
+export const NOME_AMBIENTE_INTER: Record<AmbienteInter, string> = { sandbox: "ambiente de teste, sandbox", producao: "ambiente de produção" };
 
 export const HOSTS: Record<AmbienteInter, string> = {
   producao: "https://cdpj.partners.bancointer.com.br",
@@ -28,13 +30,15 @@ export type Transporte = (p: PedidoHttp) => Promise<RespostaHttp>;
 export function transporteMtls(certPem: string, chavePem: string, timeoutMs = 30_000): Transporte {
   const agente = new https.Agent({ cert: certPem, key: chavePem, keepAlive: false });
   return (p) => new Promise((resolve, reject) => {
-    const req = https.request(p.url, { method: p.metodo, agent: agente, headers: p.cabecalhos, timeout: timeoutMs }, (res) => {
+    const req = https.request(p.url, { method: p.metodo, agent: agente, headers: p.cabecalhos, timeout: timeoutMs,
+      // o padrão do Node desiste de cada IP em 250 ms: numa internet lenta isso virava falha com o servidor no ar
+      autoSelectFamilyAttemptTimeout: 5_000 } as https.RequestOptions, (res) => {
       const partes: Buffer[] = [];
       res.on("data", (c: Buffer) => partes.push(c));
       res.on("end", () => resolve({ status: res.statusCode ?? 0, corpo: Buffer.concat(partes).toString("utf8") }));
     });
-    req.on("timeout", () => req.destroy(new Error("O Banco Inter não respondeu a tempo.")));
-    req.on("error", reject);
+    req.on("timeout", () => req.destroy(Object.assign(new Error("O Banco Inter não respondeu a tempo."), { code: "ETIMEDOUT" })));
+    req.on("error", (e) => reject(new Error(causaDaRede(e, "o servidor do Inter"), { cause: e })));
     if (p.corpo) req.write(p.corpo);
     req.end();
   });

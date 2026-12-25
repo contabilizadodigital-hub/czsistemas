@@ -6,7 +6,7 @@ import { brl, nomeMes, somarMeses } from "@/lib/util";
 
 export function Aviso({ msg }: { msg?: string }) {
   if (!msg) return null;
-  const erro = /falha|erro/i.test(msg);
+  const erro = /falha|erro|^não foi possível/i.test(msg);
   return <div className={`aviso${erro ? " erro" : ""}`}>{msg}</div>;
 }
 
