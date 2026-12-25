@@ -17,10 +17,10 @@ export type LeadOrigem = {
 };
 
 /** Contatos do funil criados no período (`de`: AAAA-MM-DD; null = todos). Quem já era cliente antes de escrever não é venda e fica de fora. */
-export function buscarOrigens(db: DB, de: string | null): LeadOrigem[] {
+export function buscarOrigens(db: DB, de: string | null, ate: string | null = null): LeadOrigem[] {
   const ix = indiceClientes(db);
   const cadastrados = new Set((db.prepare(`SELECT contato_id FROM leads_zapflow WHERE situacao = 'cadastrado'`).all() as { contato_id: string }[]).map((r) => r.contato_id));
-  return (db.prepare(`SELECT * FROM wa_contatos WHERE tipo <> 'ignorado' AND (? IS NULL OR substr(criado_em, 1, 10) >= ?)`).all(de, de) as Contato[])
+  return (db.prepare(`SELECT * FROM wa_contatos WHERE tipo <> 'ignorado' AND (? IS NULL OR substr(criado_em, 1, 10) >= ?) AND (? IS NULL OR substr(criado_em, 1, 10) <= ?)`).all(de, de, ate, ate) as Contato[])
     .filter((c) => c.tipo === "novo" || c.etapa !== "novo" && c.etapa !== "conversa" || cadastrados.has(leadDoContato(c.id)) || (c.tipo === "cliente" && Boolean(c.origem)))
     .map((c) => ({ id: leadDoContato(c.id), canal: c.origem_canal ?? canalDe({ fonte: c.origem }), campanha: c.origem_campanha, etapa: c.etapa, criado_em: c.criado_em, fechado_em: c.fechado_em,
       valor_centavos: c.valor_centavos, cliente_id: c.tipo === "cliente" || c.cliente_id ? ix.doContato(c)?.id ?? c.cliente_id : null }));

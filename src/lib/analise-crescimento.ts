@@ -4,6 +4,8 @@ import type { Numeros, Snapshot } from "./crescimento.ts";
 import type { LinhaOrigem } from "./origem.ts";
 import { nomeCanal } from "./origem.ts";
 import { valorMensal } from "./contratos.ts";
+import { semVisitasDoPainel } from "./crescimento.ts";
+import type { Contagem, ResumoVisitas } from "./visitas-site.ts";
 
 /**
  * Análise de crescimento: junta o site/Instagram (painel do site), o WhatsApp, as propostas e os contratos
@@ -13,7 +15,7 @@ import { valorMensal } from "./contratos.ts";
 
 export const LIMITES = {
   queda: 0.2, quedaGrave: 0.4,          // variação contra o período anterior
-  siteParaWhats: 0.02, siteParaWhatsRuim: 0.01, // cliques no WhatsApp ÷ sessões do site
+  siteParaWhats: 0.02, siteParaWhatsRuim: 0.01, // cliques no WhatsApp ÷ visitas do site
   propostaFecha: 0.25, minPropostas: 4,  // propostas aceitas ÷ propostas decididas
   semResposta: 5,                        // dias de proposta aberta sem retorno
   postsMes: 8,                           // posts no Instagram/TikTok em 30 dias
@@ -68,8 +70,10 @@ export type Analise = {
 /** Nota de 0 a 10: começa em 10, −2 por vermelho e −0,5 por amarelo. */
 export const notaGeral = (alertas: Alerta[]) => Math.max(0, Math.round((10 - 2 * alertas.filter((a) => a.nivel === "bad").length - 0.5 * alertas.filter((a) => a.nivel === "warn").length) * 10) / 10);
 
-export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrigem[]; total: LinhaOrigem | Omit<LinhaOrigem, "chave" | "canal" | "diasAteFechar">; semOrigem: number } | null; local: DadosLocais; periodo?: string }): Analise {
-  const { snap, origem, local } = o;
+export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrigem[]; total: LinhaOrigem | Omit<LinhaOrigem, "chave" | "canal" | "diasAteFechar">; semOrigem: number } | null; local: DadosLocais; periodo?: string; dias?: number;
+  /** contador do próprio site: a única fonte de visitas e cliques */ visitas?: { atual: Contagem | null; anterior: Contagem | null };
+  /** painel de marketing ligado: sem ele não há alcance de redes, e a etapa some */ painel?: boolean }): Analise {
+  const { snap, origem, local } = o, V = o.visitas?.atual ?? null, Va = o.visitas?.anterior ?? null;
   const A: Numeros | null = snap?.atual ?? null, B: Numeros | null = snap?.anterior ?? null;
   const alertas: Alerta[] = [];
   const add = (a: Alerta) => alertas.push(a);
@@ -79,9 +83,9 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
   const fechados = origem ? origem.total.fechados : local.propostasAceitas;
   const alcance = A ? A.alcance_ig + A.views_tt : null;
   const funil: Etapa[] = [
-    { rot: "Alcance (Instagram/TikTok)", valor: alcance, anterior: B ? B.alcance_ig + B.views_tt : null },
-    { rot: "Visitas ao site", valor: A ? A.sessoes : null, anterior: B ? B.sessoes : null },
-    { rot: "Cliques no WhatsApp", valor: A ? A.wa : null, anterior: B ? B.wa : null },
+    ...(o.painel === false ? [] : [{ rot: "Alcance (Instagram/TikTok)", valor: alcance, anterior: B ? B.alcance_ig + B.views_tt : null }]),
+    { rot: "Visitas ao site", valor: V ? V.entradas : null, anterior: Va ? Va.entradas : null },
+    { rot: "Cliques no WhatsApp", valor: V ? V.whatsapp : null, anterior: Va ? Va.whatsapp : null },
     { rot: "Contatos no WhatsApp", valor: leads, anterior: null },
     { rot: "Propostas enviadas", valor: local.propostasCriadas, anterior: null },
     { rot: origem ? "Fechados" : "Propostas aceitas", valor: fechados, anterior: null },
@@ -93,25 +97,27 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
   }
 
   // ---- marketing (site e redes)
+  const queda = (rot: string, a: number, b: number, href: string, acao: string, verbo = "caiu") => {
+    const v = variacao(a, b);
+    if (v !== null && v <= -LIMITES.queda) add({ nivel: v <= -LIMITES.quedaGrave ? "bad" : "warn", area: "Marketing", titulo: `${rot} ${verbo} ${pct(-v)}`,
+      conta: `${n0(a)} agora contra ${n0(b)} no período anterior.`, acao, href });
+  };
+  if (V && Va) {
+    queda("Visitas ao site", V.entradas, Va.entradas, "/marketing/crescimento", "Veja em Métricas do site de onde as visitas vêm e quais páginas são mais vistas.", "caíram");
+    queda("Cliques no WhatsApp", V.whatsapp, Va.whatsapp, "/marketing/crescimento", "Confira se o botão do WhatsApp está visível no site e na bio.", "caíram");
+  }
+  const sw = V ? razao(V.whatsapp, V.entradas) : null;
+  if (V && sw !== null && V.entradas >= 50 && sw < LIMITES.siteParaWhats)
+    add({ nivel: sw < LIMITES.siteParaWhatsRuim ? "bad" : "warn", area: "Site", titulo: `O site quase não leva ao WhatsApp (${pct(sw)})`,
+      conta: `${n0(V.whatsapp)} cliques no WhatsApp em ${n0(V.entradas)} visitas. Referência: ${pct(LIMITES.siteParaWhats)} ou mais.`,
+      acao: "Coloque o botão do WhatsApp no topo e no fim de cada página e uma chamada clara (“Fale com um contador”).", href: "/marketing/crescimento" });
   if (A && B) {
-    const queda = (rot: string, a: number, b: number, href: string, acao: string) => {
-      const v = variacao(a, b);
-      if (v !== null && v <= -LIMITES.queda) add({ nivel: v <= -LIMITES.quedaGrave ? "bad" : "warn", area: "Marketing", titulo: `${rot} caiu ${pct(-v)}`,
-        conta: `${n0(a)} agora contra ${n0(b)} no período anterior.`, acao, href });
-    };
     queda("Alcance no Instagram", A.alcance_ig, B.alcance_ig, "/marketing/guia", "Volte a postar com constância: use as próximas postagens do Guia.");
-    queda("Visitas ao site", A.sessoes, B.sessoes, "/marketing/crescimento?aba=diagnostico", "Veja o diagnóstico do site e as buscas em que ele quase aparece.");
-    queda("Cliques no WhatsApp", A.wa, B.wa, "/marketing/crescimento", "Confira se o botão do WhatsApp está visível no site e na bio.");
-    const sw = razao(A.wa, A.sessoes);
-    if (sw !== null && A.sessoes >= 50 && sw < LIMITES.siteParaWhats)
-      add({ nivel: sw < LIMITES.siteParaWhatsRuim ? "bad" : "warn", area: "Site", titulo: `O site quase não leva ao WhatsApp (${pct(sw)})`,
-        conta: `${n0(A.wa)} cliques no WhatsApp em ${n0(A.sessoes)} visitas. Referência: ${pct(LIMITES.siteParaWhats)} ou mais.`,
-        acao: "Coloque o botão do WhatsApp no topo e no fim de cada página e uma chamada clara (“Fale com um contador”).", href: "/marketing/crescimento?aba=diagnostico" });
     if (A.novos_posts === 0) add({ nivel: "bad", area: "Instagram", titulo: "Nenhum post no período", conta: "0 posts publicados.", acao: "Poste os lembretes de prazo prontos no Guia.", href: "/marketing/guia" });
-    else if (A.novos_posts < LIMITES.postsMes) add({ nivel: "warn", area: "Instagram", titulo: `Poucos posts (${A.novos_posts})`, conta: `${A.novos_posts} posts no período. Referência: ${LIMITES.postsMes} por mês (2 por semana).`, acao: "Use as próximas postagens do Guia.", href: "/marketing/guia" });
+    else if (A.novos_posts < LIMITES.postsMes * Math.min(1, (o.dias ?? 30) / 30)) add({ nivel: "warn", area: "Instagram", titulo: `Poucos posts (${A.novos_posts})`, conta: `${A.novos_posts} posts no período. Referência: ${LIMITES.postsMes} por mês (2 por semana).`, acao: "Use as próximas postagens do Guia.", href: "/marketing/guia" });
     if (A.ads_gasto > 0 && A.ads_leads === 0) add({ nivel: "bad", area: "Anúncios", titulo: "Anúncio gastando sem trazer contato", conta: `${reais(A.ads_gasto * 100)} gastos e 0 contatos.`, acao: "Pause o anúncio e revise público e criativo antes de gastar mais." });
   }
-  for (const it of (snap?.diagnostico ?? []).flatMap((d) => d.itens.map((i) => ({ ...i, area: d.area })))) {
+  for (const it of semVisitasDoPainel(snap?.diagnostico ?? []).flatMap((d) => d.itens.map((i) => ({ ...i, area: d.area })))) {
     if (it.status === "ruim") add({ nivel: "bad", area: it.area, titulo: it.nome, conta: [it.valor, it.porque].filter(Boolean).join(". "), acao: it.acao, href: "/marketing/crescimento?aba=diagnostico" });
   }
 
@@ -148,23 +154,26 @@ export function analisar(o: { snap: Snapshot | null; origem: { canais: LinhaOrig
   return {
     periodo: o.periodo ?? snap?.periodo.nome ?? "Últimos 30 dias", funil, alertas, canais,
     saldo: { novos: local.novos, perdidos: local.perdidos, mrr: saldo },
-    nota: notaGeral(alertas), temSite: Boolean(snap), temWhats: Boolean(origem),
+    nota: notaGeral(alertas), temSite: Boolean(V), temWhats: Boolean(origem),
   };
 }
 
 /** Monta a análise com o que estiver ligado (site) e os dados daqui. Nunca lança erro: o que falhar fica de fora. */
-export async function lerAnalise(db: DB, hoje: string, periodo = "30d"): Promise<Analise & { erros: string[] }> {
-  const { lerCrescimento, origemPainel } = await import("./crescimento.ts");
+export async function lerAnalise(db: DB, hoje: string, periodo = "30d"): Promise<Analise & { erros: string[]; painel: boolean; visitas: ResumoVisitas }> {
+  const { lerCrescimento, origemPainel, painelLigado } = await import("./crescimento.ts");
+  const { resumoVisitas } = await import("./visitas-site.ts");
   const { buscarOrigens, montarRelatorio } = await import("./origem.ts");
   const erros: string[] = [];
   let snap: Snapshot | null = null;
-  if (origemPainel(db)) {
-    const l = await lerCrescimento(db, periodo);
-    snap = l.dados; if (l.erro) erros.push(`Site: ${l.erro}`);
+  // só os números guardados: quem fala com o site é a sincronização
+  const visitas = resumoVisitas(db, periodo, hoje);
+  const painel = painelLigado(db) && Boolean(origemPainel(db));
+  if (painel) {
+    const l = await lerCrescimento(db, visitas.periodo.p);
+    snap = l.dados; if (l.erro) erros.push(`Painel: ${l.erro}`);
   }
-  const de = snap?.periodo.de ?? new Date(Date.parse(`${hoje}T12:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
-  const ate = snap?.periodo.ate ?? hoje;
+  const { de, ate, nome, dias } = visitas.periodo;
   const usa = db.prepare(`SELECT 1 FROM wa_contatos LIMIT 1`).get();
-  const origem = usa ? montarRelatorio(db, buscarOrigens(db, de)) : null;
-  return { ...analisar({ snap, origem, local: dadosLocais(db, de, ate, hoje), periodo: snap?.periodo.nome }), erros };
+  const origem = usa ? montarRelatorio(db, buscarOrigens(db, de, ate)) : null;
+  return { ...analisar({ snap, origem, local: dadosLocais(db, de, ate, hoje), periodo: nome, dias, visitas, painel }), erros, painel, visitas };
 }

@@ -105,7 +105,7 @@ export function Barras({ rotulos, series, empilhar = [], linha, formato, rotulo 
                 });
               })}
               {i % passo === 0 && (
-                <text x={PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--muted)">
+                <text x={rotulos.length > 12 ? Math.min(PAD_L + i * larg + larg / 2, W - 18) : PAD_L + i * larg + larg / 2} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--muted)">
                   {rot(r)}
                 </text>
               )}
@@ -117,7 +117,7 @@ export function Barras({ rotulos, series, empilhar = [], linha, formato, rotulo 
             points={valsLinha.map((v, i) => `${PAD_L + i * larg + larg / 2},${y(v)}`).join(" ")} />
         )}
         {linha && valsLinha.map((v, i) => (
-          <circle key={i} cx={PAD_L + i * larg + larg / 2} cy={y(v)} r="3" fill={linha.cor}>
+          <circle key={i} cx={PAD_L + i * larg + larg / 2} cy={y(v)} r={valsLinha.length > 45 ? 1.5 : 3} fill={linha.cor}>
             <title>{`${linha.nome} · ${rot(rotulos[i])}: ${fmt(v)}`}</title>
           </circle>
         ))}

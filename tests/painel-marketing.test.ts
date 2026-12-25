@@ -14,7 +14,7 @@ const menu = (site: boolean) => gruposMenu({ pode: () => true, fiscal: false, si
   .find((g) => g.id === "marketing")!.abas.map((a) => a.rot);
 const site404 = async () => new Response("<html>Not Found</html>", { status: 404 });
 
-test("painel de marketing vem desligado: não consulta o site, não dá erro, não vai para o log e some do menu", async () => {
+test("painel de marketing vem desligado: não consulta o site, não dá erro, e não vai para o log", async () => {
   const db = comSite();
   let idas = 0; const log: string[] = [];
   const f = async () => { idas++; return site404(); };
@@ -25,7 +25,7 @@ test("painel de marketing vem desligado: não consulta o site, não dá erro, n�
   assert.equal(idas, 0);
   assert.deepEqual(log, []);
   assert.equal((db.prepare("SELECT COUNT(*) n FROM eventos_integracao").get() as { n: number }).n, 0);
-  assert.equal(mostrarMetricasDoSite(db), false);
+  assert.equal(mostrarMetricasDoSite(db), true); // a tela agora usa o contador do próprio site
   assert.deepEqual(menu(false), ["Análise", "Guia", "Origem dos clientes"]);
 });
 

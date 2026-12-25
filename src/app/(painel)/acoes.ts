@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { exigirLogin, exigirPermissao } from "@/lib/auth";
 import { abrirMes, textoResultado } from "@/lib/abrir-mes";
 import { auditar, pode } from "@/lib/usuarios";
+import { sincronizarVisitas } from "@/lib/visitas-site";
 import { getDb } from "@/lib/db";
 import { gerarFaturasDoMes, lancarDespesasDoMes, type Sistema } from "@/lib/financeiro";
 import { novoSegredo, registrarEvento, sincronizar } from "@/lib/integracoes";
@@ -276,7 +277,12 @@ export async function sincronizarSistema(f: FormData) {
       msg += "erro" in rr ? ` Respostas dos links: ${rr.erro}` : rr.aplicadas ? ` ${plural(rr.aplicadas, "resposta")} dos links (propostas, contratos, pesquisas).` : "";
     }
   } catch (e) {
-    msg = `Falha na sincronização: ${(e as Error).message}`;
+    msg = `Falha na sincronização: ${(e as Error).message}.`;
+  }
+  if (s.slug === "portal") {
+    const v = await sincronizarVisitas(db);
+    if (v.erro) msg += ` Visitas do site: ${v.erro}.`;
+    else if (v.feito) msg += " Visitas do site atualizadas.";
   }
   const voltar = txt(f, "voltar");
   await ok(voltar && voltar.startsWith("/") && !voltar.startsWith("//") ? voltar : "/integracoes", msg);

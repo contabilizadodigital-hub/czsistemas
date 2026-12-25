@@ -1,16 +1,19 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
-import { lerCrescimento, origemPainel, painelLigado, PERIODOS, variacao, type AreaDiagnostico, type Numeros, type Snapshot } from "@/lib/crescimento";
+import { lerCrescimento, origemPainel, painelLigado, semVisitasDoPainel, variacao, type AreaDiagnostico, type Numeros, type Snapshot } from "@/lib/crescimento";
 import { diagnosticoFinanceiro } from "@/lib/diagnostico";
 import { getDb } from "@/lib/db";
-import { brl, dataBR } from "@/lib/util";
+import { brl, dataBR, hoje } from "@/lib/util";
+import { detalheVisitas, FALTA_ARQUIVO, PERIODOS_VISITAS, periodoDe, resumoVisitas, serieDias } from "@/lib/visitas-site";
 import { Aviso, Barras, Tag } from "@/components/ui";
-import { atualizarCrescimento } from "../../acoes-crescimento";
+import { AvisoAlcance, VisitasSite } from "@/components/visitas-site";
+import { atualizarCrescimento, atualizarVisitas } from "../../acoes-crescimento";
 
 export const dynamic = "force-dynamic";
 
-// 3 abas: "Conteúdo e origem" entra na Visão geral; as pautas ficam no Guia (o endereço antigo ?aba=tendencias continua abrindo)
-const ABAS: [string, string][] = [["visao", "Visão geral"], ["diagnostico", "Diagnóstico"], ["fontes", "Fontes"]];
+// Site: contador do próprio site. As outras são do painel de marketing (opcional) e só existem com ele ligado;
+// "Conteúdo e origem" entra em Redes e Google e as pautas ficam no Guia (o endereço antigo ?aba=tendencias continua abrindo)
+const ABAS: [string, string][] = [["site", "Site"], ["visao", "Redes e Google"], ["diagnostico", "Diagnóstico"], ["fontes", "Fontes"]];
 const ABAS_OCULTAS = ["conteudo", "tendencias"];
 const n0 = (v: number) => Math.round(v).toLocaleString("pt-BR");
 const n1 = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
@@ -43,6 +46,7 @@ function Num({ rot, a, b, fmt = n0, bomSubir = true, det }: { rot: string; a: nu
 
 function Visao({ d }: { d: Snapshot }) {
   const a: Numeros = d.atual, b: Numeros = d.anterior;
+  const insights = d.insights.filter((x) => !/visitas(?! ao perfil)|WhatsApp/i.test(x.texto));   // visitas e cliques: só na aba Site
   const corIns: Record<string, string> = { bom: "ok", ruim: "bad", info: "info" };
   return (
     <>
@@ -50,21 +54,13 @@ function Visao({ d }: { d: Snapshot }) {
         <Num rot="Seguidores novos" a={a.seg_ig + a.seg_tt} b={b.seg_ig + b.seg_tt} det={`IG ${n0(a.seg_ig)} · TT ${n0(a.seg_tt)}`} />
         <Num rot="Alcance no Instagram" a={a.alcance_ig} b={b.alcance_ig} />
         <Num rot="Views no TikTok" a={a.views_tt} b={b.views_tt} />
-        <Num rot="Visitas no site" a={a.sessoes} b={b.sessoes} det={`${n0(a.usuarios_novos)} pessoas novas`} />
         <Num rot="Cliques do Google" a={a.busca_cliques} b={b.busca_cliques} det={a.busca_pos ? `posição média ${n1(a.busca_pos)}` : undefined} />
-        <Num rot="Cliques no WhatsApp" a={a.wa} b={b.wa} det={a.sessoes > 20 ? `${n1((a.wa / a.sessoes) * 100)}% das visitas` : undefined} />
         <Num rot="Google Meu Negócio" a={a.gmb_acoes} b={b.gmb_acoes} det={`ações · ${n0(a.gmb_impr)} aparições`} />
         <Num rot="Gasto em anúncios" a={a.ads_gasto} b={b.ads_gasto} fmt={reais} bomSubir={false}
              det={a.ads_leads ? `${n0(a.ads_leads)} contatos · ${reais(a.ads_cpl)} cada` : "sem contatos"} />
       </div>
 
-      <div className="grid duas" style={{ marginBottom: 16 }}>
-        <div className="card">
-          <h2>Visitas no site × cliques no WhatsApp</h2>
-          <Barras rotulos={d.series.dias} rotulo={ddmm} formato={n0}
-            series={[{ nome: "Visitas no site", cor: "var(--primary)", valores: d.series.sessoes }]}
-            linha={{ nome: "Cliques no WhatsApp", cor: "#22c55e", valores: d.series.wa }} />
-        </div>
+      <div style={{ marginBottom: 16 }}>
         <div className="card">
           <h2>Seguidores novos por dia</h2>
           <Barras rotulos={d.series.dias} rotulo={ddmm} formato={n0} empilhar={[["Instagram", "TikTok"]]}
@@ -74,9 +70,9 @@ function Visao({ d }: { d: Snapshot }) {
 
       <div className="card">
         <h2>O que mudou no período</h2>
-        {d.insights.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhuma mudança importante no período.</p> : (
+        {insights.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhuma mudança importante no período.</p> : (
           <div className="tabela"><table><tbody>
-            {d.insights.map((x, i) => (
+            {insights.map((x, i) => (
               <tr key={i}><td style={{ width: 90 }}><span className={`tag ${corIns[x.tipo] ?? ""}`}>{x.tipo === "bom" ? "Bom" : x.tipo === "ruim" ? "Atenção" : "Dica"}</span></td>
                 <td style={{ color: "var(--texto-2)", fontWeight: 500 }}>{x.texto}</td></tr>
             ))}
@@ -141,20 +137,6 @@ function Conteudo({ d }: { d: Snapshot }) {
             ))}</tbody>
           </table></div>
         )}
-      </div>
-      <div className="grid duas" style={{ marginBottom: 16 }}>
-        <div className="card">
-          <h2>De onde vêm os cliques no WhatsApp</h2>
-          {d.wa_origens.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhum clique rastreado. Use os links da tela "Links WhatsApp" do painel.</p> : (
-            <div className="tabela"><table><tbody>{d.wa_origens.map((o) => <tr key={o.origem}><td>{o.origem}</td><td className="num">{n0(o.cliques)}</td></tr>)}</tbody></table></div>
-          )}
-        </div>
-        <div className="card">
-          <h2>De onde vêm as visitas do site</h2>
-          {d.site_origens.length === 0 ? <p className="muted" style={{ margin: 0 }}>Sem dados do Google Analytics.</p> : (
-            <div className="tabela"><table><tbody>{d.site_origens.map((o) => <tr key={o.origem}><td>{o.origem}</td><td className="num">{n0(o.visitas)}</td></tr>)}</tbody></table></div>
-          )}
-        </div>
       </div>
       <div className="card">
         <h2>O que as pessoas buscaram no Google para chegar em você</h2>
@@ -258,31 +240,62 @@ function Fontes({ d }: { d: Snapshot }) {
 export default async function Crescimento({ searchParams }: { searchParams: Promise<{ p?: string; aba?: string; msg?: string; falhou?: string }> }) {
   await exigirLogin("financeiro.ver");
   const sp = await searchParams;
-  const p = sp.p && sp.p in PERIODOS ? sp.p : "30d";
-  const aba = ABAS.some(([k]) => k === sp.aba) || ABAS_OCULTAS.includes(sp.aba ?? "") ? sp.aba! : "visao";
-  const db = getDb();
-  if (!painelLigado(db)) return (
+  const db = getDb(), h = hoje();
+  const o = origemPainel(db), painel = Boolean(o) && painelLigado(db);
+  const per = periodoDe(sp.p, h), p = per.p;
+  const pedida = ABAS.some(([k]) => k === sp.aba) || ABAS_OCULTAS.includes(sp.aba ?? "") ? sp.aba! : "site";
+  const aba = painel || pedida === "diagnostico" ? pedida : "site";
+  const maxMin = sp.falhou ? 0 : 30;   // depois de uma falha, não esconde o erro atrás da cópia recente
+
+  // o diagnóstico financeiro é da própria Central: o Painel traz para cá mesmo sem o painel de marketing
+  if (aba === "diagnostico" && !painel) return (
     <>
-      <div className="barra"><h1>{aba === "diagnostico" ? "Diagnóstico financeiro" : "Métricas do site"}</h1></div>
-      <div className="card">
-        <h2>Painel de marketing não instalado (opcional)</h2>
-        <p className="muted" style={{ margin: 0 }}>A Central funciona normalmente sem ele. Se um dia instalar, ligue em <Link href="/integracoes#conectar">Integrações</Link>.</p>
-      </div>
-      {/* o diagnóstico financeiro é da própria Central: o Painel continua trazendo para cá */}
-      {aba === "diagnostico" && <div style={{ marginTop: 16 }}><Diagnostico areas={[diagnosticoFinanceiro(db)]} /></div>}
+      <div className="barra"><h1>Diagnóstico financeiro</h1></div>
+      <Diagnostico areas={[diagnosticoFinanceiro(db)]} />
     </>
   );
-  const l = await lerCrescimento(db, p, sp.falhou ? 0 : 30);   // depois de uma falha, não esconde o erro atrás da cópia recente
-  const o = origemPainel(db);
-  const d = l.dados;
-  const areas = [diagnosticoFinanceiro(db), ...(d?.diagnostico ?? [])];
 
+  const abas = painel && (
+    <div className="abas" style={{ margin: 0 }}>
+      {ABAS.map(([k, nome]) => <Link key={k} href={`/marketing/crescimento?p=${p}&aba=${k}`} className={k === aba ? "ativa" : undefined}>{nome}</Link>)}
+    </div>
+  );
+  const periodos = (
+    <div className="alternar">
+      {Object.entries(PERIODOS_VISITAS).map(([k, nome]) => <Link key={k} href={`/marketing/crescimento?p=${k}&aba=${aba}`} className={k === p ? "ativa" : undefined}>{nome}</Link>)}
+    </div>
+  );
+
+  if (aba === "site") {
+    if (!o) return <div className="card muted">Conecte o site do escritório para ver as visitas. <Link href="/integracoes#conectar">Conectar site</Link></div>;
+    const d = await detalheVisitas(db, p, { maxMin, hojeISO: h });
+    const r = resumoVisitas(db, p, h);
+    return (
+      <>
+        <div className="barra">
+          <span className="muted">Contador do próprio site {r.estado.buscado_em ? `· atualizado ${quando(r.estado.buscado_em)}` : "· ainda não lido"}</span>
+          <div className="acoes">
+            <form action={atualizarVisitas}><input type="hidden" name="p" value={p} /><button type="submit">Atualizar agora</button></form>
+          </div>
+        </div>
+        <Aviso msg={sp.msg} />
+        {d.erro && <div className="aviso erro">{d.erro}.{d.erro === FALTA_ARQUIVO && <> Envie o <code>central-escritorio.php</code> novo para a pasta <code>public_html/api</code>.</>}{r.atual ? ` Mostrando os números guardados.` : ""}</div>}
+        <div className="barra">{abas || <span />}{periodos}</div>
+        <p className="muted" style={{ margin: "-6px 0 14px", fontSize: 13 }}>{per.nome}: {dataBR(per.de)} a {dataBR(per.ate)}{r.anterior ? `, comparado com ${dataBR(per.deAnt)} a ${dataBR(per.ateAnt)}` : ""}.<AvisoAlcance r={r} /></p>
+        <VisitasSite r={r} dias={serieDias(db, per.de, per.ate, r.estado)} d={d} />
+      </>
+    );
+  }
+
+  const l = await lerCrescimento(db, p, maxMin);
+  const d = l.dados;
+  const areas = [diagnosticoFinanceiro(db), ...semVisitasDoPainel(d?.diagnostico ?? [])];
   return (
     <>
       <div className="barra">
-        <span className="muted">Dados do painel do site {l.buscadoEm ? `· atualizado ${quando(l.buscadoEm)}` : "· ainda não lidos"}</span>
+        <span className="muted">Dados do painel de marketing {l.buscadoEm ? `· atualizado ${quando(l.buscadoEm)}` : "· ainda não lidos"}</span>
         <div className="acoes">
-          {o && <a className="btn sec" href={new URL("/painel/", o.url).toString()} target="_blank" rel="noopener noreferrer">Abrir painel ↗</a>}
+          <a className="btn sec" href={new URL("/painel/", o!.url).toString()} target="_blank" rel="noopener noreferrer">Abrir painel ↗</a>
           <form action={atualizarCrescimento}>
             <input type="hidden" name="p" value={p} /><input type="hidden" name="aba" value={aba} />
             <button type="submit">Atualizar agora</button>
@@ -290,7 +303,7 @@ export default async function Crescimento({ searchParams }: { searchParams: Prom
         </div>
       </div>
       <Aviso msg={sp.msg} />
-      {l.erro && <div className="aviso erro">Não consegui ler o painel do site: {l.erro}{d ? ` Mostrando a cópia de ${quando(l.buscadoEm)}.` : ""}</div>}
+      {l.erro && <div className="aviso erro">Não consegui ler o painel de marketing: {l.erro}{d ? ` Mostrando a cópia de ${quando(l.buscadoEm)}.` : ""}</div>}
       {l.semPainel && (
         <div className="card" style={{ marginBottom: 16 }}>
           <h2>Como instalar</h2>
@@ -303,27 +316,12 @@ export default async function Crescimento({ searchParams }: { searchParams: Prom
           <p className="muted" style={{ margin: "10px 0 0" }}>Não usa o painel? Desligue em <Link href="/integracoes">Integrações</Link>.</p>
         </div>
       )}
-      {!l.configurado && (
-        <div className="aviso">
-          Para ver redes, site e Google aqui, conecte o site em <Link href="/integracoes">Configurações → Integrações e site</Link> e
-          envie a pasta <code>painel</code> para o <code>public_html</code>. A aba Diagnóstico já usa os dados financeiros da Central.
-        </div>
-      )}
 
-      <div className="barra">
-        <div className="abas" style={{ margin: 0 }}>
-          {ABAS.map(([k, nome]) => <Link key={k} href={`/marketing/crescimento?p=${p}&aba=${k}`} className={k === aba ? "ativa" : undefined}>{nome}</Link>)}
-        </div>
-        {d && !["diagnostico", "fontes", "tendencias"].includes(aba) && (
-          <div className="alternar">
-            {Object.entries(PERIODOS).map(([k, nome]) => <Link key={k} href={`/marketing/crescimento?p=${k}&aba=${aba}`} className={k === p ? "ativa" : undefined}>{nome}</Link>)}
-          </div>
-        )}
-      </div>
+      <div className="barra">{abas}{d && !["diagnostico", "fontes", "tendencias"].includes(aba) && periodos}</div>
       {d && <p className="muted" style={{ margin: "-6px 0 14px", fontSize: 13 }}>{d.periodo.nome}: {dataBR(d.periodo.de)} a {dataBR(d.periodo.ate)}, comparado com {dataBR(d.periodo.de_ant)} a {dataBR(d.periodo.ate_ant)}.</p>}
 
       {aba === "diagnostico" ? <Diagnostico areas={areas} />
-        : !d ? (l.erro ? null : <div className="card muted">Ainda não há números do painel.{l.configurado ? " Clique em Atualizar agora." : ""}</div>)
+        : !d ? (l.erro ? null : <div className="card muted">Ainda não há números do painel. Clique em Atualizar agora.</div>)
         : aba === "conteudo" ? <Conteudo d={d} />
         : aba === "tendencias" ? <Tendencias d={d} />
         : aba === "fontes" ? <Fontes d={d} />

@@ -108,12 +108,14 @@ test("análise: funil com taxas, vermelho no que está ruim, nota e saldo", asyn
   const origem = { canais: [{ chave: "meta_ads", canal: "meta_ads", leads: 8, avancaram: 2, fechados: 0, perdidos: 3, cadastrados: 0, receitaMensal: 0, receitaEstimada: 0, diasAteFechar: null },
     { chave: "instagram", canal: "instagram", leads: 12, avancaram: 6, fechados: 3, perdidos: 1, cadastrados: 3, receitaMensal: 90000, receitaEstimada: 0, diasAteFechar: 9 }],
     total: { leads: 20, avancaram: 8, fechados: 3, perdidos: 4, cadastrados: 3, receitaMensal: 90000, receitaEstimada: 0 }, semOrigem: 0 };
-  const a = analisar({ snap, origem: origem as never, local });
+  // visitas e cliques vêm do contador do site, não do painel
+  const v = (entradas: number, whatsapp: number) => ({ views: 0, entradas, whatsapp, telefone: 0, contratar: 0, calculadora: 0 });
+  const a = analisar({ snap, origem: origem as never, local, visitas: { atual: v(1000, 5), anterior: v(1100, 20) } });
   assert.deepEqual(a.funil.map((e) => e.valor), [4000, 1000, 5, 20, 6, 3]);
   assert.equal(a.funil[1].taxa, 0.25);
   assert.equal(a.funil[5].taxa, 0.5);
   const t = a.alertas.map((x) => `${x.nivel}:${x.titulo}`);
-  for (const esperado of ["bad:Alcance no Instagram caiu 60%", "bad:Cliques no WhatsApp caiu 75%", "bad:O site quase não leva ao WhatsApp (0,5%)", "warn:Poucos posts (3)",
+  for (const esperado of ["bad:Alcance no Instagram caiu 60%", "bad:Cliques no WhatsApp caíram 75%", "bad:O site quase não leva ao WhatsApp (0,5%)", "warn:Poucos posts (3)",
     "bad:Anúncio gastando sem trazer contato", "bad:Velocidade", "bad:Propostas quase não fecham (16,7%)",
     "warn:2 propostas sem resposta há mais de 5 dias", "bad:O escritório encolheu no período"]) assert.ok(t.includes(esperado), `${esperado}\n${t.join("\n")}`);
   assert.ok(!t.some((x) => x.includes("Visitas ao site")), "queda de 9% não é alerta");
